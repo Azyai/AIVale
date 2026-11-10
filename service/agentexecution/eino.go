@@ -14,7 +14,7 @@ type einoRuntime struct {
 
 // NewEinoRuntime explicitly compiles a single injected step. Construction does
 // not run the step, read credentials or files, or establish network connections.
-// The compiled runtime is not installed into the API or worker startup path.
+// The text worker constructs this adapter for its fixed, bounded model step.
 func NewEinoRuntime(ctx context.Context, step Step) (Runtime, error) {
 	if ctx == nil {
 		return nil, errors.New("runtime construction context is required")
