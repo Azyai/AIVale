@@ -110,7 +110,8 @@ func ReadAgentModelBrokerFacts(db *gorm.DB, ref agenttypes.ModelBrokerRef) (agen
 	} else if row.TeamOwner != run.CreatedBy && row.TeamRole == TeamRoleMember && row.MemberStatus == AgentWorkspaceMemberStatusActive {
 		role = row.MemberRole
 	}
-	if !slices.Contains([]string{AgentWorkspaceRoleAdmin, AgentWorkspaceRoleDeveloper, AgentWorkspaceRoleOperator}, role) {
+	if !slices.Contains([]string{AgentWorkspaceRoleAdmin, AgentWorkspaceRoleDeveloper, AgentWorkspaceRoleOperator}, role) ||
+		run.Mode == "debug" && !slices.Contains([]string{AgentWorkspaceRoleAdmin, AgentWorkspaceRoleDeveloper}, role) {
 		return empty, ErrAgentModelBrokerDenied
 	}
 	if _, _, valid := agentRunLeaseTiming(run, now, 1); !valid || run.ActiveStartedAt == nil || run.MaxModelCalls != 1 || run.MaxToolCalls != 0 || run.ToolCallCount != 0 ||
