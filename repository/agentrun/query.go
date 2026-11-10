@@ -161,8 +161,20 @@ func (repo *QueryRepository) Detail(ctx context.Context, workspaceID, runID int6
 		detail.ConsumedQuota, detail.ReservedQuota = &run.BudgetConsumedQuota, &run.BudgetReservedQuota
 		detail.FundingTokenID, detail.CallerTokenID = &run.FundingTokenID, run.CallerTokenID
 	}
-	if _, _, err := repo.authorizeRunRead(ctx, db, run, workspaceID); err != nil {
+	currentContent, currentUsage, err := repo.authorizeRunRead(ctx, db, run, workspaceID)
+	if err != nil {
 		return application.RunDetail{}, err
+	}
+	// A role downgrade may preserve metadata visibility. Never return content
+	// assembled under the older, broader permission in that case.
+	detail.ContentAllowed = detail.ContentAllowed && currentContent
+	detail.UsageAllowed = detail.UsageAllowed && currentUsage
+	if !detail.ContentAllowed {
+		detail.ResultText = nil
+	}
+	if !detail.UsageAllowed {
+		detail.ConsumedQuota, detail.ReservedQuota = nil, nil
+		detail.FundingTokenID, detail.CallerTokenID = nil, nil
 	}
 	return detail, nil
 }

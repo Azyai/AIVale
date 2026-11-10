@@ -102,7 +102,7 @@ func loadAgentRunTokenFacts(db *gorm.DB, identity AgentModelTokenIdentity, works
 	statusValid := row.TokenStatus == common.TokenStatusEnabled || read && row.TokenStatus == common.TokenStatusExhausted
 	if row.TokenKey == "" || subtle.ConstantTimeCompare(digest[:], identity.keyDigest[:]) != 1 || row.TeamID != identity.teamID ||
 		!statusValid || (row.TokenExpiresAt != -1 && row.TokenExpiresAt <= common.GetTimestamp()) ||
-		(!row.UnlimitedQuota && (row.RemainQuota < 0 || !read && row.RemainQuota == 0)) {
+		(!read && !row.UnlimitedQuota && row.RemainQuota <= 0) {
 		return nil, ErrTokenInvalid
 	}
 	if ips := (&Token{AllowIps: row.AllowIps}).GetIpLimits(); len(ips) > 0 {

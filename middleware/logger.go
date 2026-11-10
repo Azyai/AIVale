@@ -34,6 +34,15 @@ func SetUpLogger(server *gin.Engine) {
 		if strings.HasPrefix(path, "/api/oauth/") || strings.HasPrefix(path, "/oauth/") {
 			path, _, _ = strings.Cut(path, "?")
 		}
+		// Agent authentication rejects URL credentials, but the rejected value
+		// must not subsequently leak through the outer HTTP access logger.
+		logPath, _, _ := strings.Cut(path, "?")
+		for _, prefix := range []string{"/api/agent-platform", "/v1/agents", "/v1/agent-runs"} {
+			if logPath == prefix || strings.HasPrefix(logPath, prefix+"/") {
+				path = logPath
+				break
+			}
+		}
 		return fmt.Sprintf("[GIN] %s | %s | %s | %3d | %13v | %15s | %7s %s\n",
 			param.TimeStamp.Format("2006/01/02 - 15:04:05"),
 			tag,
