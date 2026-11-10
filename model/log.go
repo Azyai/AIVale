@@ -337,8 +337,14 @@ type RecordConsumeLogParams struct {
 }
 
 func RecordConsumeLog(c *gin.Context, userId int, params RecordConsumeLogParams) {
+	RecordConsumeLogWithID(c, userId, params)
+}
+
+// RecordConsumeLogWithID returns only an actual successful relational log
+// insert's primary key. A missing log remains optional and is not payment proof.
+func RecordConsumeLogWithID(c *gin.Context, userId int, params RecordConsumeLogParams) *int64 {
 	if !common.LogConsumeEnabled {
-		return
+		return nil
 	}
 	logger.LogInfo(c, fmt.Sprintf("record consume log: userId=%d, params=%s", userId, common.GetJsonString(params)))
 	username := c.GetString("username")
@@ -397,6 +403,11 @@ func RecordConsumeLog(c *gin.Context, userId int, params RecordConsumeLogParams)
 			NodeName:  common.NodeName,
 		})
 	}
+	if err != nil || log.Id <= 0 || common.UsingLogDatabase(common.DatabaseTypeClickHouse) {
+		return nil
+	}
+	id := int64(log.Id)
+	return &id
 }
 
 type RecordTaskBillingLogParams struct {

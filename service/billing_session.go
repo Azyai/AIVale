@@ -29,14 +29,15 @@ import (
 type BillingSession struct {
 	relayInfo        *relaycommon.RelayInfo
 	funding          FundingSource
-	preConsumedQuota int    // 实际预扣额度（信任用户可能为 0）
-	tokenConsumed    int    // 令牌额度实际扣减量
-	extraReserved    int    // 发送前补充预扣的额度（订阅退款时需要单独回滚）
-	trusted          bool   // 是否命中信任额度旁路
-	teamQuota        int64  // 团队钱包余额（仅 team_wallet 资金来源使用，用于信任旁路判断）
-	fundingSettled   bool   // funding.Settle 已成功，资金来源已提交
-	settled          bool   // Settle 全部完成（资金 + 令牌）
-	refunded         bool   // Refund 已调用
+	preConsumedQuota int   // 实际预扣额度（信任用户可能为 0）
+	tokenConsumed    int   // 令牌额度实际扣减量
+	extraReserved    int   // 发送前补充预扣的额度（订阅退款时需要单独回滚）
+	trusted          bool  // 是否命中信任额度旁路
+	teamQuota        int64 // 团队钱包余额（仅 team_wallet 资金来源使用，用于信任旁路判断）
+	fundingSettled   bool  // funding.Settle 已成功，资金来源已提交
+	tokenSettled     bool  // Token adjustment completed (including exact pre-consume).
+	settled          bool  // Settle 全部完成（资金 + 令牌）
+	refunded         bool  // Refund 已调用
 	mu               sync.Mutex
 }
 
@@ -51,6 +52,7 @@ func (s *BillingSession) Settle(actualQuota int) error {
 	}
 	delta := actualQuota - s.preConsumedQuota
 	if delta == 0 {
+		s.tokenSettled = true
 		s.settled = true
 		return nil
 	}
@@ -75,6 +77,7 @@ func (s *BillingSession) Settle(actualQuota int) error {
 				s.relayInfo.UserId, s.relayInfo.TokenId, delta, tokenErr.Error()))
 		}
 	}
+	s.tokenSettled = tokenErr == nil
 	// 3) 更新 relayInfo 上的订阅 PostDelta（用于日志）
 	if s.funding.Source() == BillingSourceSubscription {
 		s.relayInfo.SubscriptionPostDelta += int64(delta)
@@ -560,11 +563,11 @@ func newTeamBillingSession(c *gin.Context, relayInfo *relaycommon.RelayInfo, pre
 		session := &BillingSession{
 			relayInfo: relayInfo,
 			funding: &SubscriptionFunding{
-				requestId:  relayInfo.RequestId,
-				userId:     relayInfo.UserId,
-				teamId:     teamId,
-				modelName:  relayInfo.GetBillingModelName(),
-				amount:     subConsume,
+				requestId: relayInfo.RequestId,
+				userId:    relayInfo.UserId,
+				teamId:    teamId,
+				modelName: relayInfo.GetBillingModelName(),
+				amount:    subConsume,
 			},
 		}
 		// 必须传 subConsume 而非 preConsumedQuota，保证 SubscriptionFunding.amount、

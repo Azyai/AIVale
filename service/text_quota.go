@@ -157,7 +157,11 @@ func calculateTextToolCallSurcharge(ctx *gin.Context, relayInfo *relaycommon.Rel
 			}
 			count := tool.CallCount
 			if count > relaycommon.MaxBillableToolCallCount {
-				logger.LogWarn(ctx, "tool surcharge call count clamped: tool=%s count=%d", name, count)
+				if IsAgentModelRelay(ctx) {
+					logger.LogWarn(ctx, "agent model tool usage exceeds gateway boundary")
+				} else {
+					logger.LogWarn(ctx, "tool surcharge call count clamped: tool=%s count=%d", name, count)
+				}
 				count = relaycommon.MaxBillableToolCallCount
 			}
 			items = collectToolSurchargeItem(items, name, count, summary.ModelName)
@@ -443,6 +447,14 @@ func PostTextConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, us
 		extraContent = append(extraContent, fmt.Sprintf("Audio Input 花费 %s", logger.LogQuota(common.QuotaFromDecimal(q))))
 	}
 
+	internalAgent := IsAgentModelRelay(ctx)
+	if internalAgent {
+		if err := SettleBilling(ctx, relayInfo, summary.Quota); err != nil {
+			logger.LogError(ctx, "agent model settlement unconfirmed")
+			observeAgentModelUsage(ctx, summary.PromptTokens, summary.CompletionTokens, nil)
+			return
+		}
+	}
 	if !summary.hasBillableUsage() {
 		extraContent = append(extraContent, "上游没有返回计费信息，无法扣费（可能是上游超时）")
 		logger.LogError(ctx, fmt.Sprintf("total tokens is 0, cannot consume quota, userId %d, channelId %d, tokenId %d, model %s， pre-consumed quota %d", relayInfo.UserId, relayInfo.ChannelId, relayInfo.TokenId, summary.ModelName, relayInfo.FinalPreConsumedQuota))
@@ -457,8 +469,10 @@ func PostTextConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, us
 		model.UpdateChannelUsedQuota(relayInfo.ChannelId, summary.Quota)
 	}
 
-	if err := SettleBilling(ctx, relayInfo, summary.Quota); err != nil {
-		logger.LogError(ctx, "error settling billing: "+err.Error())
+	if !internalAgent {
+		if err := SettleBilling(ctx, relayInfo, summary.Quota); err != nil {
+			logger.LogError(ctx, "error settling billing: "+err.Error())
+		}
 	}
 
 	logModel := summary.ModelName
@@ -533,7 +547,7 @@ func PostTextConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, us
 
 	attachQuotaSaturation(ctx, relayInfo, other)
 
-	model.RecordConsumeLog(ctx, relayInfo.UserId, model.RecordConsumeLogParams{
+	consumeLogID := model.RecordConsumeLogWithID(ctx, relayInfo.UserId, model.RecordConsumeLogParams{
 		ChannelId:        relayInfo.ChannelId,
 		PromptTokens:     summary.PromptTokens,
 		CompletionTokens: summary.CompletionTokens,
@@ -547,5 +561,6 @@ func PostTextConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, us
 		Group:            relayInfo.UsingGroup,
 		Other:            other,
 	})
+	observeAgentModelUsage(ctx, summary.PromptTokens, summary.CompletionTokens, consumeLogID)
 	relayInfo.PerformanceOutputTokens = int64(summary.CompletionTokens)
 }
