@@ -16,8 +16,9 @@ type ModelCallLedgerRepository interface {
 // ModelCallLedgerAdmission must authenticate the trusted caller and recheck live
 // resource/funding control, applicable policy and a certified full-call price
 // bound before reservation. A read-only BudgetPreparation is not sufficient.
-// Replay must be authorized too. T02 installs no production implementation;
-// nil fails closed, and none of these operations dispatches or settles a model.
+// Replay must be authorized too. The protected T04 broker provides a scoped
+// production admission. Nil fails closed; these methods themselves perform no
+// network request, settlement or wallet adjustment.
 type ModelCallLedgerAdmission interface {
 	AuthorizeReservation(context.Context, agenttypes.ModelCallReservationIntent) error
 	AuthorizeLedgerTransition(context.Context, string, agenttypes.ModelCallLedgerCommand) error
