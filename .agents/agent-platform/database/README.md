@@ -88,3 +88,9 @@ P02-T08直接运行`matrix.py --engine <sqlite|mysql|postgresql> --runs --output
 `python .agents/agent-platform/database/matrix.py --engine <sqlite|mysql|postgresql> --run-ledger --output .local-tests/agent-platform/delivery/<全新目录>`隐含此前十三阶段，再执行model/router两个`TestAgentRunLedgerDatabaseMatrix`，共十五阶段。缺本地ignored源码、缺fresh/upgrade、版本/run_id不匹配、非正实际操作数、任何标记缺失/失败/跳过或关闭未确认均不得通过。存储核对三表和11索引、三次真实启动、旧Run/Journal/其他旧行及独立日志保留；应用核对原子预留、并发上界、完整意图/全局键、当前lease、确定未发送释放、quote/执行窗、unknown保留及无钱包或模型副作用。
 
 本批测试只在标记隔离库使用synthetic execution及已结算fixture；生产准入端口未装配，普通worker不能自报收费。测试源及详细证据保留ignored目录；正式模型、合同和runner跟踪。旧agent-definition profile不涵盖新增账本两阶段，不能据其结果宣称本批兼容。
+
+## P03-T03 独立worker与租约
+
+`matrix.py --engine <sqlite|mysql|postgresql> --run-worker --output .local-tests/agent-platform/delivery/<全新目录>`隐含此前十五阶段，再执行`router/TestAgentRunWorkerDatabaseMatrix`，共十六阶段。测试必须直接走真实Claim/Renew/Release和生产SQL，不注入额外候选WHERE条件；只在标记隔离库创建自有synthetic execution，保留此前旧行和独立日志。验证owner/epoch竞争、工作区并发槽、心跳、安全接管、有动作不恢复、旧fence/截止/取消/时钟回退、事务回滚、门控与排空，不调用真实模型或修改钱包。
+
+原始Go标记`AGENT_RUN_WORKER_DATABASE_RESULT`包含同engine/run_id/实际版本、fresh/upgrade、正整数worker_operations和全部严格布尔项。matrix及交付gate均复验原始事件；缺阶段、跳过、摘要缺项、前置行变化或隔离服务未正常停止不得通过。本阶段无新增schema，不因此免除三库锁和事务行为验证。真实worker进程与应用生命周期由独立本地专项验证，不能用数据库fixture冒充正式执行准入。

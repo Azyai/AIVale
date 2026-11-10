@@ -89,3 +89,9 @@ P01-T06 使用 `--profile workspace-grants --task P01-T06` 与开发前基准。
 P01-T07 使用 `--profile workspace-grant-governance --task P01-T07` 与开发前基准。续发阶段在同次前六阶段之后执行；fresh/upgrade 各有 19 项严格行为、三次连接启动和真实请求数。单引擎上限 2820 秒；原始事件、收据与停机缺一不可，旧证据不能替代。
 
 计划中 P00-T01 的历史全量失败/超时保持未决。旧模型的固定离线转换、流和模型列表鉴权回归只证明其所选范围，不关闭历史问题，也不等同真实模型调用或扣费 E2E。
+
+## P03-T03 worker交付配置
+
+`python .agents/agent-platform/delivery/gate.py --profile run-worker --base-ref <开发前提交> --task P03-T03`选择25项聚合检查；`run-worker-runtime-tests`在同一检查中覆盖已有Eino适配器、Worker生命周期及真实worker宿主，三项数据库检查分别使用全新隔离环境执行十六阶段。新profile限定本任务的七个生产Go落点，缺本地测试不降级为纯构建成功。
+
+交付解析器重新读取每个数据库阶段的原始Go事件，复验同次引擎/版本/运行编号、fresh/upgrade、实际操作数和全部断言、正常关闭；不得只信任result.json或填好的摘要。直接执行三库matrix和单独专项是可审查的分项验证，报告须与完整25项命令区分，不能合并手填为聚合门禁通过。

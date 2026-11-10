@@ -312,3 +312,7 @@ created_at:desc,id:desc
 ## P03-T02 预算预留与调用账本
 
 [`run-ledger-foundation.md`](run-ledger-foundation.md)、[Schema](run-ledger-foundation.schema.json)和[正反样例](run-ledger-foundation.examples.json)定义内部事务值投影，不是HTTP或付款凭证。新增三表；reserved/prepared登记、仅未发送释放、结果未知保留原预算和已确认资金事实、同调用完整意图重放均同Run/Step/事件/outbox事务。默认准入端口关闭，真实Worker、身份/资金/价格适配及模型尚未接通；usage仅charge存储引用检查，P06实际核账投影及退款后置。
+
+## P03-T03 worker内部租约
+
+`types/agent/run_lease.go`定义进程内fencing收据；全部字段不参与JSON，不新增HTTP/OpenAPI、客户身份或可转交的执行凭据。`newapi worker`的SQL认领只接受既有完整execution准入和首个queued事件，不能提升metadata_only。owner/epoch、累计执行时间、截止、工作区槽位及事件通知受同事务约束；过期有任何动作事实时不自动恢复。当前生产执行器为nil，worker可独立待命但不领取客户Run；模型通道和实际执行仍属P03-T04/T05。租约、启动参数与验收边界见工程规范02/04/07。
