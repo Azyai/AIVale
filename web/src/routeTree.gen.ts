@@ -88,6 +88,8 @@ import { Route as AuthenticatedSystemSettingsSecuritySectionRouteImport } from '
 import { Route as AuthenticatedSystemSettingsSiteIndexRouteImport } from './routes/_authenticated/system-settings/site/index'
 import { Route as AuthenticatedSystemSettingsSiteSectionRouteImport } from './routes/_authenticated/system-settings/site/$section'
 import { Route as AgentPlatformWWorkspace_idAgentsRouteImport } from './routes/agent-platform/w/$workspace_id_/agents'
+import { Route as AgentPlatformWWorkspace_idRunsRouteImport } from './routes/agent-platform/w/$workspace_id_/runs'
+import { Route as AgentPlatformWWorkspace_idRunsRun_idRouteImport } from './routes/agent-platform/w/$workspace_id_/runs_/$run_id'
 import { Route as AgentPlatformWWorkspace_idAgentsAgent_idEditRouteImport } from './routes/agent-platform/w/$workspace_id_/agents_/$agent_id/edit'
 import { Route as AgentPlatformWWorkspace_idAgentsAgent_idVersionsRouteImport } from './routes/agent-platform/w/$workspace_id_/agents_/$agent_id/versions'
 
@@ -521,6 +523,18 @@ const AgentPlatformWWorkspace_idAgentsRoute =
     path: '/w/$workspace_id/agents',
     getParentRoute: () => AgentPlatformRouteRoute,
   } as any)
+const AgentPlatformWWorkspace_idRunsRoute =
+  AgentPlatformWWorkspace_idRunsRouteImport.update({
+    id: '/w/$workspace_id_/runs',
+    path: '/w/$workspace_id/runs',
+    getParentRoute: () => AgentPlatformRouteRoute,
+  } as any)
+const AgentPlatformWWorkspace_idRunsRun_idRoute =
+  AgentPlatformWWorkspace_idRunsRun_idRouteImport.update({
+    id: '/w/$workspace_id_/runs_/$run_id',
+    path: '/w/$workspace_id/runs/$run_id',
+    getParentRoute: () => AgentPlatformRouteRoute,
+  } as any)
 const AgentPlatformWWorkspace_idAgentsAgent_idEditRoute =
   AgentPlatformWWorkspace_idAgentsAgent_idEditRouteImport.update({
     id: '/w/$workspace_id_/agents_/$agent_id/edit',
@@ -604,6 +618,7 @@ export interface FileRoutesByFullPath {
   '/system-settings/security/$section': typeof AuthenticatedSystemSettingsSecuritySectionRoute
   '/system-settings/site/$section': typeof AuthenticatedSystemSettingsSiteSectionRoute
   '/agent-platform/w/$workspace_id/agents': typeof AgentPlatformWWorkspace_idAgentsRoute
+  '/agent-platform/w/$workspace_id/runs': typeof AgentPlatformWWorkspace_idRunsRoute
   '/system-settings/auth/': typeof AuthenticatedSystemSettingsAuthIndexRoute
   '/system-settings/billing/': typeof AuthenticatedSystemSettingsBillingIndexRoute
   '/system-settings/content/': typeof AuthenticatedSystemSettingsContentIndexRoute
@@ -612,6 +627,7 @@ export interface FileRoutesByFullPath {
   '/system-settings/request-policies/': typeof AuthenticatedSystemSettingsRequestPoliciesIndexRoute
   '/system-settings/security/': typeof AuthenticatedSystemSettingsSecurityIndexRoute
   '/system-settings/site/': typeof AuthenticatedSystemSettingsSiteIndexRoute
+  '/agent-platform/w/$workspace_id/runs/$run_id': typeof AgentPlatformWWorkspace_idRunsRun_idRoute
   '/agent-platform/w/$workspace_id/agents/$agent_id/edit': typeof AgentPlatformWWorkspace_idAgentsAgent_idEditRoute
   '/agent-platform/w/$workspace_id/agents/$agent_id/versions': typeof AgentPlatformWWorkspace_idAgentsAgent_idVersionsRoute
 }
@@ -683,6 +699,7 @@ export interface FileRoutesByTo {
   '/system-settings/security/$section': typeof AuthenticatedSystemSettingsSecuritySectionRoute
   '/system-settings/site/$section': typeof AuthenticatedSystemSettingsSiteSectionRoute
   '/agent-platform/w/$workspace_id/agents': typeof AgentPlatformWWorkspace_idAgentsRoute
+  '/agent-platform/w/$workspace_id/runs': typeof AgentPlatformWWorkspace_idRunsRoute
   '/system-settings/auth': typeof AuthenticatedSystemSettingsAuthIndexRoute
   '/system-settings/billing': typeof AuthenticatedSystemSettingsBillingIndexRoute
   '/system-settings/content': typeof AuthenticatedSystemSettingsContentIndexRoute
@@ -691,6 +708,7 @@ export interface FileRoutesByTo {
   '/system-settings/request-policies': typeof AuthenticatedSystemSettingsRequestPoliciesIndexRoute
   '/system-settings/security': typeof AuthenticatedSystemSettingsSecurityIndexRoute
   '/system-settings/site': typeof AuthenticatedSystemSettingsSiteIndexRoute
+  '/agent-platform/w/$workspace_id/runs/$run_id': typeof AgentPlatformWWorkspace_idRunsRun_idRoute
   '/agent-platform/w/$workspace_id/agents/$agent_id/edit': typeof AgentPlatformWWorkspace_idAgentsAgent_idEditRoute
   '/agent-platform/w/$workspace_id/agents/$agent_id/versions': typeof AgentPlatformWWorkspace_idAgentsAgent_idVersionsRoute
 }
@@ -767,6 +785,7 @@ export interface FileRoutesById {
   '/_authenticated/system-settings/security/$section': typeof AuthenticatedSystemSettingsSecuritySectionRoute
   '/_authenticated/system-settings/site/$section': typeof AuthenticatedSystemSettingsSiteSectionRoute
   '/agent-platform/w/$workspace_id_/agents': typeof AgentPlatformWWorkspace_idAgentsRoute
+  '/agent-platform/w/$workspace_id_/runs': typeof AgentPlatformWWorkspace_idRunsRoute
   '/_authenticated/system-settings/auth/': typeof AuthenticatedSystemSettingsAuthIndexRoute
   '/_authenticated/system-settings/billing/': typeof AuthenticatedSystemSettingsBillingIndexRoute
   '/_authenticated/system-settings/content/': typeof AuthenticatedSystemSettingsContentIndexRoute
@@ -775,6 +794,7 @@ export interface FileRoutesById {
   '/_authenticated/system-settings/request-policies/': typeof AuthenticatedSystemSettingsRequestPoliciesIndexRoute
   '/_authenticated/system-settings/security/': typeof AuthenticatedSystemSettingsSecurityIndexRoute
   '/_authenticated/system-settings/site/': typeof AuthenticatedSystemSettingsSiteIndexRoute
+  '/agent-platform/w/$workspace_id_/runs_/$run_id': typeof AgentPlatformWWorkspace_idRunsRun_idRoute
   '/agent-platform/w/$workspace_id_/agents_/$agent_id/edit': typeof AgentPlatformWWorkspace_idAgentsAgent_idEditRoute
   '/agent-platform/w/$workspace_id_/agents_/$agent_id/versions': typeof AgentPlatformWWorkspace_idAgentsAgent_idVersionsRoute
 }
@@ -850,6 +870,7 @@ export interface FileRouteTypes {
     | '/system-settings/security/$section'
     | '/system-settings/site/$section'
     | '/agent-platform/w/$workspace_id/agents'
+    | '/agent-platform/w/$workspace_id/runs'
     | '/system-settings/auth/'
     | '/system-settings/billing/'
     | '/system-settings/content/'
@@ -858,6 +879,7 @@ export interface FileRouteTypes {
     | '/system-settings/request-policies/'
     | '/system-settings/security/'
     | '/system-settings/site/'
+    | '/agent-platform/w/$workspace_id/runs/$run_id'
     | '/agent-platform/w/$workspace_id/agents/$agent_id/edit'
     | '/agent-platform/w/$workspace_id/agents/$agent_id/versions'
   fileRoutesByTo: FileRoutesByTo
@@ -929,6 +951,7 @@ export interface FileRouteTypes {
     | '/system-settings/security/$section'
     | '/system-settings/site/$section'
     | '/agent-platform/w/$workspace_id/agents'
+    | '/agent-platform/w/$workspace_id/runs'
     | '/system-settings/auth'
     | '/system-settings/billing'
     | '/system-settings/content'
@@ -937,6 +960,7 @@ export interface FileRouteTypes {
     | '/system-settings/request-policies'
     | '/system-settings/security'
     | '/system-settings/site'
+    | '/agent-platform/w/$workspace_id/runs/$run_id'
     | '/agent-platform/w/$workspace_id/agents/$agent_id/edit'
     | '/agent-platform/w/$workspace_id/agents/$agent_id/versions'
   id:
@@ -1012,6 +1036,7 @@ export interface FileRouteTypes {
     | '/_authenticated/system-settings/security/$section'
     | '/_authenticated/system-settings/site/$section'
     | '/agent-platform/w/$workspace_id_/agents'
+    | '/agent-platform/w/$workspace_id_/runs'
     | '/_authenticated/system-settings/auth/'
     | '/_authenticated/system-settings/billing/'
     | '/_authenticated/system-settings/content/'
@@ -1020,6 +1045,7 @@ export interface FileRouteTypes {
     | '/_authenticated/system-settings/request-policies/'
     | '/_authenticated/system-settings/security/'
     | '/_authenticated/system-settings/site/'
+    | '/agent-platform/w/$workspace_id_/runs_/$run_id'
     | '/agent-platform/w/$workspace_id_/agents_/$agent_id/edit'
     | '/agent-platform/w/$workspace_id_/agents_/$agent_id/versions'
   fileRoutesById: FileRoutesById
@@ -1606,6 +1632,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AgentPlatformWWorkspace_idAgentsRouteImport
       parentRoute: typeof AgentPlatformRouteRoute
     }
+    '/agent-platform/w/$workspace_id_/runs': {
+      id: '/agent-platform/w/$workspace_id_/runs'
+      path: '/w/$workspace_id/runs'
+      fullPath: '/agent-platform/w/$workspace_id/runs'
+      preLoaderRoute: typeof AgentPlatformWWorkspace_idRunsRouteImport
+      parentRoute: typeof AgentPlatformRouteRoute
+    }
+    '/agent-platform/w/$workspace_id_/runs_/$run_id': {
+      id: '/agent-platform/w/$workspace_id_/runs_/$run_id'
+      path: '/w/$workspace_id/runs/$run_id'
+      fullPath: '/agent-platform/w/$workspace_id/runs/$run_id'
+      preLoaderRoute: typeof AgentPlatformWWorkspace_idRunsRun_idRouteImport
+      parentRoute: typeof AgentPlatformRouteRoute
+    }
     '/agent-platform/w/$workspace_id_/agents_/$agent_id/edit': {
       id: '/agent-platform/w/$workspace_id_/agents_/$agent_id/edit'
       path: '/w/$workspace_id/agents/$agent_id/edit'
@@ -1778,6 +1818,8 @@ interface AgentPlatformRouteRouteChildren {
   AgentPlatformToolsToolRoute: typeof AgentPlatformToolsToolRoute
   AgentPlatformWWorkspace_idRoute: typeof AgentPlatformWWorkspace_idRoute
   AgentPlatformWWorkspace_idAgentsRoute: typeof AgentPlatformWWorkspace_idAgentsRoute
+  AgentPlatformWWorkspace_idRunsRoute: typeof AgentPlatformWWorkspace_idRunsRoute
+  AgentPlatformWWorkspace_idRunsRun_idRoute: typeof AgentPlatformWWorkspace_idRunsRun_idRoute
   AgentPlatformWWorkspace_idAgentsAgent_idEditRoute: typeof AgentPlatformWWorkspace_idAgentsAgent_idEditRoute
   AgentPlatformWWorkspace_idAgentsAgent_idVersionsRoute: typeof AgentPlatformWWorkspace_idAgentsAgent_idVersionsRoute
 }
@@ -1789,6 +1831,9 @@ const AgentPlatformRouteRouteChildren: AgentPlatformRouteRouteChildren = {
   AgentPlatformToolsToolRoute: AgentPlatformToolsToolRoute,
   AgentPlatformWWorkspace_idRoute: AgentPlatformWWorkspace_idRoute,
   AgentPlatformWWorkspace_idAgentsRoute: AgentPlatformWWorkspace_idAgentsRoute,
+  AgentPlatformWWorkspace_idRunsRoute: AgentPlatformWWorkspace_idRunsRoute,
+  AgentPlatformWWorkspace_idRunsRun_idRoute:
+    AgentPlatformWWorkspace_idRunsRun_idRoute,
   AgentPlatformWWorkspace_idAgentsAgent_idEditRoute:
     AgentPlatformWWorkspace_idAgentsAgent_idEditRoute,
   AgentPlatformWWorkspace_idAgentsAgent_idVersionsRoute:
