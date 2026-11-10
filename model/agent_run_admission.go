@@ -176,8 +176,13 @@ func RecheckAgentRunExecutionAuthority(db *gorm.DB, run *AgentRun) error {
 // WithAgentRunTokenWriteFacts locks actor -> Team -> Workspace -> Token ->
 // grant and rechecks the credential. It accepts only TokenAuth's typed identity.
 func WithAgentRunTokenWriteFacts(db *gorm.DB, identity AgentModelTokenIdentity, workspaceID, agentID int64, apply func(*gorm.DB, *AgentWorkspaceWriteFacts, *AgentRunTokenFacts) error) error {
-	if db == nil || !identity.Valid() || identity.teamID <= 0 || workspaceID != 0 || agentID <= 0 || apply == nil {
+	if db == nil || !identity.Valid() || workspaceID != 0 || agentID <= 0 || apply == nil {
 		return ErrAgentRunInvalid
+	}
+	if identity.teamID <= 0 {
+		// Personal model credentials do not acquire an Agent workspace grant
+		// by implication. This is a denied scope, not an internal failure.
+		return agenttypes.NewError(agenttypes.PermissionDenied, nil)
 	}
 	return WithAgentRunJournal(db, func(tx *gorm.DB) error {
 		var user User
