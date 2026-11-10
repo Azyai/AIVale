@@ -223,6 +223,11 @@ func main() {
 		port = strconv.Itoa(*common.Port)
 	}
 
+	brokerServer, brokerFailures, err := startAgentModelBroker()
+	if err != nil {
+		common.FatalLog("failed to start agent broker: " + err.Error())
+		return
+	}
 	srv := &http.Server{
 		Addr:    ":" + port,
 		Handler: server,
@@ -240,13 +245,23 @@ func main() {
 
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
-	sig := <-quit
-	common.SysLog(fmt.Sprintf("received signal: %v, shutting down...", sig))
+	select {
+	case sig := <-quit:
+		common.SysLog(fmt.Sprintf("received signal: %v, shutting down...", sig))
+	case <-brokerFailures:
+		common.SysError("agent broker stopped, shutting down...")
+	}
 
 	// SSE streams may run for minutes; give them time to finish before forced exit
 	shutdownTimeout := time.Duration(common.GetEnvOrDefault("SHUTDOWN_TIMEOUT_SECONDS", 120)) * time.Second
 	ctx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 	defer cancel()
+	if brokerServer != nil {
+		if err := brokerServer.Shutdown(ctx); err != nil {
+			common.SysError("agent broker forced to shutdown")
+			_ = brokerServer.Close()
+		}
+	}
 	if err := srv.Shutdown(ctx); err != nil {
 		common.SysError(fmt.Sprintf("server forced to shutdown: %v", err))
 	}
