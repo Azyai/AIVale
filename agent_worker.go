@@ -58,11 +58,17 @@ func serveAgentWorker(ctx context.Context) error {
 			*setting.target = time.Duration(milliseconds) * time.Millisecond
 		}
 	}
-	// Validate before opening a database or claiming any work. P03-T04/T05 will
-	// supply the trusted model channel and durable executor. Until then nil is
-	// intentional: an independently running worker waits without claiming Runs.
+	// Validate configuration and deployment identity before opening a database
+	// or claiming work. Without a protected model transport, remain in standby.
 	if err := options.Validate(); err != nil {
 		return err
+	}
+	client, err := configuredAgentTextModelClient(owner)
+	if err != nil {
+		return err
+	}
+	if client != nil {
+		defer client.Close()
 	}
 	db, err := model.OpenAgentWorkerDB(ctx)
 	if err != nil {
@@ -76,10 +82,21 @@ func serveAgentWorker(ctx context.Context) error {
 	options.Refresh = func(refresh context.Context) error {
 		return model.ReloadAgentWorkerOptions(refresh, db)
 	}
-	worker, err := runapplication.NewWorker(runrepository.NewWorkerRepository(db), nil, options)
+	var executor runapplication.WorkerExecutor
+	if client != nil {
+		executor, err = runapplication.NewSingleTextRunner(runrepository.NewExecutionRepository(db), client)
+		if err != nil {
+			return err
+		}
+	}
+	worker, err := runapplication.NewWorker(runrepository.NewWorkerRepository(db), executor, options)
 	if err != nil {
 		return err
 	}
-	common.SysLog("Agent worker started; execution adapter unavailable; new claims disabled")
+	if executor == nil {
+		common.SysLog("Agent worker started; execution adapter unavailable; new claims disabled")
+	} else {
+		common.SysLog("Agent worker started; single text execution adapter ready")
+	}
 	return worker.Run(ctx)
 }
