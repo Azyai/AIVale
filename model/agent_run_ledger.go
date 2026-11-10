@@ -128,7 +128,7 @@ func ReserveAgentModelCall(tx *gorm.DB, intent agenttypes.ModelCallReservationIn
 	var config agenttypes.AgentConfig
 	digest := sha256.Sum256([]byte(version.ConfigJSON))
 	_, objectErr := common.UnmarshalJSONObjectStrict([]byte(version.ConfigJSON))
-	if objectErr != nil || hex.EncodeToString(digest[:]) != version.ConfigHash || version.ConfigHash != intent.ConfigHash || version.VersionKind != AgentVersionKindRelease || version.RevokedAt != nil || common.UnmarshalJsonStr(version.ConfigJSON, &config) != nil ||
+	if objectErr != nil || hex.EncodeToString(digest[:]) != version.ConfigHash || version.ConfigHash != intent.ConfigHash || !agentRunVersionMatchesMode(run, version.VersionKind, version.PublishedAt, version.RevokedAt, now) || common.UnmarshalJsonStr(version.ConfigJSON, &config) != nil ||
 		config.ModelPolicy.Model != intent.ModelName || limits.MaxOutputTokens > uint64(config.ModelPolicy.MaxOutputTokens) || config.Limits.TimeoutSeconds < 1 || config.Limits.TimeoutSeconds > 300 ||
 		limits.ExecutionBudgetMS > config.Limits.TimeoutSeconds*1000 || limits.MaxSteps > config.Limits.MaxSteps || limits.MaxModelCalls > config.Limits.MaxModelCalls || limits.MaxToolCalls > config.Limits.MaxToolCalls {
 		return empty, ErrAgentRunLedgerState

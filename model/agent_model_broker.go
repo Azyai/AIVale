@@ -21,9 +21,8 @@ var (
 )
 
 // ReadAgentModelBrokerFacts reads one coherent main-database statement, without
-// credential material or auth/role caches. The v1 execution snapshot supports
-// session-origin Runs only; it does not contain a persisted login-session ID.
-// A later public Token admission must add its own grant-generation binding.
+// credential material or auth/role caches. Formal v2 admission rechecks its
+// original session or Token grant generation on every controlled action.
 func ReadAgentModelBrokerFacts(db *gorm.DB, ref agenttypes.ModelBrokerRef) (agenttypes.ModelBrokerFacts, error) {
 	var empty agenttypes.ModelBrokerFacts
 	if db == nil || db.Statement == nil || ref.RunID < 1 || ref.StepID < 1 || !agenttypes.RunLeaseOwnerValid(ref.LeaseOwner) || ref.LeaseEpoch < 1 || ref.LeaseEpoch > agenttypes.MaxSafeInteger {
@@ -70,7 +69,7 @@ func ReadAgentModelBrokerFacts(db *gorm.DB, ref agenttypes.ModelBrokerRef) (agen
 		ActiveSubscriptionID *int64
 	}
 	err := db.Table("ag_runs AS r").Select(
-		"r.id, r.team_id, r.workspace_id, r.agent_id, r.agent_version_id, r.created_by, r.funding_token_id, r.caller_token_id, r.auth_snapshot_json, r.status, r.revision, r.lease_owner, r.lease_epoch, r.lease_expires_at, r.heartbeat_at, r.last_event_seq, r.deadline_at, r.cancel_requested_at, r.execution_budget_ms, r.active_elapsed_ms, r.active_started_at, r.budget_limit_quota, r.budget_reserved_quota, r.budget_consumed_quota, r.max_model_calls, r.max_tool_calls, r.max_steps, r.model_call_count, r.tool_call_count, r.step_count, r.usage_state, r.requires_reconcile, "+
+		"r.id, r.team_id, r.workspace_id, r.agent_id, r.agent_version_id, r.created_by, r.funding_token_id, r.caller_token_id, r.auth_snapshot_json, r.mode, r.status, r.revision, r.lease_owner, r.lease_epoch, r.lease_expires_at, r.heartbeat_at, r.last_event_seq, r.deadline_at, r.cancel_requested_at, r.execution_budget_ms, r.active_elapsed_ms, r.active_started_at, r.budget_limit_quota, r.budget_reserved_quota, r.budget_consumed_quota, r.max_model_calls, r.max_tool_calls, r.max_steps, r.model_call_count, r.tool_call_count, r.step_count, r.usage_state, r.requires_reconcile, "+
 			"u.status AS user_status, u.role AS user_role, u.auth_version AS user_auth_version, "+db.Statement.Quote("u.group")+" AS user_group, t.owner_user_id AS team_owner, t.quota AS team_quota, tm.role AS team_role, COALESCE(wm.role, '') AS member_role, COALESCE(wm.status, '') AS member_status, "+
 			"w.status AS workspace_status, w.archived_at AS workspace_archive, w.policy_json AS workspace_policy, w.max_run_budget_quota AS workspace_budget, w.max_run_seconds AS workspace_seconds, w.max_active_runs AS workspace_slots, "+
 			"a.status AS definition_status, a.archived_at AS definition_archive, v.version_kind, v.revoked_at AS version_revoked, v.published_at AS version_published, v.config_json, v.config_hash, "+
@@ -92,11 +91,14 @@ func ReadAgentModelBrokerFacts(db *gorm.DB, ref agenttypes.ModelBrokerRef) (agen
 	}
 	now := time.Now().UnixMilli()
 	run := &row.AgentRun
+	if err := RecheckAgentRunExecutionAuthority(db, run); err != nil {
+		return empty, err
+	}
 	if !AgentRunExecutionSnapshotValid(run) || !agentLedgerFenceValid(run, ref.LeaseOwner, ref.LeaseEpoch, false, now) || run.RequiresReconcile != 0 ||
 		!slices.Contains([]string{"pending", "partial", "final"}, run.UsageState) || run.Revision < 1 || run.Revision > agenttypes.MaxSafeInteger ||
 		row.UserStatus != common.UserStatusEnabled || row.UserAuthVersion < 1 || !slices.Contains([]int{common.RoleCommonUser, common.RoleAdminUser, common.RoleRootUser}, row.UserRole) ||
 		row.WorkspaceStatus != AgentWorkspaceStatusActive || row.WorkspaceArchive != nil || row.WorkspaceSlots < 1 ||
-		row.DefinitionStatus != AgentDefinitionStatusActive || row.DefinitionArchive != nil || row.VersionKind != AgentVersionKindRelease || row.VersionRevoked != nil || row.VersionPublished == nil || *row.VersionPublished < 1 || *row.VersionPublished > now ||
+		row.DefinitionStatus != AgentDefinitionStatusActive || row.DefinitionArchive != nil || !agentRunVersionMatchesMode(run, row.VersionKind, row.VersionPublished, row.VersionRevoked, now) ||
 		row.StepKind != AgentRunStepKindModel || row.StepEpoch != ref.LeaseEpoch || row.StepAttempt != 1 || !slices.Contains([]string{AgentRunStepStatusPending, AgentRunStepStatusRunning, AgentRunStepStatusSucceeded}, row.StepStatus) ||
 		row.TokenStatus != common.TokenStatusEnabled || row.TokenExpires != -1 && row.TokenExpires <= now/1000 || !row.TokenUnlimited && row.TokenRemaining < 0 ||
 		row.TokenGroup == "auto" || strings.TrimSpace(row.TokenAutoGroups) != "" || row.TokenIPs != nil && strings.TrimSpace(*row.TokenIPs) != "" || row.ActiveSubscriptionID != nil {
@@ -155,7 +157,7 @@ func ReadAgentModelBrokerFacts(db *gorm.DB, ref agenttypes.ModelBrokerRef) (agen
 		availableQuota = min(availableQuota, row.TokenRemaining)
 	}
 	facts := agenttypes.ModelBrokerFacts{Identity: agenttypes.ModelCallIdentity{TeamID: run.TeamID, WorkspaceID: run.WorkspaceID, RunID: run.ID, StepID: ref.StepID, AgentID: run.AgentID, AgentVersionID: run.AgentVersionID,
-		ExecutionUserID: run.CreatedBy, FundingTokenID: run.FundingTokenID, Attempt: 1, LeaseEpoch: run.LeaseEpoch},
+		ExecutionUserID: run.CreatedBy, FundingTokenID: run.FundingTokenID, CallerTokenID: run.CallerTokenID, Attempt: 1, LeaseEpoch: run.LeaseEpoch},
 		RunRevision: run.Revision, DeadlineAt: run.DeadlineAt, LeaseExpiresAt: *run.LeaseExpiresAt,
 		RunLimits: agenttypes.ModelCallLedgerLimits{MaxCostQuota: min(run.BudgetLimitQuota, versionQuota, row.WorkspaceBudget), MaxModelCalls: 1, MaxToolCalls: 0,
 			MaxSteps: min(int64(run.MaxSteps), config.Limits.MaxSteps), MaxOutputTokens: uint64(config.ModelPolicy.MaxOutputTokens), ExecutionBudgetMS: min(run.ExecutionBudgetMS, config.Limits.TimeoutSeconds*1000, row.WorkspaceSeconds*1000)},
@@ -200,7 +202,7 @@ func ResolveAgentModelBrokerFundingKey(db *gorm.DB, ref agenttypes.ModelBrokerRe
 func AgentModelBrokerIdentityMatches(persisted, supplied agenttypes.ModelCallIdentity) bool {
 	return persisted.TeamID == supplied.TeamID && persisted.WorkspaceID == supplied.WorkspaceID && persisted.RunID == supplied.RunID && persisted.StepID == supplied.StepID && persisted.AgentID == supplied.AgentID &&
 		persisted.AgentVersionID == supplied.AgentVersionID && persisted.ExecutionUserID == supplied.ExecutionUserID && persisted.FundingTokenID == supplied.FundingTokenID &&
-		persisted.CallerTokenID == nil && supplied.CallerTokenID == nil && persisted.Attempt == supplied.Attempt && persisted.LeaseEpoch == supplied.LeaseEpoch
+		agentJournalPointerEqual(persisted.CallerTokenID, supplied.CallerTokenID) && persisted.Attempt == supplied.Attempt && persisted.LeaseEpoch == supplied.LeaseEpoch
 }
 
 // FinishAgentModelBrokerCall joins the caller's short transaction. Only the

@@ -37,6 +37,7 @@ type modelBrokerIdentity struct {
 	AgentVersionID   int64  `json:"version"`
 	ExecutionUserID  int64  `json:"user"`
 	FundingTokenID   int64  `json:"funding"`
+	CallerTokenID    *int64 `json:"caller,omitempty"`
 	LogicalCallID    string `json:"logical_call"`
 	Attempt          int64  `json:"attempt"`
 	LeaseEpoch       int64  `json:"epoch"`
@@ -46,12 +47,12 @@ type modelBrokerIdentity struct {
 
 func brokerClaimIdentity(identity agenttypes.ModelCallIdentity) modelBrokerIdentity {
 	return modelBrokerIdentity{identity.TeamID, identity.WorkspaceID, identity.RunID, identity.StepID, identity.AgentID, identity.AgentVersionID, identity.ExecutionUserID,
-		identity.FundingTokenID, identity.LogicalCallID, identity.Attempt, identity.LeaseEpoch, identity.GatewayRequestID, identity.RequestHash}
+		identity.FundingTokenID, identity.CallerTokenID, identity.LogicalCallID, identity.Attempt, identity.LeaseEpoch, identity.GatewayRequestID, identity.RequestHash}
 }
 
 func (identity modelBrokerIdentity) identity() agenttypes.ModelCallIdentity {
 	return agenttypes.ModelCallIdentity{TeamID: identity.TeamID, WorkspaceID: identity.WorkspaceID, RunID: identity.RunID, StepID: identity.StepID, AgentID: identity.AgentID,
-		AgentVersionID: identity.AgentVersionID, ExecutionUserID: identity.ExecutionUserID, FundingTokenID: identity.FundingTokenID, LogicalCallID: identity.LogicalCallID,
+		AgentVersionID: identity.AgentVersionID, ExecutionUserID: identity.ExecutionUserID, FundingTokenID: identity.FundingTokenID, CallerTokenID: identity.CallerTokenID, LogicalCallID: identity.LogicalCallID,
 		Attempt: identity.Attempt, LeaseEpoch: identity.LeaseEpoch, GatewayRequestID: identity.GatewayRequestID, RequestHash: identity.RequestHash}
 }
 
