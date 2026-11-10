@@ -109,3 +109,9 @@ P01-T07 使用 `--profile workspace-grant-governance --task P01-T07` 与开发�
 `python .agents/agent-platform/delivery/gate.py --profile text-runner --base-ref <开发前提交> --task P03-T05`选择28项检查，保留先前worker、broker/gateway、安全与计费专项，新增应用文本执行器、耐久终态观察及独立宿主专项；三个数据库检查使用`--text-runner`实际运行十八阶段。生产范围按本任务精确白名单核对，全部输入在验收前后保持一致，缺本地测试不降级为构建通过。
 
 范围固定`selected_p03_text_runner_local_upstream`，真实外部调用仍单独记录，不把本地模拟当作供应商验收。配置中的单项、三个direct矩阵与完整28项聚合命令须据实分别报告；不拼接旧收据或手填聚合成功。默认待命、正式Run接口关闭、原前端及P06财务恢复边界不因profile通过而改变。
+
+## P03-T06 运行HTTP交付配置
+
+`python .agents/agent-platform/delivery/gate.py --profile run-api --base-ref <开发前提交> --task P03-T06`选择29项检查，保留worker、broker/gateway及文本执行专项，新增严格HTTP、读取游标与访问日志脱敏专项；三库检查各以`--run-api`实际执行十九阶段。新profile只接受本任务精确生产影响范围，并冻结正式契约和全部适用本地用例；缺源码、零测试、跳过、原始标记不全或输入变化不得通过。
+
+范围固定`selected_p03_run_api_local_upstream`，HTTP测试必须使用生产路由与typed认证，三库必须覆盖fresh/upgrade及前置行保留，不能把synthetic内部Run当作正式受理。direct矩阵、单独配置项与完整29项聚合按实际运行分别报告，不手填汇总为未执行的完整门禁。运行取消、P03-T07页面、整体runtime_ready、最低数据库版本、跨进程核账和供应商认证仍单独验收；原页面资产、普通预览库及默认执行开关不随测试更改。

@@ -108,3 +108,9 @@ P02-T08直接运行`matrix.py --engine <sqlite|mysql|postgresql> --runs --output
 `matrix.py --engine <sqlite|mysql|postgresql> --text-runner --output .local-tests/agent-platform/delivery/<全新目录>`隐含十七个前置阶段，新增`TestAgentTextRunnerDatabaseMatrix`，共十八阶段。原始标记为`AGENT_TEXT_RUNNER_DATABASE_RESULT`，同次fresh/upgrade校验实际Worker领取、固定版本Eino单步骤、双向TLS、broker/full relay及原子结果/终态；断言实际操作数、事件/outbox与槽位、唯一收费引用、失败回滚和禁止未知重发。SQL领取保持生产候选条件，不注入目标Run过滤。
 
 本地fixture生成queued execution，不升级metadata_only或开放客户准入；模型错误、预算不足、撤销、输出失败与未知收费均保留真实事实。新增阶段继续明确模拟上游，真实小额纵向样例独立执行且只能消费一次性许可，不能把它拼作数据库profile的供应商认证。缺原始事件、前置行变化、测试跳过或环境未正常关闭全部失败。
+
+## P03-T06 正式Run接口
+
+`matrix.py --engine <sqlite|mysql|postgresql> --run-api --output .local-tests/agent-platform/delivery/<全新目录>`隐含十八个前置阶段，新增`TestAgentRunAPIDatabaseMatrix`，共十九阶段。阶段标记`AGENT_RUN_API_DATABASE_RESULT`必须与本次引擎/版本/run_id和fresh/upgrade匹配；严格核对实际操作数、全部断言及隔离服务停止，不重用历史收据。未增加schema同样执行空库、代表性旧库升级及重复启动，保留前置业务行与独立日志。
+
+新阶段必须从实际管理会话和模型Token HTTP入口创建，不用synthetic记录冒充准入：debug、session production与public production各走worker/Eino/mTLS/broker/full relay及唯一消费投影；验证202不等待模型、固定debug不发布、幂等/竞争/冲突和事务回滚。读取覆盖元数据/正文/费用分权、原caller、额度耗尽、关平台及暂停历史可读、32KiB结果和真实SSE断流续传；撤权关闭流，新动作复核会话/grant/Key代次，已发出的调用仍保留真实费用。SQL尚不裁剪事件，410按显式留存水位的应用端口专项验证，不从缺Seq制造过期。模型均为本地模拟上游，不能据此宣布新的真实供应商验收。
