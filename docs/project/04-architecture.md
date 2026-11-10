@@ -15,7 +15,7 @@
 | Agent 最小基础 | `setting/agent_setting/`、`service/agent/`、`types/agent/`、能力探测接口 | 当前是开关、内部上下文及只读探测，不是运行引擎 |
 | 运行适配基础 | 根`go.mod`固定Eino `v0.9.22`与官方MCP Go SDK `v1.8.0` | 仅内部单步骤适配及本地协议PoC；完整Run引擎与真实连接仍按后续阶段实现 |
 
-当前`service/agent/capabilities.go`仍固定返回`runtime_ready:false`。前端`features/agent-platform/`提供受动态开关控制的顶层入口和独立工作台页面壳；`service/agentexecution/`提供显式构造的Eino单步骤适配器与内部窄接口。P03-T03提供独立worker入口、持久化租约及排空，P03-T04提供默认关闭的内部模型broker；宿主尚未装配真实Run执行器，因此不领取客户任务。正式Run准入、Run执行、检查点、远程MCP、技能存储及沙箱仍按后续计划实现。
+当前`service/agent/capabilities.go`仍固定返回`runtime_ready:false`。前端`features/agent-platform/`提供受动态开关控制的顶层入口和独立工作台页面壳；`service/agentexecution/`提供显式构造的Eino单步骤适配器与内部窄接口。P03-T03提供独立worker、持久化租约及排空，P03-T04提供默认关闭的内部模型broker，P03-T05提供显式配置的固定版本文本执行器。正式客户Run准入、运行查询/事件、检查点、远程MCP、技能存储及沙箱仍按后续计划实现。
 
 ## 2. 模块化单体与进程边界
 
@@ -230,7 +230,7 @@ P01-T04另注册创建、编辑和归档三个管理写接口，复用同一type
 
 独立入口为`main.go`的worker子命令及`agent_worker.go`；进入该分支后不会走API的初始化或维护启动。主库只验证启动由`model/agent_worker_database.go`提供，开关刷新只读白名单配置，不触发完整OptionMap的API副作用。API与worker不共享进程内goroutine生命周期。
 
-Run租约收据位于`types/agent/run_lease.go`，应用循环位于`service/agentrun/application/worker.go`，SQL端口实现位于`repository/agentrun/worker.go`，数据库领取/续租/释放在`model/agent_run_lease.go`。应用层不依赖GORM；租约、槽位及事件保持同事务，测试执行器仅留本地。模型传输和正式执行器属于P03-T04/T05，当前nil装配保持关闭，不为演示创建空成功运行。
+Run租约收据位于`types/agent/run_lease.go`，应用循环位于`service/agentrun/application/worker.go`，SQL端口实现位于`repository/agentrun/worker.go`，数据库领取/续租/释放在`model/agent_run_lease.go`。应用层不依赖GORM；租约、槽位及事件保持同事务，测试执行器仅留本地。T03使用nil装配；模型传输和正式执行器的后续装配见P03-T04/T05，不为演示创建空成功运行。
 
 ## P03-T04 broker装配与网关接缝
 
@@ -241,3 +241,11 @@ Run租约收据位于`types/agent/run_lease.go`，应用循环位于`service/age
 监听器使用TLS1.3、强制验证客户端证书、每请求重查叶证书时效，配置错误不降级为公开HTTP或仅自报Header。私有请求不经过公网CORS或通用访问日志；5秒读头/读体、16KiB Header、96KiB输入、35秒写回及30秒能力上限均有界。API退出同时停止该监听器；证书/CA或签名Key配置变更通过重启生效；签名Key轮换使旧能力失效，另一客户端证书不能继承原证书能力。仅更换服务端证书不等于撤销仍受原CA信任的客户端证书；撤销旧客户端身份须调整信任配置并关闭旧连接。当前不提供在线OCSP/CRL管理或跨主机worker部署承诺。
 
 `service/agent_model_receipt.go`中的typed guard只能由内部新建Gin Context装配，普通请求没有该对象时沿用原行为。既有SettleBilling提供分项观察，消费日志增加可空真实ID返回接口，Token/Team非零额度SQL更新必须影响真实一行。内部渠道只执行一次，绑定Context并在响应解析前限读；错误和敏感词只记固定分类。相同进程内的付款观察不是跨进程原子结算证明；资金已提交而收尾失败仍按P06核账，不从日志反向补扣。
+
+## P03-T05 文本执行器装配与端口
+
+`application/text_runner.go`定义Start/Finish和TextModelClient窄端口，复用`agentexecution.NewEinoRuntime`执行固定单步骤；不导入Gin、GORM、controller或relay。`modelclient/client.go`仅负责受保护私有协议的HTTPS调用；`repository/agentrun/execution.go`适配短事务，`model/agent_text_execution.go`持有固定发布版本及原子结果/终态约束。复用既有表，不新增迁移或资金账本。进程内任务与收尾类型统一在`types/agent/text_execution.go`，字段全部`json:"-"`。
+
+`agent_worker.go`和`agent_worker_model.go`是组合根。无客户端配置时沿用nil执行器待命；任一配置项存在时，必须同时提供`AGENT_WORKER_BROKER_URL`、`AGENT_WORKER_BROKER_CA_FILE`、`AGENT_WORKER_TLS_CERT_FILE`、`AGENT_WORKER_TLS_KEY_FILE`、`AGENT_WORKER_URI`及显式`AGENT_WORKER_ID`。URL须为带端口的HTTPS环回字面IP，证书URI须精确等于`spiffe://<trust-domain>/agent-worker/<owner>`且与broker允许身份一致。配置错误在打开数据库或领取前失败，不泄露路径、证书或底层错误。CA文件限1MiB，文件轮换需排空并重启。
+
+worker只读打开已迁移主库并刷新平台开关，不启动HTTP、不初始化完整API配置或自动迁移。模型客户端使用专用TLS1.3 transport、指定服务端CA及主机名验证，禁止跳过验证、代理、重定向和透明重放；能力只保存在单次调用内存。Worker可选Terminal观察端口只读确认同scope/epoch的耐久终态，解决完成与续租竞争，不授予失效租约写入许可。正式客户准入与runtime_ready开通另属P03-T06。

@@ -2,7 +2,7 @@
 
 ## 1. 当前实现与目标边界
 
-当前平台已接入工作区、Agent定义/版本管理、内部Run元数据、Journal与预算调用账本基础。P03-T03增加独立worker角色及持久化租约，P03-T04增加默认关闭的受保护内部文本模型通道；正式Run准入、Run执行器、检查点与审批仍按后续任务接入。`Probe`仍固定`runtime_ready=false`；`AgentScope`只承载归属值，不是授权。worker缺少真实执行器时保持待命，不领取任务。
+当前平台已接入工作区、Agent定义/版本管理、内部Run元数据、Journal与预算调用账本基础。P03-T03提供独立worker及持久化租约，P03-T04提供受保护的内部文本模型通道，P03-T05将固定release、Eino单步骤、mTLS通道与输出/终态持久化接通。正式Run准入、查询/事件接口、检查点与审批仍按后续任务接入。`Probe`仍固定`runtime_ready=false`；`AgentScope`只承载归属值，不是授权。未配置受保护模型客户端的worker保持待命。
 
 以下规则约束开发计划 P01 之后的业务实现及相关 P00 基础工作，依据计划第 3–4、6、9 章与 `.agents/agent-platform/contracts/v1/`。运行路线为 Go + Eino；引擎必须封装在适配层，平台自己的状态、事件、ID、权限和 JSON 契约不直接依赖 Eino 内部类型。
 
@@ -174,7 +174,7 @@ application的`ModelCallLedgerAdmission`负责可信身份、实时资源/资金
 
 ## P03-T03 独立worker与租约
 
-`newapi worker`只启动worker角色；`AGENT_WORKER_ID`可指定1–96字节可见ASCII身份，未配置时生成随机进程身份。`AGENT_WORKER_LEASE_MS`默认30000（3–300000），`AGENT_WORKER_POLL_MS`默认1000（1–60000），`AGENT_WORKER_DRAIN_MS`默认30000（1–600000）。进程不启动API维护任务、不修改数据库结构；用既有主库加载五个Agent开关。当前宿主没有真实执行器，即使worker开关打开也只待命，正式运行仍关闭。
+`newapi worker`只启动worker角色；`AGENT_WORKER_ID`可指定1–96字节可见ASCII身份，未配置时生成随机进程身份；配置P03-T05模型客户端时必须显式设置匹配证书的ID。`AGENT_WORKER_LEASE_MS`默认30000（3–300000），`AGENT_WORKER_POLL_MS`默认1000（1–60000），`AGENT_WORKER_DRAIN_MS`默认30000（1–600000）。进程不启动API维护任务、不修改数据库结构；用既有主库加载五个Agent开关。T03阶段使用nil执行器待命；后续显式装配见P03-T05，正式客户准入仍关闭。
 
 `types/agent/run_lease.go`为仅内部使用的fencing收据，字段不进入JSON。`application.Worker`通过窄仓储端口领取、心跳及安全释放；`repository/agentrun`适配SQL，`model/agent_run_lease.go`持有短事务及条件更新。单进程一个执行槽；领取先锁工作区再锁Run，以真实running/cancelling数量核对`MaxActiveRuns`并维护`ActiveRunCount`投影，0禁止运行。完整execution快照和同域首个queued事件均不可缺少，metadata_only永不提升。
 
@@ -194,4 +194,16 @@ API宿主仅在显式配置独立loopback mTLS监听器后装配该通道，公�
 
 父Key仅在broker内按主库引用解析，重新构造干净的`/v1/chat/completions`请求，经过TokenAuth、模型限流、Distribute、完整controller.Relay及既有预扣/结算。内部typed guard核对实际身份、选中渠道、被冻结价格快照及发送窗，强制足额预扣、禁渠道/分组自动重试；HTTP出站继承有界Context并关闭可重放body，响应在解析前限制展开后2MiB。worker只接收有界文本，不获取父Key、上游Key或隐藏推理字段。
 
-差额结算前还须检查已授权的完整上界；供应商回包或在途配置变更不能增加新的扣费许可。超上界候选只保留已知预扣与核账事实，不追加未授权差额。可信收尾分别观察资金和Token的实际同步结果，消费日志ID仅在真实插入成功时关联且允许NULL。双确认时，在主库短事务原子写settled、Step、reservation、Run consumed及唯一usage；该事务不再次扣钱包。实际费用超出估计仍保留真实金额并要求核账。部分成功、错误、超限、取消交付或不明结果不等于零费用或已退款；有效租约内记录unknown、保留预留并停止Run。租约已失效时晚到收尾被拒，原dispatched/预留保留给后续恢复核账，不能声称已自动收敛或自动重发。
+差额结算前还须检查已授权的完整上界；供应商回包或在途配置变更不能增加新的扣费许可。超上界候选只保留已知预扣与核账事实，不追加未授权差额。可信收尾分别观察资金和Token的实际同步结果，消费日志ID仅在真实插入成功时关联且允许NULL。双确认时，在主库短事务原子写settled、Step、reservation、Run consumed及唯一usage；该事务不再次扣钱包。实际费用超出估计仍保留真实金额并要求核账。部分成功、错误、超限、取消交付或不明结果不等于零费用或已退款；有效租约内记录unknown、保留预留并停止Run。租约已失效时晚到收费收尾被拒，原dispatched/预留保留给恢复核账；P03-T05仅提供下述失败专用生命周期收敛，不能据此重发或补扣。
+
+## P03-T05 固定版本单Agent文本执行
+
+`SingleTextRunner`由独立worker显式装配。Start在Workspace→Run锁顺序的短事务内重核execution快照及当前成员、Agent、固定release、模型与资金授权，幂等创建`model-1`步骤；失败不留下半步。Eino仅运行一个注入的模型Lambda，system消息来自固定版本Instructions，user消息为通过InputSchema校验的完整规范化InputJSON；不读取变化后的草稿，也不解释输入中的工具、身份或限额。
+
+首期只执行一次模型调用，工具、Skill、脚本和自动重试全部关闭；上限取固定版本、Run及实时政策交集，遵守实际累计执行余量和总deadline。结果固定为`{"text":"模型文本"}`，对版本OutputSchema校验，UTF-8及序列化后均有界，最终JSON至多60KiB。要求非空回答的版本应显式声明`text.minLength=1`；未声明时空字符串可符合Schema，但不能算作非空真实样例通过，不以默认文本伪装模型输出。输出契约不匹配形成确定失败，仍保留已确认费用；供应商扩展、隐藏推理和原始错误不持久化。
+
+Finish不接受调用方给出的费用、用量或成功状态；必须从持久化call/reservation、资金与Token双确认、唯一usage及Run预算关系确定结果。Run结果、Step输出、`output.completed`摘要、终态事件/outbox、结束时间、累计时长、租约清理及真实活动槽位COUNT同事务提交。失败重放不重写成功结果；成功收尾重放只读原事实，不再次请求模型或收费。模型已结算而文本响应丢失时不伪造输出，也不重新调用。
+
+取消先阻止新调用；已收费步骤的金额不因取消/超时变零。仍在dispatch收尾时短暂等待broker的独立收据事务；发生真实总deadline或累计预算耗尽且owner/epoch仍相同时，允许失效租约进入失败专用收敛，不能发布成功或接续新动作。未解决的外部调用保留原观察与预留，标记failed及reconciliation_required；提前丢租约或已被新epoch接管一律拒绝。此路径不执行财务修复，跨进程恢复仍属P06。
+
+worker完成与心跳失败竞争时，只能在执行器成功返回且主库确认同scope/epoch的耐久终态事件后接受完成；内存返回值不能抹掉真正旧租约。未完整配置mTLS客户端仍不领取。正式Run准入与客户查询/事件接口留P03-T06，`runtime_ready=false`保持。

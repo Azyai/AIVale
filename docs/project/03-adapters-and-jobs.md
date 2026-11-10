@@ -4,9 +4,9 @@
 
 本文落实开发计划第 3、4、8、9 章的外部调用、后台执行和资源治理要求，任务顺序以 [产品范围](01-product-scope.md) 为准，Run 状态与恢复语义见 [Agent 运行规范](02-agent-runtime.md)。文中的接口概念和阶段要求是实施约束，不代表已有对应实现。
 
-- 当前 `service/agent/` 只有请求上下文和全局能力探测；`router/agent-router.go` 只注册只读能力探测，`runtime_ready` 固定为 `false`。
-- `setting/agent_setting/config.go` 提供五项默认关闭的有效开关；`CanClaimNewWork` 是未来领取入口的检查点，尚不构成运行队列。
-- `service/agentexecution/` 已提供P00-T08单步Runtime、ToolInvoker、SkillSource窄接口及显式构造的Eino适配器；尚未接入业务启动或客户执行链。`service/mcp/`、`service/skill/`、`service/agentartifact/`仍按对应任务建立，不为目录齐全提前生成空实现。
+- 当前已接入工作区、Agent定义与版本管理API；`runtime_ready`仍固定为`false`，正式客户Run准入尚未开放。
+- `setting/agent_setting/config.go`提供五项默认关闭的有效开关；独立worker在每次新领取前执行`CanClaimNewWork`，只处理已完整准入的execution记录，不升级metadata_only。
+- `service/agentexecution/`提供单步Runtime、ToolInvoker、SkillSource窄接口及显式构造的Eino适配器；P03-T05文本worker通过其单Lambda接入受保护模型通道，首期没有工具、Skill或脚本执行。`service/mcp/`、`service/skill/`、`service/agentartifact/`仍按对应任务建立，不为目录齐全提前生成空实现。
 - 既有 `relay/` 供应商适配器、JavaScript 任务插件和系统任务继续按原契约运行；不能直接把它们标为 Agent 工具或客户脚本沙箱。
 - `service/task_artifact_store.go` 的现有存储边界仍返回禁用实现，不能据此宣称 Agent 对象存储已可用。
 
