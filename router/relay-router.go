@@ -14,6 +14,10 @@ import (
 
 func SetRelayRouter(router *gin.Engine) {
 	router.Use(middleware.CORS())
+	// Agent contracts reject non-identity content encoding themselves, before
+	// relay decompression can consume an unauthenticated request or write a
+	// different error envelope. Existing relay middleware remains unchanged.
+	SetAgentRunRouter(router)
 	router.Use(middleware.DecompressRequestMiddleware())
 	router.Use(middleware.BodyStorageCleanup()) // 清理请求体存储
 	router.Use(middleware.StatsMiddleware())

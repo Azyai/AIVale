@@ -19,6 +19,7 @@ import (
 func SetAgentRouter(apiRouter *gin.RouterGroup) {
 	agentRouter := apiRouter.Group("/agent-platform")
 	agentRouter.GET("/capabilities", controller.GetAgentPlatformCapabilities)
+	setAgentManagementRunRouter(agentRouter)
 	personal := agentRouter.Group("/personal-workspace")
 	personal.Use(middleware.RequireAgentFeature(agent_setting.FeaturePlatform))
 	personal.Use(middleware.AgentWorkspaceManagementAuth()...)

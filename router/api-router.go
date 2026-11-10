@@ -17,7 +17,16 @@ import (
 func SetApiRouter(router *gin.Engine) {
 	apiRouter := router.Group("/api")
 	apiRouter.Use(middleware.RouteTag("api"))
-	apiRouter.Use(gzip.Gzip(gzip.DefaultCompression))
+	compress := gzip.Gzip(gzip.DefaultCompression)
+	apiRouter.Use(func(c *gin.Context) {
+		// SSE flushes must reach the client immediately; gzip would retain a
+		// separate compression buffer and defeat bounded event delivery.
+		if c.Request.Method == http.MethodGet && c.FullPath() == "/api/agent-platform/workspaces/:workspace_id/runs/:run_id/events" {
+			c.Next()
+			return
+		}
+		compress(c)
+	})
 	apiRouter.Use(middleware.AccessTokenAudit())
 	apiRouter.Use(middleware.BodyStorageCleanup()) // 清理请求体存储
 	apiRouter.Use(middleware.GlobalAPIRateLimit())

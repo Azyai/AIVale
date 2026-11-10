@@ -53,6 +53,14 @@ func AgentPlatformGate() gin.HandlerFunc {
 }
 
 func isAgentRunControl(method, route string) bool {
+	if method == http.MethodGet || method == http.MethodHead {
+		if workspacePath, ok := strings.CutPrefix(route, "/api/agent-platform/workspaces/"); ok {
+			parts := strings.Split(strings.TrimSuffix(workspacePath, "/"), "/")
+			if len(parts) >= 2 && parts[0] != "" && parts[1] == "runs" {
+				return len(parts) == 2 || len(parts) == 3 && parts[2] != "" || len(parts) == 4 && parts[2] != "" && parts[3] == "events"
+			}
+		}
+	}
 	runPath, ok := strings.CutPrefix(route, "/v1/agent-runs/")
 	if !ok {
 		return false
