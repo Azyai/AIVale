@@ -206,3 +206,13 @@ P02-T06再加`TEST_AGENT_EDITOR=1`，三库新建/升级各须出现`AGENT_EDITO
 存储标记`AGENT_RUN_LEDGER_DATABASE_RESULT`须记录正整数repository_operations、每场景恰好3次真实InitDB/InitLogDB启动；覆盖三表完整本阶段列集与11索引、NULL/精确金额/JSON与小写ID边界、父引用和跨scope、唯一约束、初值、普通改删/upsert拒绝、回滚及旧行/独立日志保留。应用标记`AGENT_RUN_LEDGER_APPLICATION_RESULT`须记录正整数ledger_operations，覆盖生产准入nil关闭、metadata_only拒绝、reserve全事务、完整意图重放和全局键冲突、并发不超额、旧fence、未发送释放且次数不减、unknown保留预留/已确认资金事实、零值及溢出、无钱包修改/模型派发和引用脱敏。
 
 须另覆盖报价或请求时窗过期、有效累计执行余量与最终CAS过期竞态、deadline/取消后的live lease未知结果登记、未知状态重放不重发、不合法已观察调用不能释放、任一写失败无部分记录。真实数据库用例可在标记隔离库使用独立synthetic execution/准入guard；该替身只能证明存储与事务行为，不能宣称生产身份、资金控制权或费用上界适配已完成。usage的同域已确认charge存储检查不等于P06可信生产投影/退款已验收。Go格式、静态检查、根构建、适用回归、离线契约及外层文档镜像检查仍须通过，精确执行数量和实际结果只写本地证据与交付说明。
+
+## P03-T03 worker租约与角色隔离验收
+
+`matrix.py --engine <sqlite|mysql|postgresql> --run-worker --output .local-tests/agent-platform/delivery/<全新目录>`包含此前十五阶段及`TestAgentRunWorkerDatabaseMatrix`，共十六阶段。每引擎需同次fresh/upgrade、独立日志、实际正整数worker_operations及全部严格行为标记；以原始Go事件复验版本、运行编号、每阶段完整性和正常关闭。完整聚合入口为`delivery/gate.py --profile run-worker --base-ref <开发前提交> --task P03-T03`；直接三库矩阵与单独专项执行须如实说明各自范围，不能称为已跑该25项聚合命令。
+
+真实仓储验证必须覆盖双worker竞争、工作区并发上限和槽位投影、metadata_only拒绝、开始事件与通知原子性、心跳、零动作过期接管、旧owner/epoch拒绝、有Step/Call/Reservation/Usage事实不补跑、队列/deadline/取消、时钟回退、整数上界及各关键写失败回滚；保持前十五阶段旧行和独立日志，不能用测试WHERE条件替代生产候选查询。
+
+应用专项使用受控仓储端口和channel屏障验证关停准入、串行执行、缺执行器关闭、丢失租约取消、排空期间心跳、续租阻塞仍受排空期限约束、执行器未退出不释放。该替身不证明真实SQL竞争。宿主专项构建真实生产二进制，以独立临时数据库验证`worker`子命令不监听HTTP、不启动API维护、不初始化或迁移数据库，缺库/缺schema/非法配置失败，重启保留逻辑事实及实际OS停止信号。Windows可验证CTRL_C/CTRL_BREAK的os.Interrupt；不能把Context取消称为POSIX SIGTERM验收。
+
+格式、受影响Go静态检查及嵌入既有真实前端产物的根构建须通过；前端未变不必重做UI改版。缺本地测试、skip、三库任一缺失/失败、未确认清理或手填成功摘要均不能完成验收。测试源、详细证据和构建候选仅留忽略目录，正式执行准入、模型调用、P03-T07有外部意图恢复及部署平台矩阵继续按后续任务验证。

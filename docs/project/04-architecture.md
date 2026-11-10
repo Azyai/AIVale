@@ -15,7 +15,7 @@
 | Agent 最小基础 | `setting/agent_setting/`、`service/agent/`、`types/agent/`、能力探测接口 | 当前是开关、内部上下文及只读探测，不是运行引擎 |
 | 运行适配基础 | 根`go.mod`固定Eino `v0.9.22`与官方MCP Go SDK `v1.8.0` | 仅内部单步骤适配及本地协议PoC；完整Run引擎与真实连接仍按后续阶段实现 |
 
-当前`service/agent/capabilities.go`仍固定返回`runtime_ready:false`。前端`features/agent-platform/`提供受动态开关控制的顶层入口和独立工作台页面壳；`service/agentexecution/`仅提供显式构造的Eino单步骤适配器与内部窄接口，不接入API或Worker启动。P01已具工作区持久化、管理访问判定及读写生命周期API；Run队列、租约/检查点、远程MCP、技能存储及沙箱仍需按计划实现，不能由依赖存在或本地PoC推断已可供客户使用。
+当前`service/agent/capabilities.go`仍固定返回`runtime_ready:false`。前端`features/agent-platform/`提供受动态开关控制的顶层入口和独立工作台页面壳；`service/agentexecution/`提供显式构造的Eino单步骤适配器与内部窄接口。P03-T03已增加独立worker入口、持久化租约及排空生命周期，但宿主尚未装配真实Run执行器，因此不领取客户任务。正式Run准入、模型执行、检查点、远程MCP、技能存储及沙箱仍按后续计划实现。
 
 ## 2. 模块化单体与进程边界
 
@@ -28,13 +28,13 @@
 | Sandbox | 执行获准脚本，读写分配的临时目录，返回受限产物 | 不访问主数据库、宿主 Docker socket、平台配置或任意网络 |
 | 调度扫描器 | 计算到期触发，通过事务创建 fire、Run 和 outbox | 不直接执行 Agent，不把每次扫描当作一次新触发 |
 
-API 与 Worker 按计划复用同版本代码和镜像；运行角色参数尚需对应任务冻结，不能把既有 master/slave 节点选项解释为 Agent 角色。
+API 与 Worker 复用同版本代码和镜像。默认启动原API/网关，`newapi worker`进入独立worker路径；既有 master/slave 节点选项不代表 Agent 角色。
 开发组合角色只能用于明确受限的本地调试；生产 Worker 单独配置资源，客户脚本必须进入合格沙箱。
 各角色退出时先停止新准入或新领取，再处理可安全完成的步骤，保存恢复信息；停止新任务与取消已运行任务是两个不同动作。
 
 业务数据库保存资源、状态、租约、事件及事务事实；Redis 负责唤醒、限流和短期缓存，丢失后可由数据库扫描恢复。
 对象存储负责技能文件和大体积产物；独立分析日志库不能承担 Run 抢占、业务事务或唯一性约束。
-计划中的受控迁移入口与 Worker 只读结构校验属于待实现部署边界；不能把当前已有 `AutoMigrate` 路径描述为已经完成迁移角色分离。
+worker以`model.OpenAgentWorkerDB`只验证已有主库结构，不调用`InitResources`、`InitDB`、`AutoMigrate`或账号初始化，不连接独立日志库，不启动网关HTTP、缓存同步、钱包/订阅维护及系统任务。SQLite必须已有文件，以`mode=rw`打开，缺库或缺列直接失败。API保留现有迁移路径；这不表示独立迁移角色已交付。
 持久化细则见 [数据库规范](05-database.md)，身份、凭据与沙箱约束见 [安全与权限](06-security-and-permissions.md)。
 
 ## 3. 目录职责与依赖方向
@@ -225,3 +225,9 @@ P01-T04另注册创建、编辑和归档三个管理写接口，复用同一type
 `types/agent/run_ledger.go`定义内部预留意图、转换命令和结果，内部身份及金额不作为客户端JSON。`service/agentrun/application/ledger.go`定义账本仓储和`ModelCallLedgerAdmission`端口，先通过可信准入再调用仓储，重放同样需要准入；它不依赖GORM、Gin或relay。`repository/agentrun/ledger.go`适配主库事务及固定错误，`model/agent_run_ledger.go`在调用方事务内锁Run/Step，完成预留、调用状态及事件/outbox的原子CAS；三模型负责字段、初值与同域引用检查。
 
 只读BudgetPreparation不是可复用准入或报价凭证。host将来须提供认证、实时资源/资金政策和可证明完整费用上界的适配器；本阶段不提供生产实现，nil保持关闭，不注册客户Run接口、Worker认领或模型传输。`MarkDispatched`记录意图而不调用外部服务；Run事件和通知继续复用Journal，未知提交只按原意图/稳定键核查，不盲重放。账本不反向调用网关Settle/Refund，usage的存储存在性也不证明可信生产来源或支付完成。
+
+## P03-T03 worker装配与租约分层
+
+独立入口为`main.go`的worker子命令及`agent_worker.go`；进入该分支后不会走API的初始化或维护启动。主库只验证启动由`model/agent_worker_database.go`提供，开关刷新只读白名单配置，不触发完整OptionMap的API副作用。API与worker不共享进程内goroutine生命周期。
+
+Run租约收据位于`types/agent/run_lease.go`，应用循环位于`service/agentrun/application/worker.go`，SQL端口实现位于`repository/agentrun/worker.go`，数据库领取/续租/释放在`model/agent_run_lease.go`。应用层不依赖GORM；租约、槽位及事件保持同事务，测试执行器仅留本地。模型传输和正式执行器属于P03-T04/T05，当前nil装配保持关闭，不为演示创建空成功运行。

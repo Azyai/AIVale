@@ -2,7 +2,7 @@
 
 ## 1. 当前实现与目标边界
 
-当前平台已接入工作区与Agent定义/版本管理。P02-T08增加主库Run身份和内部元数据创建基础函数，`Probe`仍固定`runtime_ready=false`；`AgentScope`只承载归属值，不是授权。当前尚未接入本规范中的正式Run受理、执行队列、租约、检查点、审批与调用账本。
+当前平台已接入工作区、Agent定义/版本管理、内部Run元数据、Journal与预算调用账本基础。P03-T03增加独立worker角色及持久化租约；正式Run准入、模型执行、检查点与审批仍按后续任务接入。`Probe`仍固定`runtime_ready=false`；`AgentScope`只承载归属值，不是授权。worker缺少真实执行器时保持待命，不领取任务。
 
 以下规则约束开发计划 P01 之后的业务实现及相关 P00 基础工作，依据计划第 3–4、6、9 章与 `.agents/agent-platform/contracts/v1/`。运行路线为 Go + Eino；引擎必须封装在适配层，平台自己的状态、事件、ID、权限和 JSON 契约不直接依赖 Eino 内部类型。
 
@@ -158,7 +158,7 @@ MCP、Skills、调度和产物适配见 [适配器与作业规范](03-adapters-a
 
 `ag_run_steps`保存逻辑步骤首尝试，稳定小写ASCII step_key与attempt唯一；`ag_run_events`只追加，Run内seq与event_key分别唯一。事件序号、Run revision/step_count、步骤和运行通知在同一主库事务中提交。当前只创建pending/attempt=1，不分配logical_call_id、不推进外部调用状态。引用事件由服务端实际Run/Step构造；通用存储JSON校验本身不能自动脱敏，后续正文producer须另做授权与脱敏。
 
-内部journal只处理已持久化且完整快照标记execution的Run，不能把metadata_only升级；正式metadata创建保持原状。queued初始化可加入未来准入调用方事务；步骤/事件追加要求running、当前owner/epoch、有效租约、未取消且deadline未过。当前没有正式execution准入、Run认领、运行HTTP或Worker进程；隔离验收的synthetic fixture不构成生产准入。
+内部journal只处理已持久化且完整快照标记execution的Run，不能把metadata_only升级；正式metadata创建保持原状。queued初始化可加入未来准入调用方事务；步骤/事件追加要求running、当前owner/epoch、有效租约、未取消且deadline未过。T01自身不提供Run认领；P03-T03的worker与租约边界见下节。正式execution准入及运行HTTP仍未开放，隔离验收的synthetic fixture不构成生产准入。
 
 复用ag_outbox的run_ready/run_event，payload只有Run/Event/可选Step引用。显式投递入口从SQL领取通知，Redis等发布器只唤醒；revision为投递代次，确认/失败匹配owner、revision、attempts及未过期租约。领取累加attempts，最多5次，退避有界；过期可接管，失败达上限保留dead，显式重投保留原event_key。发送成功但确认丢失可能重复发布，消费者仍须用持久化逻辑键去重，不宣称外部模型或网络恰好执行一次。未注册后台消费者，也未装配真实Redis传输。
 
@@ -171,3 +171,15 @@ MCP、Skills、调度和产物适配见 [适配器与作业规范](03-adapters-a
 已登记发送而结果不明时，Step转outcome_unknown，调用及预留保留未知事实，Run转failed并记录CALL_OUTCOME_UNKNOWN、reconciliation_required和待核账标记；不释放预留、不自动退款或换ID重发。资金/Token已确认的applied/refunded等观察保留，仅未确认部分标unknown。当前有效owner/epoch/lease可在deadline已过或取消已请求时登记该未知结果，避免丢失事实；这不允许旧租约提交或继续发送。期限到达、终态和失去租约都不是费用已知或可以自动释放的证明。
 
 application的`ModelCallLedgerAdmission`负责可信身份、实时资源/资金控制权、有效政策及完整费用上界；生产适配器尚未装配，nil拒绝全部命令，metadata_only没有升级路径。当前既不请求真实模型，也不修改钱包/Token额度。usage当前只提供model/charge的存储引用检查；可信结算生产者、费用投影、更正/退款和核账由P06等后续阶段闭合，不能把内部账本或consume_log_id当作付款许可。
+
+## P03-T03 独立worker与租约
+
+`newapi worker`只启动worker角色；`AGENT_WORKER_ID`可指定1–96字节可见ASCII身份，未配置时生成随机进程身份。`AGENT_WORKER_LEASE_MS`默认30000（3–300000），`AGENT_WORKER_POLL_MS`默认1000（1–60000），`AGENT_WORKER_DRAIN_MS`默认30000（1–600000）。进程不启动API维护任务、不修改数据库结构；用既有主库加载五个Agent开关。当前宿主没有真实执行器，即使worker开关打开也只待命，正式运行仍关闭。
+
+`types/agent/run_lease.go`为仅内部使用的fencing收据，字段不进入JSON。`application.Worker`通过窄仓储端口领取、心跳及安全释放；`repository/agentrun`适配SQL，`model/agent_run_lease.go`持有短事务及条件更新。单进程一个执行槽；领取先锁工作区再锁Run，以真实running/cancelling数量核对`MaxActiveRuns`并维护`ActiveRunCount`投影，0禁止运行。完整execution快照和同域首个queued事件均不可缺少，metadata_only永不提升。
+
+首次领取与安全接管递增owner/epoch/attempt，开始事件和通知同事务写入。租约上限同时受deadline和剩余累计执行预算约束。心跳及journal/ledger后续写入校验当前owner、epoch、期限及取消状态，旧持有者不能借旧收据继续写入。数据库是待办事实源，重新排队使用run_event通知，不改变首次run_ready的seq=1契约。
+
+过期接管和执行器退出后的释放，均须证明Run计数及真实Step、Call、Reservation、Usage表没有任何动作，且没有结果、错误或核账事实；有外部意图的记录保留给后续恢复/核账，不自动重发、清预算或退款。安全释放只重新排队、结转执行耗时及更新槽位，保留Run和历史代次。
+
+停止先关闭新领取，活动执行器继续获心跳至排空期限。丢失租约或续租失败立即取消执行Context；排空超时明确返回错误，不释放尚未退出执行器的租约，也不制造成功终态。执行器必须响应Context并以fencing提交自身结果；宿主退出不能撤销已发送的外部请求。Windows进程通过os.Interrupt控制事件停止；POSIX信号与部署平台的停止期限按实际环境另行验证。
