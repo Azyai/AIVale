@@ -150,12 +150,14 @@ func (repo *QueryRepository) Detail(ctx context.Context, workspaceID, runID int6
 	detail := application.RunDetail{RunSummary: runReadSummary(run), ContentAllowed: content, UsageAllowed: usage,
 		Limits: application.RunLimits{MaxSteps: int64(run.MaxSteps), MaxModelCalls: int64(run.MaxModelCalls), MaxToolCalls: int64(run.MaxToolCalls), TimeoutSeconds: run.ExecutionBudgetMS / 1000, MaxCostQuota: run.BudgetLimitQuota}}
 	if content && run.ResultJSON != nil {
-		if object, err := common.UnmarshalJSONObjectStrict([]byte(*run.ResultJSON)); err == nil {
-			var text string
-			if common.Unmarshal(object["text"], &text) == nil && len(text) <= 60*1024 {
-				detail.ResultText = &text
-			}
+		object, decodeErr := common.UnmarshalJSONObjectStrict([]byte(*run.ResultJSON))
+		var text string
+		if decodeErr != nil || common.Unmarshal(object["text"], &text) != nil {
+			return application.RunDetail{}, agenttypes.NewError(agenttypes.InternalError, nil)
 		}
+		// The application enforces the public inline limit and returns 413;
+		// never silently replace an oversized persisted result with null.
+		detail.ResultText = &text
 	}
 	if usage {
 		detail.ConsumedQuota, detail.ReservedQuota = &run.BudgetConsumedQuota, &run.BudgetReservedQuota

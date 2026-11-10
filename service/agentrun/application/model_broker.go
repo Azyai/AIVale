@@ -290,15 +290,25 @@ type modelBrokerAdmission struct {
 }
 
 func (admission *modelBrokerAdmission) AuthorizeReservation(ctx context.Context, intent agenttypes.ModelCallReservationIntent) error {
-	if intent.Identity != admission.identity || intent.LeaseOwner != admission.ref.LeaseOwner || intent.ModelName != admission.model || intent.ConfigHash != admission.configHash {
+	if !brokerCallIdentityMatches(intent.Identity, admission.identity) || intent.LeaseOwner != admission.ref.LeaseOwner || intent.ModelName != admission.model || intent.ConfigHash != admission.configHash {
 		return agenttypes.NewError(agenttypes.PermissionDenied, nil)
 	}
 	return admission.repo.AuthorizeCall(ctx, admission.ref, admission.identity, admission.model, admission.configHash)
 }
 
 func (admission *modelBrokerAdmission) AuthorizeLedgerTransition(ctx context.Context, operation string, cmd agenttypes.ModelCallLedgerCommand) error {
-	if operation != "dispatch" || cmd.Identity != admission.identity || cmd.LeaseOwner != admission.ref.LeaseOwner {
+	if operation != "dispatch" || !brokerCallIdentityMatches(cmd.Identity, admission.identity) || cmd.LeaseOwner != admission.ref.LeaseOwner {
 		return agenttypes.NewError(agenttypes.PermissionDenied, nil)
 	}
 	return admission.repo.AuthorizeCall(ctx, admission.ref, admission.identity, admission.model, admission.configHash)
+}
+
+// Ledger boundaries copy optional IDs to prevent a policy port from mutating
+// the stored command. Authorization compares the complete values, not addresses.
+func brokerCallIdentityMatches(left, right agenttypes.ModelCallIdentity) bool {
+	if (left.CallerTokenID == nil) != (right.CallerTokenID == nil) || left.CallerTokenID != nil && *left.CallerTokenID != *right.CallerTokenID {
+		return false
+	}
+	left.CallerTokenID, right.CallerTokenID = nil, nil
+	return left == right
 }
