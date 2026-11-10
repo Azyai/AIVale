@@ -1,0 +1,773 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "AIVale Run admission and observation API",
+    "version": "1.0.0",
+    "description": "P03-T06. Eight implemented endpoints; cancellation, step list, conversations, tools and approvals remain unopened. HTTPS is required for deployment; loopback HTTP is for local development only. Initial release has no IP-limited funding Token execution bridge and rejects that admission. No subscription/auto-group funding. Public Token grant never expands model policy."
+  },
+  "paths": {
+    "/api/agent-platform/workspaces/{workspace_id}/agents/{agent_id}/debug-runs": {
+      "post": {
+        "operationId": "createAgentDebugRun",
+        "summary": "API-027 Freeze draft and create debug Run",
+        "security": [
+          {
+            "DashboardSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[0-1][0-9]{17}|92[0-1][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[0-1][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-6]|9223372036854775807)$",
+              "minLength": 1,
+              "maxLength": 19,
+              "description": "Positive canonical signed-int64 database ID; no sign, leading zero or floating point conversion."
+            }
+          },
+          {
+            "name": "agent_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[0-1][0-9]{17}|92[0-1][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[0-1][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-6]|9223372036854775807)$",
+              "minLength": 1,
+              "maxLength": 19,
+              "description": "Positive canonical signed-int64 database ID; no sign, leading zero or floating point conversion."
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[!-~]{16,128}$",
+              "minLength": 16,
+              "maxLength": 128,
+              "description": "Exactly one visible ASCII idempotency key; no trimming or second header."
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Frozen Agent error envelope; no internal exception or credential is returned.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core.schema.json#/$defs/errorResponse"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Persisted immutable receipt; no external model call in this handler. Responses carry Cache-Control: no-store.",
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string",
+                  "pattern": "^/(?:api/agent-platform/workspaces/(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[0-1][0-9]{17}|92[0-1][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[0-1][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-6]|9223372036854775807)/runs|v1/agent-runs)/(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[0-1][0-9]{17}|92[0-1][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[0-1][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-6]|9223372036854775807)$"
+                }
+              },
+              "Idempotency-Key-Expires-At": {
+                "description": "Canonical UTC Unix millisecond expiration of this receipt, a decimal string.",
+                "schema": {
+                  "type": "string",
+                  "pattern": "^(?:0|[1-9][0-9]{0,14}|[1-8][0-9]{15}|900[0-6][0-9]{12}|90070[0-9]{11}|90071[0-8][0-9]{10}|900719[0-8][0-9]{9}|9007199[0-1][0-9]{8}|90071992[0-4][0-9]{7}|900719925[0-3][0-9]{6}|9007199254[0-6][0-9]{5}|90071992547[0-3][0-9]{4}|9007199254740[0-8][0-9]{2}|90071992547409[0-8][0-9]{1}|9007199254740990|9007199254740991)$",
+                  "maxLength": 16
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./run-api.schema.json#/$defs/acceptedResponse"
+                }
+              }
+            }
+          }
+        },
+        "description": "Platform and worker switches must be enabled. Commit Run, queued event, idempotency receipt and audit outbox in one transaction; return immediately without waiting for a model. Replays still reauthorize. No query parameters. Unsupported/duplicate fields and null optional request fields are rejected. Limit/revision integer fields require canonical decimal spelling, not signs, exponents or floating point; business input is separately normalized and schema validated. Content-Type must be application/json with optional UTF-8 charset, Content-Encoding absent or identity. Total body <= 60 KiB; input <=32 KiB and metadata <=4 KiB, also bounded after normalization. A Schema validator checks structure; HTTP parsing additionally enforces raw spellings, unique keys and UTF-8 byte bounds.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./run-api.schema.json#/$defs/debugCreate"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agent-platform/workspaces/{workspace_id}/agents/{agent_id}/runs": {
+      "post": {
+        "operationId": "createWorkspaceAgentRun",
+        "summary": "API-028 Create published Run",
+        "security": [
+          {
+            "DashboardSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[0-1][0-9]{17}|92[0-1][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[0-1][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-6]|9223372036854775807)$",
+              "minLength": 1,
+              "maxLength": 19,
+              "description": "Positive canonical signed-int64 database ID; no sign, leading zero or floating point conversion."
+            }
+          },
+          {
+            "name": "agent_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[0-1][0-9]{17}|92[0-1][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[0-1][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-6]|9223372036854775807)$",
+              "minLength": 1,
+              "maxLength": 19,
+              "description": "Positive canonical signed-int64 database ID; no sign, leading zero or floating point conversion."
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[!-~]{16,128}$",
+              "minLength": 16,
+              "maxLength": 128,
+              "description": "Exactly one visible ASCII idempotency key; no trimming or second header."
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Frozen Agent error envelope; no internal exception or credential is returned.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core.schema.json#/$defs/errorResponse"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Persisted immutable receipt; no external model call in this handler. Responses carry Cache-Control: no-store.",
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string",
+                  "pattern": "^/(?:api/agent-platform/workspaces/(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[0-1][0-9]{17}|92[0-1][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[0-1][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-6]|9223372036854775807)/runs|v1/agent-runs)/(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[0-1][0-9]{17}|92[0-1][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[0-1][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-6]|9223372036854775807)$"
+                }
+              },
+              "Idempotency-Key-Expires-At": {
+                "description": "Canonical UTC Unix millisecond expiration of this receipt, a decimal string.",
+                "schema": {
+                  "type": "string",
+                  "pattern": "^(?:0|[1-9][0-9]{0,14}|[1-8][0-9]{15}|900[0-6][0-9]{12}|90070[0-9]{11}|90071[0-8][0-9]{10}|900719[0-8][0-9]{9}|9007199[0-1][0-9]{8}|90071992[0-4][0-9]{7}|900719925[0-3][0-9]{6}|9007199254[0-6][0-9]{5}|90071992547[0-3][0-9]{4}|9007199254740[0-8][0-9]{2}|90071992547409[0-8][0-9]{1}|9007199254740990|9007199254740991)$",
+                  "maxLength": 16
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./run-api.schema.json#/$defs/acceptedResponse"
+                }
+              }
+            }
+          }
+        },
+        "description": "Platform and worker switches must be enabled. Commit Run, queued event, idempotency receipt and audit outbox in one transaction; return immediately without waiting for a model. Replays still reauthorize. No query parameters. Unsupported/duplicate fields and null optional request fields are rejected. Limit/revision integer fields require canonical decimal spelling, not signs, exponents or floating point; business input is separately normalized and schema validated. Content-Type must be application/json with optional UTF-8 charset, Content-Encoding absent or identity. Total body <= 60 KiB; input <=32 KiB and metadata <=4 KiB, also bounded after normalization. A Schema validator checks structure; HTTP parsing additionally enforces raw spellings, unique keys and UTF-8 byte bounds.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./run-api.schema.json#/$defs/managementCreate"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/agents/{agent_id}/runs": {
+      "post": {
+        "operationId": "createPublicAgentRun",
+        "summary": "API-030 Create with granted model Token",
+        "security": [
+          {
+            "ModelToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "agent_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[0-1][0-9]{17}|92[0-1][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[0-1][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-6]|9223372036854775807)$",
+              "minLength": 1,
+              "maxLength": 19,
+              "description": "Positive canonical signed-int64 database ID; no sign, leading zero or floating point conversion."
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[!-~]{16,128}$",
+              "minLength": 16,
+              "maxLength": 128,
+              "description": "Exactly one visible ASCII idempotency key; no trimming or second header."
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Frozen Agent error envelope; no internal exception or credential is returned.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core.schema.json#/$defs/errorResponse"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Persisted immutable receipt; no external model call in this handler. Responses carry Cache-Control: no-store.",
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string",
+                  "pattern": "^/(?:api/agent-platform/workspaces/(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[0-1][0-9]{17}|92[0-1][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[0-1][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-6]|9223372036854775807)/runs|v1/agent-runs)/(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[0-1][0-9]{17}|92[0-1][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[0-1][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-6]|9223372036854775807)$"
+                }
+              },
+              "Idempotency-Key-Expires-At": {
+                "description": "Canonical UTC Unix millisecond expiration of this receipt, a decimal string.",
+                "schema": {
+                  "type": "string",
+                  "pattern": "^(?:0|[1-9][0-9]{0,14}|[1-8][0-9]{15}|900[0-6][0-9]{12}|90070[0-9]{11}|90071[0-8][0-9]{10}|900719[0-8][0-9]{9}|9007199[0-1][0-9]{8}|90071992[0-4][0-9]{7}|900719925[0-3][0-9]{6}|9007199254[0-6][0-9]{5}|90071992547[0-3][0-9]{4}|9007199254740[0-8][0-9]{2}|90071992547409[0-8][0-9]{1}|9007199254740990|9007199254740991)$",
+                  "maxLength": 16
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./run-api.schema.json#/$defs/acceptedResponse"
+                }
+              }
+            }
+          }
+        },
+        "description": "Platform and worker switches must be enabled. Commit Run, queued event, idempotency receipt and audit outbox in one transaction; return immediately without waiting for a model. Replays still reauthorize. No query parameters. Unsupported/duplicate fields and null optional request fields are rejected. Limit/revision integer fields require canonical decimal spelling, not signs, exponents or floating point; business input is separately normalized and schema validated. Content-Type must be application/json with optional UTF-8 charset, Content-Encoding absent or identity. Total body <= 60 KiB; input <=32 KiB and metadata <=4 KiB, also bounded after normalization. A Schema validator checks structure; HTTP parsing additionally enforces raw spellings, unique keys and UTF-8 byte bounds.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./run-api.schema.json#/$defs/publicCreate"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agent-platform/workspaces/{workspace_id}/runs": {
+      "get": {
+        "operationId": "listWorkspaceRuns",
+        "summary": "API-031 List Run metadata",
+        "security": [
+          {
+            "DashboardSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[0-1][0-9]{17}|92[0-1][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[0-1][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-6]|9223372036854775807)$",
+              "minLength": 1,
+              "maxLength": 19,
+              "description": "Positive canonical signed-int64 database ID; no sign, leading zero or floating point conversion."
+            }
+          },
+          {
+            "name": "agent_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[0-1][0-9]{17}|92[0-1][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[0-1][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-6]|9223372036854775807)$",
+              "minLength": 1,
+              "maxLength": 19,
+              "description": "Positive canonical signed-int64 database ID; no sign, leading zero or floating point conversion."
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[0-1][0-9]{17}|92[0-1][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[0-1][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-6]|9223372036854775807)$",
+              "minLength": 1,
+              "maxLength": 19,
+              "description": "Positive canonical signed-int64 database ID; no sign, leading zero or floating point conversion."
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "queued",
+                "running",
+                "waiting_approval",
+                "cancelling",
+                "succeeded",
+                "failed",
+                "cancelled",
+                "timed_out"
+              ]
+            }
+          },
+          {
+            "name": "mode",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "production",
+                "debug"
+              ]
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "id:asc",
+                "id:desc",
+                "created_at:asc",
+                "created_at:desc",
+                "created_at:asc,id:asc",
+                "created_at:asc,id:desc",
+                "created_at:desc,id:asc",
+                "created_at:desc,id:desc"
+              ],
+              "description": "Lowercase field:direction terms; default created_at:desc,id:desc. A lone created_at term automatically adds id:desc. Every query parameter is single-valued, unknown keys are rejected."
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Frozen Agent error envelope; no internal exception or credential is returned.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core.schema.json#/$defs/errorResponse"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Authorized projection; private fields remain null.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./run-api.schema.json#/$defs/listResponse"
+                }
+              }
+            }
+          }
+        },
+        "description": "Metadata visibility does not grant input/output or billing visibility. On management reads workspace admins and developers reading their own Runs receive content and billing; operators/viewers receive null private fields. Public model Token requires active run:read grant and original caller Token, and can read its own content and usage. User/session, membership, grant, credential expiry/key/IP are rechecked from main DB. Platform-off and suspended workspace permit authorized historical reads; exhausted balances do not revoke reading. Detail accepts no query parameters; list accepts only its declared single-valued filters, with from <= to. Cache-Control: no-store."
+      }
+    },
+    "/api/agent-platform/workspaces/{workspace_id}/runs/{run_id}": {
+      "get": {
+        "operationId": "getWorkspaceRun",
+        "summary": "API-032 Read Run",
+        "security": [
+          {
+            "DashboardSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[0-1][0-9]{17}|92[0-1][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[0-1][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-6]|9223372036854775807)$",
+              "minLength": 1,
+              "maxLength": 19,
+              "description": "Positive canonical signed-int64 database ID; no sign, leading zero or floating point conversion."
+            }
+          },
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[0-1][0-9]{17}|92[0-1][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[0-1][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-6]|9223372036854775807)$",
+              "minLength": 1,
+              "maxLength": 19,
+              "description": "Positive canonical signed-int64 database ID; no sign, leading zero or floating point conversion."
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Frozen Agent error envelope; no internal exception or credential is returned.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core.schema.json#/$defs/errorResponse"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Authorized projection; private fields remain null.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./run-api.schema.json#/$defs/detailResponse"
+                }
+              }
+            }
+          }
+        },
+        "description": "Metadata visibility does not grant input/output or billing visibility. On management reads workspace admins and developers reading their own Runs receive content and billing; operators/viewers receive null private fields. Public model Token requires active run:read grant and original caller Token, and can read its own content and usage. User/session, membership, grant, credential expiry/key/IP are rechecked from main DB. Platform-off and suspended workspace permit authorized historical reads; exhausted balances do not revoke reading. Detail accepts no query parameters; list accepts only its declared single-valued filters, with from <= to. Cache-Control: no-store."
+      }
+    },
+    "/v1/agent-runs/{run_id}": {
+      "get": {
+        "operationId": "getPublicAgentRun",
+        "summary": "API-033 Read original caller Run",
+        "security": [
+          {
+            "ModelToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[0-1][0-9]{17}|92[0-1][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[0-1][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-6]|9223372036854775807)$",
+              "minLength": 1,
+              "maxLength": 19,
+              "description": "Positive canonical signed-int64 database ID; no sign, leading zero or floating point conversion."
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Frozen Agent error envelope; no internal exception or credential is returned.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core.schema.json#/$defs/errorResponse"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Authorized projection; private fields remain null.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./run-api.schema.json#/$defs/detailResponse"
+                }
+              }
+            }
+          }
+        },
+        "description": "Metadata visibility does not grant input/output or billing visibility. On management reads workspace admins and developers reading their own Runs receive content and billing; operators/viewers receive null private fields. Public model Token requires active run:read grant and original caller Token, and can read its own content and usage. User/session, membership, grant, credential expiry/key/IP are rechecked from main DB. Platform-off and suspended workspace permit authorized historical reads; exhausted balances do not revoke reading. Detail accepts no query parameters; list accepts only its declared single-valued filters, with from <= to. Cache-Control: no-store."
+      }
+    },
+    "/api/agent-platform/workspaces/{workspace_id}/runs/{run_id}/events": {
+      "get": {
+        "operationId": "subscribeWorkspaceRun",
+        "summary": "API-034 Subscribe Run events",
+        "security": [
+          {
+            "DashboardSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[0-1][0-9]{17}|92[0-1][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[0-1][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-6]|9223372036854775807)$",
+              "minLength": 1,
+              "maxLength": 19,
+              "description": "Positive canonical signed-int64 database ID; no sign, leading zero or floating point conversion."
+            }
+          },
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[0-1][0-9]{17}|92[0-1][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[0-1][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-6]|9223372036854775807)$",
+              "minLength": 1,
+              "maxLength": 19,
+              "description": "Positive canonical signed-int64 database ID; no sign, leading zero or floating point conversion."
+            }
+          },
+          {
+            "name": "after_seq",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991,
+              "description": "One canonical unsigned decimal query value; 0 starts before the journal. No sign, exponent, whitespace, leading zero or duplicate parameter."
+            }
+          },
+          {
+            "name": "Last-Event-ID",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[0-1][0-9]{17}|92[0-1][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[0-1][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-6]|9223372036854775807):(?:[1-9][0-9]{0,14}|[1-8][0-9]{15}|900[0-6][0-9]{12}|90070[0-9]{11}|90071[0-8][0-9]{10}|900719[0-8][0-9]{9}|9007199[0-1][0-9]{8}|90071992[0-4][0-9]{7}|900719925[0-3][0-9]{6}|9007199254[0-6][0-9]{5}|90071992547[0-3][0-9]{4}|9007199254740[0-8][0-9]{2}|90071992547409[0-8][0-9]{1}|9007199254740990|9007199254740991)$",
+              "maxLength": 36,
+              "description": "Exactly one canonical run_id:seq for this Run; seq starts at 1. No whitespace, commas or second header. Must match after_seq when both are present."
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Frozen Agent error envelope; no internal exception or credential is returned.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core.schema.json#/$defs/errorResponse"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "SSE event.data conforms to run-api event schema; heartbeat comments and stream.error are control frames. Output content is obtained from the separately authorized detail route, never fabricated as deltas.",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "x-event-data-schema": {
+              "$ref": "./run-api.schema.json#/$defs/event"
+            },
+            "x-stream-error-data-schema": {
+              "$ref": "./run-api.schema.json#/$defs/streamError"
+            }
+          },
+          "410": {
+            "description": "Confirmed pruning watermark expired. Link points to authorized Run summary; no synthetic empty success.",
+            "headers": {
+              "Link": {
+                "schema": {
+                  "type": "string",
+                  "pattern": "^<.+>; rel=\"alternate\"$"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core.schema.json#/$defs/errorResponse"
+                }
+              }
+            }
+          }
+        },
+        "description": "Authorization header only. Only after_seq query is accepted. Durable ordered user-visible projection, no raw payload/content/worker fencing. SSE id is run_id:seq; after_seq=0 is initial. Both cursors must agree. Wrong run/future/malformed cursor ->400, real pruning watermark expiry ->410 with Link to summary (SQL currently never prunes; sequence gaps are valid and do not prove expiry). Admin events advance the server scan without emission. Every batch reauthorizes. Initial comment is : connected; heartbeat comment is : heartbeat, neither has an id. After headers errors emit event: stream.error and JSON data conforming to streamError without id, then close. Cache-Control no-store, no-transform; X-Accel-Buffering no; no gzip. 1s poll, 15s heartbeat, 60s connection, <=5s write deadline. An already terminal Run closes after its committed events are drained. Disconnect never cancels the Run. Reconnect using last received id."
+      }
+    },
+    "/v1/agent-runs/{run_id}/events": {
+      "get": {
+        "operationId": "subscribePublicAgentRun",
+        "summary": "API-035 Subscribe original caller events",
+        "security": [
+          {
+            "ModelToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[0-1][0-9]{17}|92[0-1][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[0-1][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-6]|9223372036854775807)$",
+              "minLength": 1,
+              "maxLength": 19,
+              "description": "Positive canonical signed-int64 database ID; no sign, leading zero or floating point conversion."
+            }
+          },
+          {
+            "name": "after_seq",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991,
+              "description": "One canonical unsigned decimal query value; 0 starts before the journal. No sign, exponent, whitespace, leading zero or duplicate parameter."
+            }
+          },
+          {
+            "name": "Last-Event-ID",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[0-1][0-9]{17}|92[0-1][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[0-1][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-6]|9223372036854775807):(?:[1-9][0-9]{0,14}|[1-8][0-9]{15}|900[0-6][0-9]{12}|90070[0-9]{11}|90071[0-8][0-9]{10}|900719[0-8][0-9]{9}|9007199[0-1][0-9]{8}|90071992[0-4][0-9]{7}|900719925[0-3][0-9]{6}|9007199254[0-6][0-9]{5}|90071992547[0-3][0-9]{4}|9007199254740[0-8][0-9]{2}|90071992547409[0-8][0-9]{1}|9007199254740990|9007199254740991)$",
+              "maxLength": 36,
+              "description": "Exactly one canonical run_id:seq for this Run; seq starts at 1. No whitespace, commas or second header. Must match after_seq when both are present."
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Frozen Agent error envelope; no internal exception or credential is returned.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core.schema.json#/$defs/errorResponse"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "SSE event.data conforms to run-api event schema; heartbeat comments and stream.error are control frames. Output content is obtained from the separately authorized detail route, never fabricated as deltas.",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "x-event-data-schema": {
+              "$ref": "./run-api.schema.json#/$defs/event"
+            },
+            "x-stream-error-data-schema": {
+              "$ref": "./run-api.schema.json#/$defs/streamError"
+            }
+          },
+          "410": {
+            "description": "Confirmed pruning watermark expired. Link points to authorized Run summary; no synthetic empty success.",
+            "headers": {
+              "Link": {
+                "schema": {
+                  "type": "string",
+                  "pattern": "^<.+>; rel=\"alternate\"$"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core.schema.json#/$defs/errorResponse"
+                }
+              }
+            }
+          }
+        },
+        "description": "Authorization header only. Only after_seq query is accepted. Durable ordered user-visible projection, no raw payload/content/worker fencing. SSE id is run_id:seq; after_seq=0 is initial. Both cursors must agree. Wrong run/future/malformed cursor ->400, real pruning watermark expiry ->410 with Link to summary (SQL currently never prunes; sequence gaps are valid and do not prove expiry). Admin events advance the server scan without emission. Every batch reauthorizes. Initial comment is : connected; heartbeat comment is : heartbeat, neither has an id. After headers errors emit event: stream.error and JSON data conforming to streamError without id, then close. Cache-Control no-store, no-transform; X-Accel-Buffering no; no gzip. 1s poll, 15s heartbeat, 60s connection, <=5s write deadline. An already terminal Run closes after its committed events are drained. Disconnect never cancels the Run. Reconnect using last received id."
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "DashboardSession": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Existing live dashboard login access JWT; model Tokens and PATs are rejected. Cookies are not an authentication source on these management routes."
+      },
+      "ModelToken": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Exactly one Authorization Bearer model credential; no URL credentials, alternate vendor headers or legacy channel suffixes. Creating needs agent:run grant, reading needs run:read and original caller."
+      }
+    }
+  }
+}

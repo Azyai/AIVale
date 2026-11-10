@@ -1,0 +1,213 @@
+{
+  "contract_version": "1.0.0",
+  "public_create": {
+    "input": {
+      "question": "Summarize this task."
+    },
+    "limits": {
+      "max_cost_quota": "50000",
+      "timeout_seconds": 180
+    }
+  },
+  "management_create": {
+    "funding_token_id": "51",
+    "version_id": "71",
+    "input": {
+      "question": "Summarize this task."
+    }
+  },
+  "debug_create": {
+    "draft_revision": 3,
+    "funding_token_id": "51",
+    "input": {
+      "question": "Test the saved draft."
+    }
+  },
+  "accepted": {
+    "success": true,
+    "code": "ACCEPTED",
+    "message": "",
+    "request_id": "public-example-1",
+    "data": {
+      "id": "1001",
+      "agent_id": "31",
+      "agent_version_id": "71",
+      "status": "queued",
+      "mode": "production",
+      "created_at": 1794268800000,
+      "links": {
+        "run": "/v1/agent-runs/1001",
+        "events": "/v1/agent-runs/1001/events"
+      }
+    }
+  },
+  "event": {
+    "schema_version": 1,
+    "run_id": "1001",
+    "seq": 1,
+    "type": "run.queued",
+    "created_at": 1794268800000,
+    "payload": {
+      "status": "queued"
+    }
+  },
+  "detail": {
+    "success": true,
+    "code": "OK",
+    "message": "",
+    "request_id": "detail-example-1",
+    "data": {
+      "id": "1001",
+      "workspace_id": "11",
+      "agent_id": "31",
+      "agent_version_id": "71",
+      "created_by": "21",
+      "status": "succeeded",
+      "mode": "production",
+      "usage_state": "final",
+      "created_at": 1794268800000,
+      "started_at": 1794268800100,
+      "finished_at": 1794268801000,
+      "step_count": 1,
+      "model_call_count": 1,
+      "tool_call_count": 0,
+      "error_code": null,
+      "caller_token_id": "51",
+      "funding_token_id": "51",
+      "limits": {
+        "max_steps": 4,
+        "max_model_calls": 1,
+        "max_tool_calls": 0,
+        "timeout_seconds": 180,
+        "max_cost_quota": "50000"
+      },
+      "quota_unit": "platform_quota",
+      "consumed_quota": "500",
+      "reserved_quota": "0",
+      "result": {
+        "text": "OK"
+      },
+      "content_allowed": true,
+      "usage_allowed": true
+    }
+  },
+  "viewer_detail": {
+    "success": true,
+    "code": "OK",
+    "message": "",
+    "request_id": "viewer-example-1",
+    "data": {
+      "id": "1001",
+      "workspace_id": "11",
+      "agent_id": "31",
+      "agent_version_id": "71",
+      "created_by": "21",
+      "status": "succeeded",
+      "mode": "production",
+      "usage_state": "final",
+      "created_at": 1794268800000,
+      "started_at": 1794268800100,
+      "finished_at": 1794268801000,
+      "step_count": 1,
+      "model_call_count": 1,
+      "tool_call_count": 0,
+      "error_code": null,
+      "caller_token_id": null,
+      "funding_token_id": null,
+      "limits": {
+        "max_steps": 4,
+        "max_model_calls": 1,
+        "max_tool_calls": 0,
+        "timeout_seconds": 180,
+        "max_cost_quota": "50000"
+      },
+      "quota_unit": "platform_quota",
+      "consumed_quota": null,
+      "reserved_quota": null,
+      "result": null,
+      "content_allowed": false,
+      "usage_allowed": false
+    }
+  },
+  "list": {
+    "success": true,
+    "code": "OK",
+    "message": "",
+    "request_id": "list-example-1",
+    "data": {
+      "items": [
+        {
+          "id": "1001",
+          "workspace_id": "11",
+          "agent_id": "31",
+          "agent_version_id": "71",
+          "created_by": "21",
+          "status": "succeeded",
+          "mode": "production",
+          "usage_state": "final",
+          "created_at": 1794268800000,
+          "started_at": 1794268800100,
+          "finished_at": 1794268801000,
+          "step_count": 1,
+          "model_call_count": 1,
+          "tool_call_count": 0,
+          "error_code": null
+        }
+      ],
+      "total": 1,
+      "page": 1,
+      "page_size": 20
+    }
+  },
+  "model_event": {
+    "schema_version": 1,
+    "run_id": "1001",
+    "seq": 5,
+    "type": "model.call_unknown",
+    "created_at": 1794268800500,
+    "step_id": "2001",
+    "payload": {
+      "status": "failed",
+      "step_status": "outcome_unknown",
+      "call_state": "outcome_unknown",
+      "reservation_state": "outcome_unknown",
+      "error_code": "CALL_OUTCOME_UNKNOWN"
+    }
+  },
+  "stream_error": {
+    "code": "AG_PERMISSION_DENIED"
+  },
+  "invalid_cursor_error": {
+    "success": false,
+    "code": "AG_INVALID_ARGUMENT",
+    "message": "Request parameters are invalid",
+    "request_id": "cursor-example-1",
+    "data": {
+      "field_errors": [
+        {
+          "path": "cursor",
+          "message": "A canonical cursor for this Run is required"
+        }
+      ],
+      "retryable": false
+    }
+  },
+  "expired_cursor_error": {
+    "success": false,
+    "code": "AG_EVENT_CURSOR_EXPIRED",
+    "message": "The event cursor has expired",
+    "request_id": "expiry-example-1",
+    "data": {
+      "field_errors": [],
+      "retryable": false
+    }
+  },
+  "expired_cursor_headers": {
+    "Link": "</v1/agent-runs/1001>; rel=\"alternate\""
+  },
+  "accepted_headers": {
+    "Location": "/v1/agent-runs/1001",
+    "Idempotency-Key-Expires-At": "1794355200000"
+  },
+  "sse_frames": ": connected\n\nid: 1001:1\nevent: run.queued\ndata: {\"schema_version\":1,\"run_id\":\"1001\",\"seq\":1,\"type\":\"run.queued\",\"created_at\":1794268800000,\"payload\":{\"status\":\"queued\"}}\n\n: heartbeat\n\nevent: stream.error\ndata: {\"code\":\"AG_PERMISSION_DENIED\"}\n\n"
+}

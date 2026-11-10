@@ -335,3 +335,11 @@ created_at:desc,id:desc
 `types/agent/text_execution.go`冻结进程内Start任务与Finish收尾值，全部字段不参与JSON，不增加公开HTTP/OpenAPI。显式mTLS客户端配置将worker接到上述私有协议；缺配置保持待命。Start从固定release读取配置与当前权限，Eino执行一次纯文本模型步骤，输入为完整规范化InputJSON，结果为原[text-agent.example.json](text-agent.example.json)约定的`{"text":"..."}`并校验固定OutputSchema；不开放工具、Skill、脚本或自动重试。
 
 输出至多60KiB，Run/Step结果、输出摘要、终态/outbox、时长和槽位同事务。Finish依据主库真实call与唯一usage判定收费，不接受调用方金额；未知保留预留，重放不重复模型或扣费。取消/超时的失败收敛和旧fence规则见工程规范02/06，十八阶段矩阵及真实模型样例各按07验收。正式Run受理和查询/事件接口留P03-T06，runtime_ready仍为false。
+
+## P03-T06 运行HTTP契约
+
+`run-api.schema.json`、`run-api.openapi.json`和`run-api.examples.json`以独立1.0.0描述API-027/028/030–035八条正式入口，包含管理debug/发布版和公开Token受理、管理列表及管理/公开详情与事件。202返回不可变queued收据及`links.run/events`；该最小HTTP收据与早期core内部完整snapshot示例分别定义，不借修改旧fixture改变既有语义。省略version_id即冻结当前release，debug先冻结草稿且不发布。
+
+创建仅接受Authorization及Idempotency-Key头、严格JSON和降低限额，公开caller必须等于funding。管理元数据、内容和费用分别授权，公开历史只限原caller及当前run:read；实际请求/每批SSE都从主库重验。正文、输入、metadata、inline输出及安全整数上限在服务端执行，Schema不替代原始重复字段/字节数、实时鉴权或实际费用验证。
+
+SSE的`id`/Last-Event-ID为`run_id:seq`，after_seq初始0；双游标必须一致，未来/错误运行400，真实水位过期410附详情Link。当前SQL不裁剪；不能把序号空隙当过期。事件只输出白名单状态，不返回原journal载荷；开流后错误只含固定分类，连接60秒、单次写5秒，断线不取消运行。取消、步骤列表、对话、工具与审批没有因契约存在而开放；runtime_ready仍待整体闭环验收。
