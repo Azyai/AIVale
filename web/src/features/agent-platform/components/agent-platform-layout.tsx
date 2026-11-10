@@ -16,7 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { Outlet } from '@tanstack/react-router'
+import { Outlet, useLocation } from '@tanstack/react-router'
 import { LockKeyhole } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -45,6 +45,12 @@ export function AgentPlatformLayout() {
   const { t } = useTranslation()
   const capabilities = useAgentPlatformCapabilities()
   const available = isAgentPlatformAvailable(capabilities)
+  const historicalRunView = useLocation({
+    select: (location) =>
+      /^\/agent-platform\/w\/[1-9][0-9]{0,18}\/runs(?:\/[1-9][0-9]{0,18})?\/?$/.test(
+        location.pathname
+      ),
+  })
   const session = useAuthStore((state) => {
     const auth = state.auth
     return auth.accessToken && auth.user && auth.session?.sid
@@ -58,7 +64,10 @@ export function AgentPlatformLayout() {
     capabilities.isFetchedAfterMount &&
     capabilities.data?.enabled === true
   let content: ReactNode
-  if (capabilities.isError || capabilities.fetchStatus === 'paused') {
+  if (historicalRunView) {
+    // Historical Run APIs authorize independently of creation availability.
+    content = null
+  } else if (capabilities.isError || capabilities.fetchStatus === 'paused') {
     content = (
       <div role='alert'>
         <ErrorState
@@ -127,8 +136,11 @@ export function AgentPlatformLayout() {
               {t('Agent workbench')}
             </h1>
             {content}
-            {retainOutlet && (
-              <div hidden={!available} inert={!available}>
+            {(retainOutlet || historicalRunView) && (
+              <div
+                hidden={!available && !historicalRunView}
+                inert={!available && !historicalRunView}
+              >
                 <Outlet key={session} />
               </div>
             )}

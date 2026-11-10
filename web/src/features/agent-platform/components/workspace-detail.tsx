@@ -217,7 +217,15 @@ export function WorkspaceDetail(props: {
       </div>
       {content}
       {result?.kind === 'ready' && (
-        <div className='mt-5'>
+        <div className='mt-5 flex flex-wrap gap-3'>
+          <Link
+            to='/agent-platform/w/$workspace_id/runs'
+            params={{ workspace_id: props.workspaceId }}
+            search={{ page: 1, page_size: 20, sort: 'created_at:desc,id:desc' }}
+            className={buttonVariants({ variant: 'outline' })}
+          >
+            {t('Run history')}
+          </Link>
           <Link
             to='/agent-platform/w/$workspace_id/agents'
             params={{ workspace_id: props.workspaceId }}

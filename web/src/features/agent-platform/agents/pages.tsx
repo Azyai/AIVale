@@ -140,23 +140,42 @@ function AgentListSession(props: {
             {t('Create and configure text Agents in this workspace.')}
           </p>
         </div>
-        {context.session && context.canWrite && (
-          <CreateAgent
-            workspaceId={props.workspaceId}
-            session={context.session}
-            verified={context.canWrite}
-            onCreated={(agentId) => {
-              void navigate({
-                to: '/agent-platform/w/$workspace_id/agents/$agent_id/edit',
-                params: { workspace_id: props.workspaceId, agent_id: agentId },
-                search: props.search,
-              })
-            }}
-            onAccessLost={() => {
-              void context.query.refetch()
-            }}
-          />
-        )}
+        <div className='flex flex-wrap gap-2'>
+          {context.session && (
+            <Link
+              to='/agent-platform/w/$workspace_id/runs'
+              params={{ workspace_id: props.workspaceId }}
+              search={{
+                page: 1,
+                page_size: 20,
+                sort: 'created_at:desc,id:desc',
+              }}
+              className={buttonVariants({ variant: 'outline' })}
+            >
+              {t('Run history')}
+            </Link>
+          )}
+          {context.session && context.canWrite && (
+            <CreateAgent
+              workspaceId={props.workspaceId}
+              session={context.session}
+              verified={context.canWrite}
+              onCreated={(agentId) => {
+                void navigate({
+                  to: '/agent-platform/w/$workspace_id/agents/$agent_id/edit',
+                  params: {
+                    workspace_id: props.workspaceId,
+                    agent_id: agentId,
+                  },
+                  search: props.search,
+                })
+              }}
+              onAccessLost={() => {
+                void context.query.refetch()
+              }}
+            />
+          )}
+        </div>
       </header>
       {content}
     </section>
@@ -311,6 +330,7 @@ function EditorSession(props: {
             verified={verified}
             canPublish={props.context.canPublish}
             agentStatus={currentMetadata.status}
+            currentVersionId={currentMetadata.current_version_id}
             onAccessLost={() => setLost(true)}
             onSaved={() => {
               void metadata.refetch()
