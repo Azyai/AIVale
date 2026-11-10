@@ -36,7 +36,7 @@ var (
 )
 
 // AgentGatewayCall 记录受信broker/网关的调用进度，不驱动第二次扣款。
-// 当前只开放prepared登记；真实网关收据接线和人工核账按后续阶段完成。
+// 受保护broker可登记发送和可信结算观察；人工核账由后续阶段完成。
 type AgentGatewayCall struct {
 	ID                  int64   `json:"-" gorm:"primaryKey;index:idx_ag_gateway_calls_run_id,priority:2;index:idx_ag_gateway_calls_reconcile_updated_id,priority:3;index:idx_ag_gateway_calls_workspace_funding_created_id,priority:4;comment:调用账本主键，由GORM生成"` // 调用账本主键，由GORM生成。
 	CreatedAt           int64   `json:"-" gorm:"type:bigint;not null;autoCreateTime:false;index:idx_ag_gateway_calls_workspace_funding_created_id,priority:3;comment:调用登记时间，UTC毫秒"`                                                                            // 调用登记时间，UTC毫秒。
