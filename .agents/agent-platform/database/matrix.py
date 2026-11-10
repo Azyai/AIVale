@@ -22,7 +22,7 @@ from gate import (
     agent_config_model_log_result, agent_definition_log_result, database_log_result, go_test_summary, stop_process, workspace_access_log_result,
     workspace_governance_log_result, workspace_grants_log_result, workspace_members_log_result,
     workspace_read_log_result, workspace_write_log_result, run_metadata_log_result,
-    run_journal_log_result, run_ledger_log_result, run_worker_log_result, model_broker_log_result, text_runner_log_result,
+    run_journal_log_result, run_ledger_log_result, run_worker_log_result, model_broker_log_result, text_runner_log_result, run_api_log_result,
 )
 
 
@@ -40,7 +40,8 @@ def run_logged(argv: list[str], env: dict, output: Path, name: str, timeout: int
             raise
 
 
-def execute(engine: str, output: Path, access: bool = False, read: bool = False, write: bool = False, members: bool = False, grants: bool = False, governance: bool = False, definitions: bool = False, config_validation: bool = False, runs: bool = False, run_journal: bool = False, run_ledger: bool = False, run_worker: bool = False, model_broker: bool = False, text_runner: bool = False) -> dict:
+def execute(engine: str, output: Path, access: bool = False, read: bool = False, write: bool = False, members: bool = False, grants: bool = False, governance: bool = False, definitions: bool = False, config_validation: bool = False, runs: bool = False, run_journal: bool = False, run_ledger: bool = False, run_worker: bool = False, model_broker: bool = False, text_runner: bool = False, run_api: bool = False) -> dict:
+    text_runner = text_runner or run_api
     model_broker = model_broker or text_runner
     run_worker = run_worker or model_broker
     run_ledger = run_ledger or run_worker
@@ -73,6 +74,7 @@ def execute(engine: str, output: Path, access: bool = False, read: bool = False,
         'run_worker_requested': run_worker,
         'model_broker_requested': model_broker,
         'text_runner_requested': text_runner,
+        'run_api_requested': run_api,
     }
     owned_output = None
     state_path = None
@@ -121,6 +123,8 @@ def execute(engine: str, output: Path, access: bool = False, read: bool = False,
             raise ValueError('The required local Run worker database test is missing.')
         if model_broker and not (REPO / 'router/agent_model_broker_database_test.go').is_file():
             raise ValueError('The required local model broker database test is missing.')
+        if run_api and not (REPO / 'router/agent_run_database_test.go').is_file():
+            raise ValueError('The required local Run API database test is missing.')
         env = os.environ.copy()
         if runs:
             for name in ('TEST_AGENT_DEFINITION_READ', 'TEST_AGENT_DEFINITION_WRITE', 'TEST_AGENT_DEFINITION_PUBLISH', 'TEST_AGENT_DEFINITION_LIFECYCLE', 'TEST_AGENT_EDITOR'):
@@ -369,6 +373,19 @@ def execute(engine: str, output: Path, access: bool = False, read: bool = False,
                 raise ValueError('Text runner must match the migration database version and exact test.')
             report['text_runner_tests'] = actual['tests']
             report['text_runner_evidence'] = actual['evidence']
+        if run_api:
+            test = 'TestAgentRunAPIDatabaseMatrix'
+            argv = [shutil.which('go'), 'test', '-mod=readonly', '-count=1', '-json', '-timeout=5m', './router', '-run', '^' + test + '$']
+            report['run_api_go_argv'] = argv
+            report['run_api_go_exit_code'] = run_logged(argv, env, output, 'run-api-go-test', 330)
+            if report['run_api_go_exit_code'] != 0:
+                report['status'] = 'failed'
+                raise ValueError('The real Run API stage failed; inspect ignored Go logs.')
+            actual = run_api_log_result(output / 'run-api-go-test.stdout.log', engine, run_id)
+            if actual['tests']['top_level_passed'] != 1 or actual['evidence']['version'] != report['evidence']['version']:
+                raise ValueError('Run API must match the migration database version and exact test.')
+            report['run_api_tests'] = actual['tests']
+            report['run_api_evidence'] = actual['evidence']
         report['status'] = 'passed'
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError, KeyboardInterrupt) as error:
         report['reason'] = str(error) or type(error).__name__
@@ -419,8 +436,9 @@ def main() -> int:
     parser.add_argument('--run-worker', action='store_true', help='Execute all 15 prerequisites and real worker claim, heartbeat, fencing and safe recovery checks.')
     parser.add_argument('--model-broker', action='store_true', help='Execute all 16 prerequisites and internal model broker authentication, relay and isolated local-upstream billing checks; no real provider spend.')
     parser.add_argument('--text-runner', action='store_true', help='Execute all 17 prerequisites and real worker/Eino, mTLS broker, local-upstream relay, output and terminal persistence checks; no real provider spend.')
+    parser.add_argument('--run-api', action='store_true', help='Execute all 18 prerequisites and real session/model-Token Run admission, queries and resumable authorized SSE; local upstream only, no real provider spend.')
     args = parser.parse_args()
-    report = execute(args.engine, args.output, args.access, args.read, args.write, args.members, args.grants, args.governance, args.definitions, args.config_validation, args.runs, args.run_journal, args.run_ledger, args.run_worker, args.model_broker, args.text_runner)
+    report = execute(args.engine, args.output, args.access, args.read, args.write, args.members, args.grants, args.governance, args.definitions, args.config_validation, args.runs, args.run_journal, args.run_ledger, args.run_worker, args.model_broker, args.text_runner, args.run_api)
     print(json.dumps({key: report.get(key) for key in ('engine', 'status', 'run_id', 'reason', 'cleanup')}, ensure_ascii=False))
     return {'passed': 0, 'failed': 1, 'incomplete': 2}[report['status']]
 
