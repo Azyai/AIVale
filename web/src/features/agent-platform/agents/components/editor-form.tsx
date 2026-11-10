@@ -33,6 +33,7 @@ import { formatNumber } from '@/lib/format'
 
 import { useWorkspaceWriteAttempt } from '../../hooks/use-workspace-write-attempt'
 import type { WorkspaceWriteSession } from '../../lib/workspace-write-transport'
+import { AgentDebugPanel } from '../../runs/components/debug-panel'
 import {
   AgentApiError,
   getAgentDraft,
@@ -59,6 +60,7 @@ export function AgentEditorForm(props: {
   verified: boolean
   canPublish?: boolean
   agentStatus?: 'active' | 'disabled' | 'archived'
+  currentVersionId?: string | null
   onAccessLost: () => void
   onSaved: () => void
 }) {
@@ -472,6 +474,25 @@ export function AgentEditorForm(props: {
             </Alert>
           )}
       </form>
+      <Separator className='my-8' />
+      <AgentDebugPanel
+        workspaceId={props.workspaceId}
+        agentId={props.agentId}
+        draftRevision={base.revision}
+        currentVersionId={props.currentVersionId}
+        session={props.session}
+        verified={props.verified}
+        disabled={
+          busy ||
+          conflict ||
+          failure === 'unknown' ||
+          !base.config ||
+          props.agentStatus !== 'active'
+        }
+        hasUnsavedChanges={form.formState.isDirty}
+        onAccessLost={props.onAccessLost}
+        onRevisionConflict={() => setFailure('conflict')}
+      />
       <ConfirmDialog
         open={blocked.status === 'blocked'}
         onOpenChange={(open) => {
