@@ -95,3 +95,11 @@ P01-T07 使用 `--profile workspace-grant-governance --task P01-T07` 与开发�
 `python .agents/agent-platform/delivery/gate.py --profile run-worker --base-ref <开发前提交> --task P03-T03`选择25项聚合检查；`run-worker-runtime-tests`在同一检查中覆盖已有Eino适配器、Worker生命周期及真实worker宿主，三项数据库检查分别使用全新隔离环境执行十六阶段。新profile限定本任务的七个生产Go落点，缺本地测试不降级为纯构建成功。
 
 交付解析器重新读取每个数据库阶段的原始Go事件，复验同次引擎/版本/运行编号、fresh/upgrade、实际操作数和全部断言、正常关闭；不得只信任result.json或填好的摘要。直接执行三库matrix和单独专项是可审查的分项验证，报告须与完整25项命令区分，不能合并手填为聚合门禁通过。
+
+## P03-T04 内部模型通道配置
+
+`python .agents/agent-platform/delivery/gate.py --profile model-broker --base-ref <开发前提交> --task P03-T04`选择27项检查，增加gateway报价/请求边界和broker能力/应用/宿主专项，三项数据库检查各启用`--model-broker`并实际运行十七阶段。只接受声明的生产影响路径、实际所需本地测试及本次原始结果；缺源码不能以构建代替，输入在验收中变化也不能保留旧绿灯。
+
+该profile及三库解析器的范围是`selected_p03_model_broker_local_upstream`，本地模拟上游和真实外部验收标记不可混淆。真实小额调用需要独立授权配置和一次调用事实、费用与消费关联；不导入手填摘要使本地profile变成真实供应商通过。三库direct矩阵、配置中的单项检查与完整27项聚合命令按各自实际执行范围报告，不以若干分项拼成未运行过的聚合结果。
+
+无新增schema也须执行fresh/upgrade和旧数据/日志保留；内部收费沿用现有网关，usage只投影不二次扣款。测试源码、fixture、TLS/密钥、模型正文、日志和细报保持本地忽略；正式配置/runner/契约和实现按小批功能提交。worker执行器、正式Run HTTP、跨进程资金核账和真实部署不随该profile自动验收。

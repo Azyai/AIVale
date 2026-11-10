@@ -94,3 +94,11 @@ P02-T08直接运行`matrix.py --engine <sqlite|mysql|postgresql> --runs --output
 `matrix.py --engine <sqlite|mysql|postgresql> --run-worker --output .local-tests/agent-platform/delivery/<全新目录>`隐含此前十五阶段，再执行`router/TestAgentRunWorkerDatabaseMatrix`，共十六阶段。测试必须直接走真实Claim/Renew/Release和生产SQL，不注入额外候选WHERE条件；只在标记隔离库创建自有synthetic execution，保留此前旧行和独立日志。验证owner/epoch竞争、工作区并发槽、心跳、安全接管、有动作不恢复、旧fence/截止/取消/时钟回退、事务回滚、门控与排空，不调用真实模型或修改钱包。
 
 原始Go标记`AGENT_RUN_WORKER_DATABASE_RESULT`包含同engine/run_id/实际版本、fresh/upgrade、正整数worker_operations和全部严格布尔项。matrix及交付gate均复验原始事件；缺阶段、跳过、摘要缺项、前置行变化或隔离服务未正常停止不得通过。本阶段无新增schema，不因此免除三库锁和事务行为验证。真实worker进程与应用生命周期由独立本地专项验证，不能用数据库fixture冒充正式执行准入。
+
+## P03-T04 受限模型broker
+
+`matrix.py --engine <sqlite|mysql|postgresql> --model-broker --output .local-tests/agent-platform/delivery/<全新目录>`隐含此前十六阶段，再执行`router/TestAgentModelBrokerDatabaseMatrix`。十七阶段必须共用同次四隔离目标、run_id及实际版本；原始`AGENT_MODEL_BROKER_DATABASE_RESULT`核对fresh/upgrade、实际操作数、全部严格标记及正常关闭，不接受复制旧收据或跳过阶段。
+
+新阶段以真实双向TLS和生产prepare/invoke、application/repository/relay执行纯文本模拟上游；核对实时归属/撤权、MAC/证书/正文绑定、旧fence、预算/资金前置、重复及并发只发送一次、真实Team与Token扣费、消费日志ID和唯一usage、unknown保留及槽位、事务回滚、取消与上游字节上限。Token/Team非零SQL更新没有目标行时不能返回成功；旧表/前置数据/独立日志均须保留。
+
+该矩阵明确`local_fake_upstream=true`、`real_provider_acceptance=false`；它证明真实数据库及统一网关在本地模拟响应下的行为，不能冒充真实供应商扣费。用户授权的真实小额调用必须另用独立本地库和一次性有界流程，不把真实Key、渠道或测试选项写进普通预览。真实结果未知不自动重试；全部测试源码、TLS材料、凭据、库和详细证据继续只留ignored目录。正式Run准入、执行器、P06跨进程结算与部署仍按各自任务验收。
