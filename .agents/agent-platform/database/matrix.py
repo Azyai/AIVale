@@ -21,7 +21,8 @@ sys.path.insert(0, str(REPO / '.agents/agent-platform/delivery'))
 from gate import (
     agent_config_model_log_result, agent_definition_log_result, database_log_result, go_test_summary, stop_process, workspace_access_log_result,
     workspace_governance_log_result, workspace_grants_log_result, workspace_members_log_result,
-    workspace_read_log_result, workspace_write_log_result,
+    workspace_read_log_result, workspace_write_log_result, run_metadata_log_result,
+    run_journal_log_result, run_ledger_log_result, run_worker_log_result,
 )
 
 
@@ -39,7 +40,8 @@ def run_logged(argv: list[str], env: dict, output: Path, name: str, timeout: int
             raise
 
 
-def execute(engine: str, output: Path, access: bool = False, read: bool = False, write: bool = False, members: bool = False, grants: bool = False, governance: bool = False, definitions: bool = False, config_validation: bool = False, runs: bool = False, run_journal: bool = False, run_ledger: bool = False) -> dict:
+def execute(engine: str, output: Path, access: bool = False, read: bool = False, write: bool = False, members: bool = False, grants: bool = False, governance: bool = False, definitions: bool = False, config_validation: bool = False, runs: bool = False, run_journal: bool = False, run_ledger: bool = False, run_worker: bool = False) -> dict:
+    run_ledger = run_ledger or run_worker
     run_journal = run_journal or run_ledger
     runs = runs or run_journal
     config_validation = config_validation or runs
@@ -66,6 +68,7 @@ def execute(engine: str, output: Path, access: bool = False, read: bool = False,
         'runs_requested': runs,
         'run_journal_requested': run_journal,
         'run_ledger_requested': run_ledger,
+        'run_worker_requested': run_worker,
     }
     owned_output = None
     state_path = None
@@ -110,6 +113,8 @@ def execute(engine: str, output: Path, access: bool = False, read: bool = False,
             raise ValueError('The required local Run journal migration and application tests are missing.')
         if run_ledger and any(not (REPO / name).is_file() for name in ('model/agent_run_ledger_database_test.go', 'router/agent_run_ledger_database_test.go')):
             raise ValueError('The required local Run ledger migration and application tests are missing.')
+        if run_worker and not (REPO / 'router/agent_run_worker_database_test.go').is_file():
+            raise ValueError('The required local Run worker database test is missing.')
         env = os.environ.copy()
         if runs:
             for name in ('TEST_AGENT_DEFINITION_READ', 'TEST_AGENT_DEFINITION_WRITE', 'TEST_AGENT_DEFINITION_PUBLISH', 'TEST_AGENT_DEFINITION_LIFECYCLE', 'TEST_AGENT_EDITOR'):
@@ -319,6 +324,19 @@ def execute(engine: str, output: Path, access: bool = False, read: bool = False,
                     raise ValueError('Run ledger must match the migration database version and exact test.')
                 report[label + '_tests'] = actual['tests']
                 report[label + '_evidence'] = actual['evidence']
+        if run_worker:
+            test = 'TestAgentRunWorkerDatabaseMatrix'
+            argv = [shutil.which('go'), 'test', '-mod=readonly', '-count=1', '-json', '-timeout=5m', './router', '-run', '^' + test + '$']
+            report['run_worker_go_argv'] = argv
+            report['run_worker_go_exit_code'] = run_logged(argv, env, output, 'run-worker-go-test', 330)
+            if report['run_worker_go_exit_code'] != 0:
+                report['status'] = 'failed'
+                raise ValueError('The real Run worker stage failed; inspect ignored Go logs.')
+            actual = run_worker_log_result(output / 'run-worker-go-test.stdout.log', engine, run_id)
+            if actual['tests']['top_level_passed'] != 1 or actual['evidence']['version'] != report['evidence']['version']:
+                raise ValueError('Run worker must match the migration database version and exact test.')
+            report['run_worker_tests'] = actual['tests']
+            report['run_worker_evidence'] = actual['evidence']
         report['status'] = 'passed'
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError, KeyboardInterrupt) as error:
         report['reason'] = str(error) or type(error).__name__
@@ -351,72 +369,6 @@ def execute(engine: str, output: Path, access: bool = False, read: bool = False,
 
 
 
-def run_metadata_log_result(path: Path, engine: str, run_id: str, test: str, marker: str, metadata: bool) -> dict:
-    result = go_test_summary(path, test, marker)
-    evidence = result['evidence']
-    if evidence.get('engine') != engine or evidence.get('run_id') != run_id or not evidence.get('version'):
-        raise ValueError('Run metadata evidence does not match this engine and isolated run.')
-    scenarios = evidence.get('scenarios', [])
-    if len(scenarios) != 2 or {scenario.get('name') for scenario in scenarios} != {'fresh', 'upgrade'}:
-        raise ValueError('Run metadata requires both fresh and upgraded databases.')
-    storage_fields = ('isolated_schema', 'indexes_verified', 'prior_rows_preserved', 'scope_isolation', 'parent_consistency',
-                      'status_vocabulary', 'initial_state', 'mutation_rejected', 'transaction_rollback', 'restart_preservation')
-    metadata_fields = ('live_session', 'scope_isolation', 'funding_reference', 'fixed_release', 'same_key_replay',
-                       'different_intent_conflict', 'concurrent_single_run', 'transaction_rollback', 'audit_redacted',
-                       'no_execution', 'archive_fail_closed')
-    for scenario in scenarios:
-        count = scenario.get('metadata_operations' if metadata else 'repository_operations')
-        if type(count) is not int or count < 1 or any(scenario.get(field) is not True for field in (metadata_fields if metadata else storage_fields)):
-            raise ValueError('Run metadata lacks executed operations or required assertions.')
-        if not metadata and (type(scenario.get('startup_passes')) is not int or scenario.get('startup_passes') != 3):
-            raise ValueError('Run storage requires exactly three successful startup passes.')
-    return result
-
-
-def run_journal_log_result(path: Path, engine: str, run_id: str, marker: str, application: bool) -> dict:
-    result = go_test_summary(path, 'TestAgentRunJournalDatabaseMatrix', marker)
-    evidence = result['evidence']
-    if evidence.get('engine') != engine or evidence.get('run_id') != run_id or not evidence.get('version'):
-        raise ValueError('Run journal evidence does not match this engine and isolated run.')
-    scenarios = evidence.get('scenarios', [])
-    if len(scenarios) != 2 or {scenario.get('name') for scenario in scenarios} != {'fresh', 'upgrade'}:
-        raise ValueError('Run journal requires both fresh and upgraded databases.')
-    storage_fields = ('isolated_schema', 'indexes_verified', 'prior_rows_preserved', 'scope_isolation', 'parent_consistency',
-                      'initial_state', 'mutation_rejected', 'transaction_rollback', 'restart_preservation')
-    app_fields = ('metadata_only_closed', 'scope_isolation', 'queued_atomic', 'step_deduplicated', 'event_sequence',
-                  'stale_fence_rejected', 'transaction_rollback', 'post_commit_exit_recovery', 'at_least_once_delivery',
-                  'delivery_fence', 'retry_dead', 'audit_separation', 'reference_redacted', 'no_execution')
-    for scenario in scenarios:
-        count = scenario.get('journal_operations' if application else 'repository_operations')
-        if type(count) is not int or count < 1 or any(scenario.get(field) is not True for field in (app_fields if application else storage_fields)):
-            raise ValueError('Run journal lacks executed operations or required assertions.')
-        if not application and scenario.get('startup_passes') != 3:
-            raise ValueError('Run journal storage requires exactly three successful startup passes.')
-    return result
-
-
-def run_ledger_log_result(path: Path, engine: str, run_id: str, marker: str, application: bool) -> dict:
-    result = go_test_summary(path, 'TestAgentRunLedgerDatabaseMatrix', marker)
-    evidence = result['evidence']
-    if evidence.get('engine') != engine or evidence.get('run_id') != run_id or not isinstance(evidence.get('version'), str) or not evidence['version'].strip():
-        raise ValueError('Run ledger evidence does not match this engine and isolated run.')
-    scenarios = evidence.get('scenarios', [])
-    if not isinstance(scenarios, list) or len(scenarios) != 2 or any(not isinstance(scenario, dict) for scenario in scenarios) or {scenario.get('name') for scenario in scenarios} != {'fresh', 'upgrade'}:
-        raise ValueError('Run ledger requires both fresh and upgraded databases.')
-    storage_fields = ('isolated_schema', 'indexes_verified', 'prior_rows_preserved', 'scope_isolation', 'parent_consistency',
-                      'initial_state', 'mutation_rejected', 'transaction_rollback', 'restart_preservation')
-    app_fields = ('admission_closed', 'metadata_only_closed', 'reservation_atomic', 'scope_isolation', 'complete_intent_replay',
-                  'global_keys', 'concurrent_budget_limit', 'stale_fence_rejected', 'unissued_release', 'outcome_unknown_retained',
-                  'transaction_rollback', 'zero_and_overflow', 'no_wallet_changes', 'no_model_dispatch', 'reference_redacted')
-    for scenario in scenarios:
-        count = scenario.get('ledger_operations' if application else 'repository_operations')
-        if type(count) is not int or count < 1 or any(scenario.get(field) is not True for field in (app_fields if application else storage_fields)):
-            raise ValueError('Run ledger lacks executed operations or required assertions.')
-        if not application and (type(scenario.get('startup_passes')) is not int or scenario['startup_passes'] != 3):
-            raise ValueError('Run ledger storage requires exactly three successful startup passes.')
-    return result
-
-
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--engine', choices=('sqlite', 'mysql', 'postgresql'), required=True)
@@ -432,8 +384,9 @@ def main() -> int:
     parser.add_argument('--runs', action='store_true', help='Execute all prerequisite stages, Run metadata migration and internal creation checks; no runtime execution.')
     parser.add_argument('--run-journal', action='store_true', help='Execute all 11 prerequisites plus Run steps/events migration and recoverable notification delivery; no worker or model execution.')
     parser.add_argument('--run-ledger', action='store_true', help='Execute all 13 prerequisites plus budget reservation and gateway/usage ledger migration and atomic application checks; no worker or model dispatch.')
+    parser.add_argument('--run-worker', action='store_true', help='Execute all 15 prerequisites and real worker claim, heartbeat, fencing and safe recovery checks.')
     args = parser.parse_args()
-    report = execute(args.engine, args.output, args.access, args.read, args.write, args.members, args.grants, args.governance, args.definitions, args.config_validation, args.runs, args.run_journal, args.run_ledger)
+    report = execute(args.engine, args.output, args.access, args.read, args.write, args.members, args.grants, args.governance, args.definitions, args.config_validation, args.runs, args.run_journal, args.run_ledger, args.run_worker)
     print(json.dumps({key: report.get(key) for key in ('engine', 'status', 'run_id', 'reason', 'cleanup')}, ensure_ascii=False))
     return {'passed': 0, 'failed': 1, 'incomplete': 2}[report['status']]
 

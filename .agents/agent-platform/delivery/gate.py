@@ -71,7 +71,7 @@ def snapshot(repo: Path, base: str, checks: list[dict], config: dict) -> dict:
     }
 
 
-WORKSPACE_PROFILES = ('workspace', 'workspace-access', 'workspace-read', 'workspace-write', 'workspace-members', 'workspace-grants', 'workspace-grant-governance', 'agent-definition')
+WORKSPACE_PROFILES = ('workspace', 'workspace-access', 'workspace-read', 'workspace-write', 'workspace-members', 'workspace-grants', 'workspace-grant-governance', 'agent-definition', 'run-worker')
 PROFILES = ('build', 'foundation', *WORKSPACE_PROFILES)
 
 
@@ -134,8 +134,12 @@ def validate_checks(repo: Path, config: dict, profile: str, task: str = '') -> l
             raise ValueError('Workspace grants requires the live token grant stage on every database engine.')
         if profile in WORKSPACE_PROFILES[6:] and any(check.get('governance') is not True for check in selected if check['kind'] == 'database'):
             raise ValueError('Workspace grant governance requires the live renewal stage on every database engine.')
-        if profile == 'agent-definition' and any(check.get('definitions') is not True for check in selected if check['kind'] == 'database'):
+        if profile in ('agent-definition', 'run-worker') and any(check.get('definitions') is not True for check in selected if check['kind'] == 'database'):
             raise ValueError('Agent definition acceptance requires its live repository stage on every database engine.')
+    if profile == 'run-worker':
+        for stage in ('config_validation', 'runs', 'run_journal', 'run_ledger', 'run_worker'):
+            if any(check.get(stage) is not True for check in selected if check['kind'] == 'database'):
+                raise ValueError('Run worker acceptance requires every prerequisite and worker stage on all engines.')
     return selected
 
 
@@ -412,7 +416,7 @@ def agent_config_model_log_result(path: Path, engine: str, run_id: str) -> dict:
     return result
 
 
-def database_result(path: Path, engine: str, access: bool = False, read: bool = False, write: bool = False, members: bool = False, grants: bool = False, governance: bool = False, create_eligibility: bool = False, personal_workspace: bool = False, workspace_regression: bool = False, definitions: bool = False, config_validation: bool = False) -> dict:
+def database_result(path: Path, engine: str, access: bool = False, read: bool = False, write: bool = False, members: bool = False, grants: bool = False, governance: bool = False, create_eligibility: bool = False, personal_workspace: bool = False, workspace_regression: bool = False, definitions: bool = False, config_validation: bool = False, runs: bool = False, run_journal: bool = False, run_ledger: bool = False, run_worker: bool = False) -> dict:
     if create_eligibility and not write:
         raise ValueError('Workspace create eligibility requires the lifecycle stage.')
     if personal_workspace and not members:
@@ -508,8 +512,56 @@ def database_result(path: Path, engine: str, access: bool = False, read: bool = 
             raise ValueError('Agent config receipt differs from the actual Go events and summary.')
         if actual_config['tests']['top_level_passed'] != 1 or actual_config['evidence']['version'] != actual['evidence']['version']:
             raise ValueError('Agent config must use the same real database version and exact top-level test.')
+    if runs:
+        if not config_validation or report.get('runs_requested') is not True:
+            raise ValueError('Run storage and metadata require all preceding stages.')
+        output_text = ''.join(json.loads(line).get('Output', '') for line in (path.parent / 'read-go-test.stdout.log').read_text(encoding='utf8').splitlines() if line.strip())
+        http = {}
+        for marker in ('AGENT_DEFINITION_READ_HTTP_RESULT ', 'AGENT_DEFINITION_WRITE_HTTP_RESULT ', 'AGENT_DEFINITION_PUBLISH_HTTP_RESULT ', 'AGENT_DEFINITION_LIFECYCLE_HTTP_RESULT ', 'AGENT_EDITOR_HTTP_RESULT '):
+            summaries = [json.loads(line.split(marker, 1)[1]) for line in output_text.splitlines() if marker in line]
+            if len(summaries) != 2 or {item.get('scenario') for item in summaries} != {'fresh', 'upgrade'}:
+                raise ValueError('Run prerequisites lack complete definition/editor HTTP regression events.')
+            for item in summaries:
+                count = item.get('http_requests')
+                if item.get('engine') != engine or item.get('run_id') != report['run_id'] or type(count) is not int or count < 1 or any(value is False for value in item.values()):
+                    raise ValueError('Definition/editor HTTP regression identity or assertions are invalid.')
+            http[marker.strip()] = summaries
+        if report.get('definition_http_regression') != http:
+            raise ValueError('Definition/editor HTTP receipt differs from raw Go events.')
+    stages = []
+    if runs:
+        stages.extend((('runs', 'runs-go-test', 'TestAgentRunDatabaseMatrix', 'AGENT_RUN_DATABASE_RESULT ', False, run_metadata_log_result),
+                       ('run_metadata', 'run_metadata-go-test', 'TestAgentRunMetadataDatabaseMatrix', 'AGENT_RUN_METADATA_RESULT ', True, run_metadata_log_result)))
+    if run_journal:
+        if not runs or report.get('run_journal_requested') is not True:
+            raise ValueError('Run journal requires its Run prerequisites.')
+        stages.extend((('run_journal_storage', 'run_journal_storage-go-test', '', 'AGENT_RUN_JOURNAL_DATABASE_RESULT ', False, run_journal_log_result),
+                       ('run_journal_application', 'run_journal_application-go-test', '', 'AGENT_RUN_JOURNAL_APPLICATION_RESULT ', True, run_journal_log_result)))
+    if run_ledger:
+        if not run_journal or report.get('run_ledger_requested') is not True:
+            raise ValueError('Run ledger requires its journal prerequisites.')
+        stages.extend((('run_ledger_storage', 'run_ledger_storage-go-test', '', 'AGENT_RUN_LEDGER_DATABASE_RESULT ', False, run_ledger_log_result),
+                       ('run_ledger_application', 'run_ledger_application-go-test', '', 'AGENT_RUN_LEDGER_APPLICATION_RESULT ', True, run_ledger_log_result)))
+    if run_worker:
+        if not run_ledger or report.get('run_worker_requested') is not True:
+            raise ValueError('Run worker requires all 15 preceding stages.')
+        stages.append(('run_worker', 'run-worker-go-test', '', '', False, run_worker_log_result))
+    for label, filename, test, marker, application, parse in stages:
+        exit_code = report.get(label + '_go_exit_code')
+        if type(exit_code) is not int or exit_code != 0:
+            raise ValueError('A required Run stage did not complete: ' + label)
+        logfile = path.parent / (filename + '.stdout.log')
+        if parse is run_metadata_log_result:
+            current = parse(logfile, engine, report['run_id'], test, marker, application)
+        elif parse is run_worker_log_result:
+            current = parse(logfile, engine, report['run_id'])
+        else:
+            current = parse(logfile, engine, report['run_id'], marker, application)
+        if current['tests']['top_level_passed'] != 1 or current['evidence']['version'] != actual['evidence']['version']:
+            raise ValueError('Run stage database version or executed test mismatch: ' + label)
+        if report.get(label + '_tests') != current['tests'] or report.get(label + '_evidence') != current['evidence']:
+            raise ValueError('Run stage receipt differs from raw Go events: ' + label)
     return report
-
 
 def go_test_summary(path: Path, test_name: str, marker: str) -> dict:
     tests = go_test_result(path, [test_name])
@@ -617,7 +669,7 @@ def run_check(repo: Path, output: Path, check: dict) -> dict:
         elif check['kind'] == 'vitest':
             result['tests'] = vitest_result(report_path, cwd, check['expected_files'])
         elif check['kind'] == 'database':
-            stages = {stage: check.get(stage, False) for stage in ('access', 'read', 'write', 'members', 'grants', 'governance', 'definitions', 'config_validation')}
+            stages = {stage: check.get(stage, False) for stage in ('access', 'read', 'write', 'members', 'grants', 'governance', 'definitions', 'config_validation', 'runs', 'run_journal', 'run_ledger', 'run_worker')}
             create_eligibility = check.get('create_eligibility') is True
             personal_workspace = check.get('personal_workspace') is True
             workspace_regression = check.get('workspace_regression') is True
@@ -627,10 +679,16 @@ def run_check(repo: Path, output: Path, check: dict) -> dict:
                 'engine': check['engine'], 'version': database['evidence']['version'],
                 'run_id': database['run_id'], 'result': str(database_output / 'result.json'),
             }
-            for stage, enabled in stages.items():
-                if enabled:
-                    result['tests'] = {key: value + database[stage + '_tests'][key] for key, value in result['tests'].items()}
-                    result['database'][stage + '_verified'] = True
+            labels = [stage for stage, enabled in stages.items() if enabled and stage not in ('runs', 'run_journal', 'run_ledger')]
+            if stages['runs']:
+                labels.extend(('runs', 'run_metadata'))
+            if stages['run_journal']:
+                labels.extend(('run_journal_storage', 'run_journal_application'))
+            if stages['run_ledger']:
+                labels.extend(('run_ledger_storage', 'run_ledger_application'))
+            for stage in labels:
+                result['tests'] = {key: value + database[stage + '_tests'][key] for key, value in result['tests'].items()}
+                result['database'][stage + '_verified'] = True
             if create_eligibility:
                 result['database']['create_eligibility_verified'] = True
             if personal_workspace:
@@ -682,7 +740,7 @@ def run_gate(repo: Path, config: dict, profile: str, base_ref: str, task: str, o
     report = {
         'schema_version': 1, 'task': task, 'profile': profile,
         'status': 'incomplete', 'acceptance': 'not_run',
-        'scope': {'foundation': 'selected_p00_foundation', 'build': 'build_only', 'agent-definition': 'selected_p02_agent_definition'}.get(profile, 'selected_p01_' + profile.replace('-', '_')),
+        'scope': {'foundation': 'selected_p00_foundation', 'build': 'build_only', 'agent-definition': 'selected_p02_agent_definition', 'run-worker': 'selected_p03_run_worker'}.get(profile, 'selected_p01_' + profile.replace('-', '_')),
         'full_repository_acceptance': False,
         'historical_full_baseline': 'unresolved; selected checks do not close P00-T01 history',
         'database': {'status': 'not_applicable'}, 'checks': [],
@@ -786,6 +844,90 @@ def run_gate(repo: Path, config: dict, profile: str, base_ref: str, task: str, o
         report['completed_at_utc'] = datetime.now(timezone.utc).isoformat()
         if owned_output is not None:
             (owned_output / 'result.json').write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+
+
+def run_metadata_log_result(path: Path, engine: str, run_id: str, test: str, marker: str, metadata: bool) -> dict:
+    result = go_test_summary(path, test, marker)
+    evidence = result['evidence']
+    if evidence.get('engine') != engine or evidence.get('run_id') != run_id or not evidence.get('version'):
+        raise ValueError('Run metadata evidence does not match this engine and isolated run.')
+    scenarios = evidence.get('scenarios', [])
+    if len(scenarios) != 2 or {scenario.get('name') for scenario in scenarios} != {'fresh', 'upgrade'}:
+        raise ValueError('Run metadata requires both fresh and upgraded databases.')
+    storage_fields = ('isolated_schema', 'indexes_verified', 'prior_rows_preserved', 'scope_isolation', 'parent_consistency',
+                      'status_vocabulary', 'initial_state', 'mutation_rejected', 'transaction_rollback', 'restart_preservation')
+    metadata_fields = ('live_session', 'scope_isolation', 'funding_reference', 'fixed_release', 'same_key_replay',
+                       'different_intent_conflict', 'concurrent_single_run', 'transaction_rollback', 'audit_redacted',
+                       'no_execution', 'archive_fail_closed')
+    for scenario in scenarios:
+        count = scenario.get('metadata_operations' if metadata else 'repository_operations')
+        if type(count) is not int or count < 1 or any(scenario.get(field) is not True for field in (metadata_fields if metadata else storage_fields)):
+            raise ValueError('Run metadata lacks executed operations or required assertions.')
+        if not metadata and (type(scenario.get('startup_passes')) is not int or scenario.get('startup_passes') != 3):
+            raise ValueError('Run storage requires exactly three successful startup passes.')
+    return result
+
+
+def run_journal_log_result(path: Path, engine: str, run_id: str, marker: str, application: bool) -> dict:
+    result = go_test_summary(path, 'TestAgentRunJournalDatabaseMatrix', marker)
+    evidence = result['evidence']
+    if evidence.get('engine') != engine or evidence.get('run_id') != run_id or not evidence.get('version'):
+        raise ValueError('Run journal evidence does not match this engine and isolated run.')
+    scenarios = evidence.get('scenarios', [])
+    if len(scenarios) != 2 or {scenario.get('name') for scenario in scenarios} != {'fresh', 'upgrade'}:
+        raise ValueError('Run journal requires both fresh and upgraded databases.')
+    storage_fields = ('isolated_schema', 'indexes_verified', 'prior_rows_preserved', 'scope_isolation', 'parent_consistency',
+                      'initial_state', 'mutation_rejected', 'transaction_rollback', 'restart_preservation')
+    app_fields = ('metadata_only_closed', 'scope_isolation', 'queued_atomic', 'step_deduplicated', 'event_sequence',
+                  'stale_fence_rejected', 'transaction_rollback', 'post_commit_exit_recovery', 'at_least_once_delivery',
+                  'delivery_fence', 'retry_dead', 'audit_separation', 'reference_redacted', 'no_execution')
+    for scenario in scenarios:
+        count = scenario.get('journal_operations' if application else 'repository_operations')
+        if type(count) is not int or count < 1 or any(scenario.get(field) is not True for field in (app_fields if application else storage_fields)):
+            raise ValueError('Run journal lacks executed operations or required assertions.')
+        if not application and scenario.get('startup_passes') != 3:
+            raise ValueError('Run journal storage requires exactly three successful startup passes.')
+    return result
+
+
+def run_ledger_log_result(path: Path, engine: str, run_id: str, marker: str, application: bool) -> dict:
+    result = go_test_summary(path, 'TestAgentRunLedgerDatabaseMatrix', marker)
+    evidence = result['evidence']
+    if evidence.get('engine') != engine or evidence.get('run_id') != run_id or not isinstance(evidence.get('version'), str) or not evidence['version'].strip():
+        raise ValueError('Run ledger evidence does not match this engine and isolated run.')
+    scenarios = evidence.get('scenarios', [])
+    if not isinstance(scenarios, list) or len(scenarios) != 2 or any(not isinstance(scenario, dict) for scenario in scenarios) or {scenario.get('name') for scenario in scenarios} != {'fresh', 'upgrade'}:
+        raise ValueError('Run ledger requires both fresh and upgraded databases.')
+    storage_fields = ('isolated_schema', 'indexes_verified', 'prior_rows_preserved', 'scope_isolation', 'parent_consistency',
+                      'initial_state', 'mutation_rejected', 'transaction_rollback', 'restart_preservation')
+    app_fields = ('admission_closed', 'metadata_only_closed', 'reservation_atomic', 'scope_isolation', 'complete_intent_replay',
+                  'global_keys', 'concurrent_budget_limit', 'stale_fence_rejected', 'unissued_release', 'outcome_unknown_retained',
+                  'transaction_rollback', 'zero_and_overflow', 'no_wallet_changes', 'no_model_dispatch', 'reference_redacted')
+    for scenario in scenarios:
+        count = scenario.get('ledger_operations' if application else 'repository_operations')
+        if type(count) is not int or count < 1 or any(scenario.get(field) is not True for field in (app_fields if application else storage_fields)):
+            raise ValueError('Run ledger lacks executed operations or required assertions.')
+        if not application and (type(scenario.get('startup_passes')) is not int or scenario['startup_passes'] != 3):
+            raise ValueError('Run ledger storage requires exactly three successful startup passes.')
+    return result
+
+
+def run_worker_log_result(path: Path, engine: str, run_id: str) -> dict:
+    result = go_test_summary(path, 'TestAgentRunWorkerDatabaseMatrix', 'AGENT_RUN_WORKER_DATABASE_RESULT ')
+    evidence = result['evidence']
+    if evidence.get('engine') != engine or evidence.get('run_id') != run_id or not isinstance(evidence.get('version'), str) or not evidence['version'].strip():
+        raise ValueError('Run worker evidence does not match this engine and isolated run.')
+    scenarios = evidence.get('scenarios')
+    if not isinstance(scenarios, list) or len(scenarios) != 2 or any(not isinstance(item, dict) for item in scenarios) or {item.get('name') for item in scenarios} != {'fresh', 'upgrade'}:
+        raise ValueError('Run worker requires fresh and upgraded databases.')
+    fields = ('unique_claim', 'metadata_only_closed', 'heartbeat', 'safe_reclaim', 'stale_fence_rejected',
+              'side_effect_recovery_closed', 'deadline_cancel', 'integer_owner_boundaries', 'transaction_rollback',
+              'worker_gate', 'worker_heartbeat_shutdown', 'run_retained', 'prior_rows_preserved', 'log_isolation', 'no_wallet_changes')
+    for scenario in scenarios:
+        count = scenario.get('worker_operations')
+        if type(count) is not int or count < 1 or any(scenario.get(field) is not True for field in fields):
+            raise ValueError('Run worker lacks executed operations or required assertions.')
+    return result
 
 
 def main() -> int:
