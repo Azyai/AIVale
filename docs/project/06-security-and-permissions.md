@@ -235,3 +235,11 @@ broker使用持久化call登记与Run预算预留后，进入既有完整relay�
 - [12.1.1、12.1.3、12.3.3、12.3.4](https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x21-V12-Secure-Communication.md)：本节仅约束Worker至broker的TLS版本、证书信任和加密服务连接，不代表全站、数据库或全部供应商链路通过验证。
 
 隔离验收可使用用户指定的HTTP测试上游验证真实网关调用、归属与单次记账，但它不构成外部服务TLS合规证明；此类验收及部署链路证据须按实际执行记录，不能由本规范推定已通过。上述要求不等于整站ASVS认证或L3认证，默认不开启本地生产能力，也不因测试fixture存在而开放客户执行。
+
+## P03-T05 worker模型客户端与结果边界
+
+客户端只接受HTTPS环回字面IP和显式部署身份，校验服务端CA链及目标IP，校验客户端私钥匹配、证书有效期、clientAuth用途与精确URI；每次调用重查证书时效。拒绝InsecureSkipVerify、改写验证的回调、TLS密钥日志、外部代理、cookie和重定向。证书材料只在组合根从受控文件加载，不读取父模型Key、上游Key或broker签名主Key。此实现适用ASVS5.0.0的[12.3.2服务端证书验证](https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x21-V12-Secure-Communication.md)，以及前述认证、会话和[REST安全](https://cheatsheetseries.owasp.org/cheatsheets/REST_Security_Cheat_Sheet.html)指南；不扩大为整个供应商链路或L3撤销证明。
+
+prepare/invoke固定路径，严格校验响应类型、形状、状态、关联ID和长度；不记录能力、正文或原始网络错误。一个执行只准备/调用一次，网络失败和重放无正文均不得通过换ID恢复。Start、prepare和invoke重核实时授权；版本快照不是永久权限。应用输出必须是受限文本JSON并匹配固定OutputSchema；事件只保存引用、固定错误与结果摘要，正文保存在Run/Step受控字段。当前没有公开结果读取接口，后续查询必须独立授权。
+
+失效租约的失败收敛仅限同owner/epoch且真实deadline或累计执行时间耗尽，不能发布成功、改变费用或释放未知预留。先给在途broker收据有限完成窗口，再保留未解资金事实进入核查；终态观察仅用于完成与心跳竞争，不能替代准入或恢复授权。默认无客户端配置、metadata_only、未知费用及正式客户运行继续关闭。

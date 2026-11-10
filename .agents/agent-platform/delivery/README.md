@@ -103,3 +103,9 @@ P01-T07 使用 `--profile workspace-grant-governance --task P01-T07` 与开发�
 该profile及三库解析器的范围是`selected_p03_model_broker_local_upstream`，本地模拟上游和真实外部验收标记不可混淆。真实小额调用需要独立授权配置和一次调用事实、费用与消费关联；不导入手填摘要使本地profile变成真实供应商通过。三库direct矩阵、配置中的单项检查与完整27项聚合命令按各自实际执行范围报告，不以若干分项拼成未运行过的聚合结果。
 
 无新增schema也须执行fresh/upgrade和旧数据/日志保留；内部收费沿用现有网关，usage只投影不二次扣款。测试源码、fixture、TLS/密钥、模型正文、日志和细报保持本地忽略；正式配置/runner/契约和实现按小批功能提交。worker执行器、正式Run HTTP、跨进程资金核账和真实部署不随该profile自动验收。
+
+## P03-T05 文本执行器配置
+
+`python .agents/agent-platform/delivery/gate.py --profile text-runner --base-ref <开发前提交> --task P03-T05`选择28项检查，保留先前worker、broker/gateway、安全与计费专项，新增应用文本执行器、耐久终态观察及独立宿主专项；三个数据库检查使用`--text-runner`实际运行十八阶段。生产范围按本任务精确白名单核对，全部输入在验收前后保持一致，缺本地测试不降级为构建通过。
+
+范围固定`selected_p03_text_runner_local_upstream`，真实外部调用仍单独记录，不把本地模拟当作供应商验收。配置中的单项、三个direct矩阵与完整28项聚合命令须据实分别报告；不拼接旧收据或手填聚合成功。默认待命、正式Run接口关闭、原前端及P06财务恢复边界不因profile通过而改变。

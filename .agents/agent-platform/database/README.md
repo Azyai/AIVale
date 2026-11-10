@@ -102,3 +102,9 @@ P02-T08直接运行`matrix.py --engine <sqlite|mysql|postgresql> --runs --output
 新阶段以真实双向TLS和生产prepare/invoke、application/repository/relay执行纯文本模拟上游；核对实时归属/撤权、MAC/证书/正文绑定、旧fence、预算/资金前置、重复及并发只发送一次、真实Team与Token扣费、消费日志ID和唯一usage、unknown保留及槽位、事务回滚、取消与上游字节上限。Token/Team非零SQL更新没有目标行时不能返回成功；旧表/前置数据/独立日志均须保留。
 
 该矩阵明确`local_fake_upstream=true`、`real_provider_acceptance=false`；它证明真实数据库及统一网关在本地模拟响应下的行为，不能冒充真实供应商扣费。用户授权的真实小额调用必须另用独立本地库和一次性有界流程，不把真实Key、渠道或测试选项写进普通预览。真实结果未知不自动重试；全部测试源码、TLS材料、凭据、库和详细证据继续只留ignored目录。正式Run准入、执行器、P06跨进程结算与部署仍按各自任务验收。
+
+## P03-T05 单Agent文本运行器
+
+`matrix.py --engine <sqlite|mysql|postgresql> --text-runner --output .local-tests/agent-platform/delivery/<全新目录>`隐含十七个前置阶段，新增`TestAgentTextRunnerDatabaseMatrix`，共十八阶段。原始标记为`AGENT_TEXT_RUNNER_DATABASE_RESULT`，同次fresh/upgrade校验实际Worker领取、固定版本Eino单步骤、双向TLS、broker/full relay及原子结果/终态；断言实际操作数、事件/outbox与槽位、唯一收费引用、失败回滚和禁止未知重发。SQL领取保持生产候选条件，不注入目标Run过滤。
+
+本地fixture生成queued execution，不升级metadata_only或开放客户准入；模型错误、预算不足、撤销、输出失败与未知收费均保留真实事实。新增阶段继续明确模拟上游，真实小额纵向样例独立执行且只能消费一次性许可，不能把它拼作数据库profile的供应商认证。缺原始事件、前置行变化、测试跳过或环境未正常关闭全部失败。

@@ -315,7 +315,7 @@ created_at:desc,id:desc
 
 ## P03-T03 worker内部租约
 
-`types/agent/run_lease.go`定义进程内fencing收据；全部字段不参与JSON，不新增HTTP/OpenAPI、客户身份或可转交的执行凭据。`newapi worker`的SQL认领只接受既有完整execution准入和首个queued事件，不能提升metadata_only。owner/epoch、累计执行时间、截止、工作区槽位及事件通知受同事务约束；过期有任何动作事实时不自动恢复。当前生产执行器为nil，worker可独立待命但不领取客户Run；模型通道和实际执行仍属P03-T04/T05。租约、启动参数与验收边界见工程规范02/04/07。
+`types/agent/run_lease.go`定义进程内fencing收据；全部字段不参与JSON，不新增HTTP/OpenAPI、客户身份或可转交的执行凭据。`newapi worker`的SQL认领只接受既有完整execution准入和首个queued事件，不能提升metadata_only。owner/epoch、累计执行时间、截止、工作区槽位及事件通知受同事务约束；过期有任何动作事实时不自动恢复。T03阶段执行器为nil、worker仅待命；后续模型通道和执行器接线见P03-T04/T05，正式客户准入仍未开放。租约、启动参数与验收边界见工程规范02/04/07。
 
 ## P03-T04 私有模型调用协议
 
@@ -326,6 +326,12 @@ created_at:desc,id:desc
 - `POST /internal/agent/model/prepare`不接收Authorization，返回`capability`、`gateway_request_id`及UTC毫秒`expires_at`。能力是独立固定MAC格式，不是客户模型Key或登录Token；服务端先完成原子预算预留。重复准备不能新建另一调用或扩大预算。
 - `POST /internal/agent/model/invoke`使用单一`Authorization: Bearer <capability>`，正文必须与原规范请求相同。返回`gateway_request_id`、`state`、`replayed`、`content`；重放只返回原状态而不恢复正文或重发模型。content仅投影有界文本，不传供应商扩展和隐藏推理。
 
-失败只返回固定`code`与相应HTTP状态，不返回原始SQL、供应商错误、余额、正文或凭据；响应均`no-store`。能力至多30秒，绑定请求worker客户端证书指纹、scope、固定版本/模型、完整请求及价格摘要和当前租约代次；独立签名Key更换使旧能力失效，另一客户端证书不能使用原凭据。仅更换broker服务端证书不撤销仍受信任的旧客户端或其能力。该协议不是Run创建/恢复许可，当前worker的真实执行器仍未装配。
+失败只返回固定`code`与相应HTTP状态，不返回原始SQL、供应商错误、余额、正文或凭据；响应均`no-store`。能力至多30秒，绑定请求worker客户端证书指纹、scope、固定版本/模型、完整请求及价格摘要和当前租约代次；独立签名Key更换使旧能力失效，另一客户端证书不能使用原凭据。仅更换broker服务端证书不撤销仍受信任的旧客户端或其能力。该协议不是Run创建/恢复许可，T04阶段未装配执行器；T05接线仍不开放客户Run受理。
 
 内部`types/agent/model_broker.go`的事实、引用和可信收尾全部`json:"-"`，不成为浏览器DTO。application的仓储/报价/relay端口隔离引擎、数据库与框架；只有受保护bootstrap装配这些端口。固定正费用、团队钱包及首版拒绝范围见工程规范02/04/06，实际三库、mTLS和单次真实外部验收见07；本地模拟上游不能代替外部验收。
+
+## P03-T05 单Agent文本执行
+
+`types/agent/text_execution.go`冻结进程内Start任务与Finish收尾值，全部字段不参与JSON，不增加公开HTTP/OpenAPI。显式mTLS客户端配置将worker接到上述私有协议；缺配置保持待命。Start从固定release读取配置与当前权限，Eino执行一次纯文本模型步骤，输入为完整规范化InputJSON，结果为原[text-agent.example.json](text-agent.example.json)约定的`{"text":"..."}`并校验固定OutputSchema；不开放工具、Skill、脚本或自动重试。
+
+输出至多60KiB，Run/Step结果、输出摘要、终态/outbox、时长和槽位同事务。Finish依据主库真实call与唯一usage判定收费，不接受调用方金额；未知保留预留，重放不重复模型或扣费。取消/超时的失败收敛和旧fence规则见工程规范02/06，十八阶段矩阵及真实模型样例各按07验收。正式Run受理和查询/事件接口留P03-T06，runtime_ready仍为false。
