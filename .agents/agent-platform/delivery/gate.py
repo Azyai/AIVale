@@ -71,7 +71,7 @@ def snapshot(repo: Path, base: str, checks: list[dict], config: dict) -> dict:
     }
 
 
-WORKSPACE_PROFILES = ('workspace', 'workspace-access', 'workspace-read', 'workspace-write', 'workspace-members', 'workspace-grants', 'workspace-grant-governance', 'agent-definition', 'run-worker')
+WORKSPACE_PROFILES = ('workspace', 'workspace-access', 'workspace-read', 'workspace-write', 'workspace-members', 'workspace-grants', 'workspace-grant-governance', 'agent-definition', 'run-worker', 'model-broker')
 PROFILES = ('build', 'foundation', *WORKSPACE_PROFILES)
 
 
@@ -134,12 +134,14 @@ def validate_checks(repo: Path, config: dict, profile: str, task: str = '') -> l
             raise ValueError('Workspace grants requires the live token grant stage on every database engine.')
         if profile in WORKSPACE_PROFILES[6:] and any(check.get('governance') is not True for check in selected if check['kind'] == 'database'):
             raise ValueError('Workspace grant governance requires the live renewal stage on every database engine.')
-        if profile in ('agent-definition', 'run-worker') and any(check.get('definitions') is not True for check in selected if check['kind'] == 'database'):
+        if profile in ('agent-definition', 'run-worker', 'model-broker') and any(check.get('definitions') is not True for check in selected if check['kind'] == 'database'):
             raise ValueError('Agent definition acceptance requires its live repository stage on every database engine.')
-    if profile == 'run-worker':
+    if profile in ('run-worker', 'model-broker'):
         for stage in ('config_validation', 'runs', 'run_journal', 'run_ledger', 'run_worker'):
             if any(check.get(stage) is not True for check in selected if check['kind'] == 'database'):
                 raise ValueError('Run worker acceptance requires every prerequisite and worker stage on all engines.')
+    if profile == 'model-broker' and any(check.get('model_broker') is not True for check in selected if check['kind'] == 'database'):
+        raise ValueError('Model broker acceptance requires its live authentication, relay and billing stage on every engine.')
     return selected
 
 
@@ -416,7 +418,7 @@ def agent_config_model_log_result(path: Path, engine: str, run_id: str) -> dict:
     return result
 
 
-def database_result(path: Path, engine: str, access: bool = False, read: bool = False, write: bool = False, members: bool = False, grants: bool = False, governance: bool = False, create_eligibility: bool = False, personal_workspace: bool = False, workspace_regression: bool = False, definitions: bool = False, config_validation: bool = False, runs: bool = False, run_journal: bool = False, run_ledger: bool = False, run_worker: bool = False) -> dict:
+def database_result(path: Path, engine: str, access: bool = False, read: bool = False, write: bool = False, members: bool = False, grants: bool = False, governance: bool = False, create_eligibility: bool = False, personal_workspace: bool = False, workspace_regression: bool = False, definitions: bool = False, config_validation: bool = False, runs: bool = False, run_journal: bool = False, run_ledger: bool = False, run_worker: bool = False, model_broker: bool = False) -> dict:
     if create_eligibility and not write:
         raise ValueError('Workspace create eligibility requires the lifecycle stage.')
     if personal_workspace and not members:
@@ -546,6 +548,10 @@ def database_result(path: Path, engine: str, access: bool = False, read: bool = 
         if not run_ledger or report.get('run_worker_requested') is not True:
             raise ValueError('Run worker requires all 15 preceding stages.')
         stages.append(('run_worker', 'run-worker-go-test', '', '', False, run_worker_log_result))
+    if model_broker:
+        if not run_worker or report.get('model_broker_requested') is not True:
+            raise ValueError('Model broker requires the current worker and all prerequisite stages.')
+        stages.append(('model_broker', 'model-broker-go-test', '', '', False, model_broker_log_result))
     for label, filename, test, marker, application, parse in stages:
         exit_code = report.get(label + '_go_exit_code')
         if type(exit_code) is not int or exit_code != 0:
@@ -553,7 +559,7 @@ def database_result(path: Path, engine: str, access: bool = False, read: bool = 
         logfile = path.parent / (filename + '.stdout.log')
         if parse is run_metadata_log_result:
             current = parse(logfile, engine, report['run_id'], test, marker, application)
-        elif parse is run_worker_log_result:
+        elif parse in (run_worker_log_result, model_broker_log_result):
             current = parse(logfile, engine, report['run_id'])
         else:
             current = parse(logfile, engine, report['run_id'], marker, application)
@@ -669,7 +675,7 @@ def run_check(repo: Path, output: Path, check: dict) -> dict:
         elif check['kind'] == 'vitest':
             result['tests'] = vitest_result(report_path, cwd, check['expected_files'])
         elif check['kind'] == 'database':
-            stages = {stage: check.get(stage, False) for stage in ('access', 'read', 'write', 'members', 'grants', 'governance', 'definitions', 'config_validation', 'runs', 'run_journal', 'run_ledger', 'run_worker')}
+            stages = {stage: check.get(stage, False) for stage in ('access', 'read', 'write', 'members', 'grants', 'governance', 'definitions', 'config_validation', 'runs', 'run_journal', 'run_ledger', 'run_worker', 'model_broker')}
             create_eligibility = check.get('create_eligibility') is True
             personal_workspace = check.get('personal_workspace') is True
             workspace_regression = check.get('workspace_regression') is True
@@ -740,7 +746,7 @@ def run_gate(repo: Path, config: dict, profile: str, base_ref: str, task: str, o
     report = {
         'schema_version': 1, 'task': task, 'profile': profile,
         'status': 'incomplete', 'acceptance': 'not_run',
-        'scope': {'foundation': 'selected_p00_foundation', 'build': 'build_only', 'agent-definition': 'selected_p02_agent_definition', 'run-worker': 'selected_p03_run_worker'}.get(profile, 'selected_p01_' + profile.replace('-', '_')),
+        'scope': {'foundation': 'selected_p00_foundation', 'build': 'build_only', 'agent-definition': 'selected_p02_agent_definition', 'run-worker': 'selected_p03_run_worker', 'model-broker': 'selected_p03_model_broker_local_upstream'}.get(profile, 'selected_p01_' + profile.replace('-', '_')),
         'full_repository_acceptance': False,
         'historical_full_baseline': 'unresolved; selected checks do not close P00-T01 history',
         'database': {'status': 'not_applicable'}, 'checks': [],
@@ -927,6 +933,31 @@ def run_worker_log_result(path: Path, engine: str, run_id: str) -> dict:
         count = scenario.get('worker_operations')
         if type(count) is not int or count < 1 or any(scenario.get(field) is not True for field in fields):
             raise ValueError('Run worker lacks executed operations or required assertions.')
+    return result
+
+
+def model_broker_log_result(path: Path, engine: str, run_id: str) -> dict:
+    result = go_test_summary(path, 'TestAgentModelBrokerDatabaseMatrix', 'AGENT_MODEL_BROKER_DATABASE_RESULT ')
+    evidence = result['evidence']
+    if evidence.get('engine') != engine or evidence.get('run_id') != run_id or not isinstance(evidence.get('version'), str) or not evidence['version'].strip():
+        raise ValueError('Model broker evidence does not match this engine and isolated run.')
+    if evidence.get('local_fake_upstream') is not True or evidence.get('real_provider_acceptance') is not False:
+        raise ValueError('The isolated broker matrix must explicitly distinguish its local upstream from real-provider acceptance.')
+    raw = path.read_bytes()
+    forbidden = [b'local-broker-unusable-upstream-key', b'private-broker-upstream-message', b'local-broker-private-sensitive-marker', b'private-broker-unexpected-sse']
+    forbidden.extend(hashlib.sha256(('broker-' + run_id + '-' + scenario + '-funding-key').encode()).hexdigest()[:48].encode() for scenario in ('fresh', 'upgrade'))
+    if any(value in raw for value in forbidden):
+        raise ValueError('Model broker raw logs contain a private fixture credential, prompt or provider-error marker.')
+    scenarios = evidence.get('scenarios')
+    if not isinstance(scenarios, list) or len(scenarios) != 2 or any(not isinstance(item, dict) for item in scenarios) or {item.get('name') for item in scenarios} != {'fresh', 'upgrade'}:
+        raise ValueError('Model broker requires fresh and upgraded databases.')
+    fields = ('service_identity', 'credential_scope_expiry', 'replay_single_dispatch', 'concurrent_single_dispatch',
+              'live_authorization', 'stale_fence_rejected', 'budget_before_dispatch', 'unified_relay',
+              'team_funding_once', 'consume_log_link', 'unknown_retained', 'partial_settlement_retained',
+              'transaction_rollback', 'secrets_redacted', 'prior_rows_preserved', 'log_isolation')
+    for scenario in scenarios:
+        if any(type(scenario.get(name)) is not int or scenario[name] < 1 for name in ('broker_operations', 'upstream_requests')) or any(scenario.get(field) is not True for field in fields):
+            raise ValueError('Model broker lacks executed operations, actual upstream requests or required assertions.')
     return result
 
 
