@@ -282,6 +282,36 @@ func OpenaiHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Respo
 	if oaiError := simpleResponse.GetOpenAIError(); oaiError != nil && oaiError.Type != "" {
 		return nil, types.WithOpenAIError(*oaiError, resp.StatusCode)
 	}
+	if service.IsAgentModelRelay(c) {
+		// The internal transport supports one completed text choice. Validate
+		// the actual response before copying bytes or reaching quota settlement;
+		// a successful HTTP status alone is not a valid model result.
+		object, objectErr := common.UnmarshalJSONObjectStrict(responseBody)
+		if objectErr != nil || len(simpleResponse.Choices) != 1 {
+			return nil, types.NewErrorWithStatusCode(fmt.Errorf("agent model text response unsupported"), types.ErrorCodeBadResponseBody, http.StatusBadGateway, types.ErrOptionWithSkipRetry())
+		}
+		choice := simpleResponse.Choices[0]
+		_, text := choice.Message.Content.(string)
+		if !text || choice.Index != 0 || choice.Role != "assistant" || choice.FinishReason != "stop" && choice.FinishReason != "length" ||
+			len(choice.ToolCalls) != 0 || len(choice.Tools) != 0 || choice.ToolCallId != "" {
+			return nil, types.NewErrorWithStatusCode(fmt.Errorf("agent model text response unsupported"), types.ErrorCodeBadResponseBody, http.StatusBadGateway, types.ErrOptionWithSkipRetry())
+		}
+		var choices []map[string]common.RawMessage
+		if common.Unmarshal(object["choices"], &choices) != nil || len(choices) != 1 {
+			return nil, types.NewErrorWithStatusCode(fmt.Errorf("agent model text response unsupported"), types.ErrorCodeBadResponseBody, http.StatusBadGateway, types.ErrOptionWithSkipRetry())
+		}
+		message, messageErr := common.UnmarshalJSONObjectStrict(choices[0]["message"])
+		if messageErr != nil {
+			return nil, types.NewErrorWithStatusCode(fmt.Errorf("agent model text response unsupported"), types.ErrorCodeBadResponseBody, http.StatusBadGateway, types.ErrOptionWithSkipRetry())
+		}
+		for field := range message {
+			switch field {
+			case "role", "content", "reasoning_content", "reasoning", "refusal", "annotations":
+			default:
+				return nil, types.NewErrorWithStatusCode(fmt.Errorf("agent model text response unsupported"), types.ErrorCodeBadResponseBody, http.StatusBadGateway, types.ErrOptionWithSkipRetry())
+			}
+		}
+	}
 
 	info.ObserveResponseModel(simpleResponse.Model)
 	for _, choice := range simpleResponse.Choices {

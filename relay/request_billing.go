@@ -14,6 +14,7 @@ import (
 	"github.com/QuantumNous/new-api/relaykit/types"
 	"github.com/QuantumNous/new-api/service"
 	"github.com/QuantumNous/new-api/setting"
+	"github.com/QuantumNous/new-api/setting/model_setting"
 	"github.com/gin-gonic/gin"
 	"github.com/samber/lo"
 )
@@ -44,6 +45,9 @@ func PrepareRequestBilling(c *gin.Context, info *relaycommon.RelayInfo) *types.N
 		if contains, words := service.CheckSensitiveText(meta.CombineText); contains {
 			service.RequestPolicy(c).AddEvent(service.PolicyEvent{ErrorCode: string(types.ErrorCodeSensitiveWordsDetected), ErrorSource: "local", Decision: service.PolicyDecision{Action: "stop", Reason: "local_rejection", Source: "global"}, Health: "unchanged"})
 			message := fmt.Sprintf("user sensitive words detected: %s", strings.Join(words, ", "))
+			if service.IsAgentModelRelay(c) {
+				message = "agent model request rejected by content policy"
+			}
 			logger.LogWarn(c, message)
 			return types.NewError(errors.New(message), types.ErrorCodeSensitiveWordsDetected)
 		}
@@ -75,6 +79,17 @@ func RefundFailedRequestBilling(c *gin.Context, info *relaycommon.RelayInfo, api
 	apiErr = service.NormalizeViolationFeeError(apiErr)
 	if info.Billing != nil {
 		info.Billing.Refund(c)
+	}
+	if service.IsAgentModelRelay(c) {
+		// The admitted fixed-price capability never authorized an additional
+		// failure fee. An administrator enabling that policy while this call is
+		// in flight cannot enlarge its budget or change the paying identity.
+		// The ordinary pre-consume refund above retains its existing behavior;
+		// the broker keeps this failed call's financial outcome unconfirmed.
+		if model_setting.GetGrokSettings().ViolationDeductionEnabled {
+			logger.LogWarn(c, "agent model additional fee unsupported; outcome requires reconciliation")
+		}
+		return apiErr
 	}
 	service.ChargeViolationFeeIfNeeded(c, info, apiErr)
 	return apiErr

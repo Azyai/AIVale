@@ -518,6 +518,14 @@ func keepUpstreamRedirectResponse(_ *http.Request, _ []*http.Request) error {
 }
 
 func doRequest(c *gin.Context, req *http.Request, info *common.RelayInfo) (*http.Response, error) {
+	internalAgent := service.IsAgentModelRelay(c)
+	if internalAgent {
+		// Ordinary relay requests retain their existing cancellation policy.
+		// Agent requests must stop with their bounded lease/deadline context,
+		// and must not become a replayable transport retry after dispatch.
+		req = req.WithContext(c.Request.Context())
+		req.GetBody = nil
+	}
 	client, err := service.GetHttpClientWithProxySettings(info.ChannelSetting.Proxy, info.ChannelSetting)
 	if err != nil {
 		return nil, fmt.Errorf("new proxy http client failed: %w", err)
@@ -561,11 +569,23 @@ func doRequest(c *gin.Context, req *http.Request, info *common.RelayInfo) (*http
 
 	resp, err := relayClient.Do(req)
 	if err != nil {
-		logger.LogError(c, "do request failed: "+err.Error())
+		if internalAgent {
+			logger.LogError(c, "agent model upstream request failed")
+		} else {
+			logger.LogError(c, "do request failed: "+err.Error())
+		}
 		return nil, types.NewError(err, types.ErrorCodeDoRequestFailed, types.ErrOptionWithHideErrMsg("upstream error: do request failed"))
 	}
 	if resp == nil {
 		return nil, errors.New("resp is nil")
+	}
+	if internalAgent {
+		service.ObserveAgentModelResponse(c)
+	}
+	if internalAgent && resp.Body != nil {
+		// Bound expanded response bytes before either success or error parsers
+		// call ReadAll. The downstream response recorder is a separate limit.
+		resp.Body = http.MaxBytesReader(nil, resp.Body, 2*1024*1024)
 	}
 	if common2.DebugEnabled {
 		policy := service.NormalizeHTTPTransportPolicy(info.ChannelSetting)
