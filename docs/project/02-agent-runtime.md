@@ -2,7 +2,7 @@
 
 ## 1. 当前实现与目标边界
 
-当前平台已接入工作区、Agent定义/版本管理、内部Run元数据、Journal与预算调用账本基础。P03-T03增加独立worker角色及持久化租约；正式Run准入、模型执行、检查点与审批仍按后续任务接入。`Probe`仍固定`runtime_ready=false`；`AgentScope`只承载归属值，不是授权。worker缺少真实执行器时保持待命，不领取任务。
+当前平台已接入工作区、Agent定义/版本管理、内部Run元数据、Journal与预算调用账本基础。P03-T03增加独立worker角色及持久化租约，P03-T04增加默认关闭的受保护内部文本模型通道；正式Run准入、Run执行器、检查点与审批仍按后续任务接入。`Probe`仍固定`runtime_ready=false`；`AgentScope`只承载归属值，不是授权。worker缺少真实执行器时保持待命，不领取任务。
 
 以下规则约束开发计划 P01 之后的业务实现及相关 P00 基础工作，依据计划第 3–4、6、9 章与 `.agents/agent-platform/contracts/v1/`。运行路线为 Go + Eino；引擎必须封装在适配层，平台自己的状态、事件、ID、权限和 JSON 契约不直接依赖 Eino 内部类型。
 
@@ -170,7 +170,7 @@ MCP、Skills、调度和产物适配见 [适配器与作业规范](03-adapters-a
 
 已登记发送而结果不明时，Step转outcome_unknown，调用及预留保留未知事实，Run转failed并记录CALL_OUTCOME_UNKNOWN、reconciliation_required和待核账标记；不释放预留、不自动退款或换ID重发。资金/Token已确认的applied/refunded等观察保留，仅未确认部分标unknown。当前有效owner/epoch/lease可在deadline已过或取消已请求时登记该未知结果，避免丢失事实；这不允许旧租约提交或继续发送。期限到达、终态和失去租约都不是费用已知或可以自动释放的证明。
 
-application的`ModelCallLedgerAdmission`负责可信身份、实时资源/资金控制权、有效政策及完整费用上界；生产适配器尚未装配，nil拒绝全部命令，metadata_only没有升级路径。当前既不请求真实模型，也不修改钱包/Token额度。usage当前只提供model/charge的存储引用检查；可信结算生产者、费用投影、更正/退款和核账由P06等后续阶段闭合，不能把内部账本或consume_log_id当作付款许可。
+application的`ModelCallLedgerAdmission`负责可信身份、实时资源/资金控制权、有效政策及完整费用上界；P03-T02本身未装配生产适配器，nil拒绝全部命令，metadata_only没有升级路径。该基础阶段不请求真实模型或修改钱包/Token额度；下述P03-T04另行提供受保护的生产准入及同步结算观察。T02的usage存储引用检查本身不证明付款，跨进程费用投影、更正/退款和核账仍由P06等后续阶段闭合，不能把内部账本或consume_log_id当作付款许可。
 
 ## P03-T03 独立worker与租约
 
@@ -183,3 +183,15 @@ application的`ModelCallLedgerAdmission`负责可信身份、实时资源/资金
 过期接管和执行器退出后的释放，均须证明Run计数及真实Step、Call、Reservation、Usage表没有任何动作，且没有结果、错误或核账事实；有外部意图的记录保留给后续恢复/核账，不自动重发、清预算或退款。安全释放只重新排队、结转执行耗时及更新槽位，保留Run和历史代次。
 
 停止先关闭新领取，活动执行器继续获心跳至排空期限。丢失租约或续租失败立即取消执行Context；排空超时明确返回错误，不释放尚未退出执行器的租约，也不制造成功终态。执行器必须响应Context并以fencing提交自身结果；宿主退出不能撤销已发送的外部请求。Windows进程通过os.Interrupt控制事件停止；POSIX信号与部署平台的停止期限按实际环境另行验证。
+
+## P03-T04 受保护的内部模型通道
+
+内部broker只处理已有完整execution准入、当前running租约和已持久化模型Step；不创建正式Run，不升级metadata_only，也不把签发凭据当作Run执行器。当前execution快照只支持管理会话来源，未保存原会话SID/代次；本通道重核当前用户、Team/Workspace成员、active Agent、固定未撤销release及本人同Team父Token，不声称重新验证原浏览器会话。
+
+API宿主仅在显式配置独立loopback mTLS监听器后装配该通道，公开路由不注册内部入口。签发前读取主库事实和保守全调用报价，同事务复查并登记原有call/reservation；凭据最长30秒，绑定服务证书、audience、owner/epoch、完整归属、固定模型/配置、请求/价格摘要与上界。调用端再次认证并验证正文，持久化dispatch CAS成功且不是重放时才进入relay。相同Step的逻辑call/request身份稳定，重复invoke只返回已存状态；prepare结果丢失不能另换ID绕过已有预留。
+
+首版限定纯文本、非stream、单输出、无工具/Skill、普通OpenAI渠道及一个正费用的无条件`tier(..., fixed(...))`价格叶。复用现有表达式引擎的真实quota转换、分组和舍入，不另建价格表，也不把输入预扣估算或动态表达式在一个点的求值当作完整上界。Team订阅、IP限制、自动分组、渠道模型映射/参数或Header覆盖、系统提示注入、透传及Responses转换均拒绝；Redis、内存渠道缓存、批量更新、调试及额外违规扣费策略启用时也拒绝。该窄范围是当前装配边界，后续扩大必须另证授权、完整费用和耐久收据。
+
+父Key仅在broker内按主库引用解析，重新构造干净的`/v1/chat/completions`请求，经过TokenAuth、模型限流、Distribute、完整controller.Relay及既有预扣/结算。内部typed guard核对实际身份、选中渠道、被冻结价格快照及发送窗，强制足额预扣、禁渠道/分组自动重试；HTTP出站继承有界Context并关闭可重放body，响应在解析前限制展开后2MiB。worker只接收有界文本，不获取父Key、上游Key或隐藏推理字段。
+
+差额结算前还须检查已授权的完整上界；供应商回包或在途配置变更不能增加新的扣费许可。超上界候选只保留已知预扣与核账事实，不追加未授权差额。可信收尾分别观察资金和Token的实际同步结果，消费日志ID仅在真实插入成功时关联且允许NULL。双确认时，在主库短事务原子写settled、Step、reservation、Run consumed及唯一usage；该事务不再次扣钱包。实际费用超出估计仍保留真实金额并要求核账。部分成功、错误、超限、取消交付或不明结果不等于零费用或已退款；有效租约内记录unknown、保留预留并停止Run。租约已失效时晚到收尾被拒，原dispatched/预留保留给后续恢复核账，不能声称已自动收敛或自动重发。

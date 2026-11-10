@@ -206,8 +206,32 @@ Journal scope/fence及通知receipt不是用户认证、可复用授权或Run执
 
 ## P03-T02 账本准入与可信资金事实
 
-内部reservation命令、Run快照、BudgetPreparation、ledger结果和outbox唤醒均不是身份凭证、付款收据或可复用执行许可。application必须经`ModelCallLedgerAdmission`检查可信调用方、实时资源/资金控制权、适用政策及匹配完整调用的费用上界，重放也不能绕过；生产适配器尚未提供，nil拒绝全部命令，metadata_only不升级。内部repository/model只负责持久化约束，后续host不得将其直接公开为跳过准入的HTTP或Worker入口。
+内部reservation命令、Run快照、BudgetPreparation、ledger结果和outbox唤醒均不是身份凭证、付款收据或可复用执行许可。application必须经`ModelCallLedgerAdmission`检查可信调用方、实时资源/资金控制权、适用政策及匹配完整调用的费用上界，重放也不能绕过；P03-T02基础层不提供生产适配器，nil拒绝全部命令，metadata_only不升级；P03-T04的受保护装配另见下节。内部repository/model只负责持久化约束，后续host不得将其直接公开为跳过准入的HTTP或Worker入口。
 
 转换核对同域Run/Step/固定版本和当前owner/epoch/lease；新预留与发送要求deadline、取消、报价及执行窗有效。记录未知结果是收尾事实，当前live lease在deadline/取消后仍可登记，随后failed待核账并保留预留和已确认资金/Token观察，不能以过期或终态触发退款/重发。完整意图与全局唯一调用/请求键防止重复登记或跨租户复用，不宣称供应商调用恰好执行一次。
 
-事件/通知只保存账本和作用域引用及固定状态，不复制输入、凭据、价格正文或隐藏推理；存储JSON结构校验不能自动脱敏。consume_log_id可空且只有可信真实持久化ID有引用意义，普通请求ID不证明付款；usage目前的model/charge引用检查不证明来源鉴权，P06可信投影与退款尚待实现。所有错误保持固定分类、敏感SQL日志关闭；当前无真实模型调用、钱包/Token额度修改或收费路径装配。
+事件/通知只保存账本和作用域引用及固定状态，不复制输入、凭据、价格正文或隐藏推理；存储JSON结构校验不能自动脱敏。consume_log_id可空且只有可信真实持久化ID有引用意义，普通请求ID不证明付款；usage目前的model/charge引用检查不证明来源鉴权，P06可信投影与退款尚待实现。所有错误保持固定分类、敏感SQL日志关闭；P03-T02基础层自身不提供真实模型调用、钱包/Token额度修改或收费路径装配，不能由存储能力推断后续调用已获授权。
+
+## P03-T04 内部模型通道的安全边界
+
+本节约束受保护的内部模型broker，不开放正式Run受理或执行器。生产默认不启动该入口；只有显式配置`AGENT_BROKER_LISTEN`及证书、客户端CA、独立签名Key文件和Worker URI后，才在指定环回IP与端口启动独立listener。公共API router不挂载prepare/invoke，不接受代理证书头、浏览器会话、管理PAT或父模型Key作为Worker身份。`newapi worker`仍须有后续真实执行器才能领取客户Run，配置内部通道不改变该边界。
+
+Worker至broker使用TLS 1.3及`RequireAndVerifyClientCert`，只信任部署配置的客户端CA。证书URI SAN与`AGENT_BROKER_WORKER_URI`完整精确匹配，配置采用形如`spiffe://aivale/agent-worker/<owner>`的身份；URI路径中的owner必须与请求及当前Run的`lease_owner`相同。每次请求还核对已验证链的叶证书及其当前有效期，不能凭已建立的长连接延续过期证书身份。调用方必须验证broker服务端证书与目标身份，不以环回地址或网络位置代替认证。证书、CA和签名Key轮换通过更换受控文件并重启生效；仅更换服务端证书不撤销原CA仍信任的客户端证书，撤销旧客户端身份须调整信任配置并关闭旧连接；当前未接在线CRL/OCSP，不宣称具备相应L3撤销能力。
+
+Run能力凭据采用固定HMAC-SHA256及独立32–64字节Key文件，不复用登录、父Token或上游Key。先校验MAC，再解释版本、用途和固定audience`aivale.agent.model.invoke.v1`；凭据绑定客户端证书指纹、Team/Workspace/Run/Step/Agent/固定版本、执行用户、父Token引用、owner/epoch、逻辑call与网关request、完整规范请求及配置/价格摘要。有效期至多30秒，并受原租约、Run总deadline及剩余执行时长约束；另一证书、旧签名Key、过期或跨用途凭据不能转用。Key由部署方安全生成和保管，不允许请求指定签名算法、Key来源或付款主体。能力凭据只短期交给已验证Worker，不进入日志、审计正文、普通队列或浏览器存储。
+
+当前通道只接收已完整准入、`subject_type=session`且`caller_token_id=NULL`的内部execution Run；`metadata_only`永不升级，公开Token Run仍需后续独立准入和原grant代次绑定。现有execution快照未保存原登录Session SID及版本，不能声称逐步复查原Session代次。已准入动作按当前主库中的启用用户、Team owner/成员双事实、Workspace角色与状态、active Agent、未撤销固定release、父Token本人/同Team归属及当前模型控制权重新判定；历史快照和已签能力都不能覆盖撤权。服务身份不能替代发起用户的资源权限，正文、请求头和模型输出不能覆盖归属。
+
+首版只支持可证明完整上界的固定按次价格、单次纯文本非流调用和团队钱包。模型可用性复用当前渠道、ability及模型目录规则，准备/派发前核对有效版本、模型、输出上限、Run预算与次数、真实团队钱包及有限Token余量；预留事务再次复查。未知策略、动态或无法证明上界的报价、IP限制Token、自动分组、有效团队订阅、渠道内存缓存、Redis、批量异步额度更新及debug模式均拒绝，不借其他能力、个人钱包或默认价格回退。未来支持这些模式须另接真实策略与资金适配并验证，不能仅删除拒绝条件。
+
+broker使用持久化call登记与Run预算预留后，进入既有完整relay认证、限流、路由、请求校验、预扣与结算链；不直接调用供应商适配器，不重新扣团队钱包。完整调用意图、owner/epoch和当前租约受事务及CAS约束，重放只读取原调用状态，不重复发送；broker与统一relay均禁止未知结果的盲目重试，HTTP重定向不另行出站。模型请求继承受限执行Context；上游成功及错误响应在解析前限制为2 MiB，写回缓存另有限额，内部响应仅投影有界文本，不转交供应商扩展或隐藏推理。上游意外流式响应在适配器解析前关闭并拒绝；实际透传/Responses转换分支也拒绝内部请求，运行中全局策略变化不能绕过纯文本边界。正文、认证材料及上游原始错误不得通过SQL、调试或失败日志泄露。
+
+差额扣费前再次核对该能力的完整上界；供应商音频/工具回包及在途政策变化不能增加付费许可或改扣个人钱包，未获报价的附加费保持拒绝并保留核账事实。收费收尾仅接收可信同步relay观测，分别保存资金与Token状态；双确认时原子保存call、预留转消耗、Step及唯一usage投影，不用HTTP成功、日志存在或请求ID推断付款。取消、交付失败或实际超出原上界不能抹去已确认费用，超上界进入核查。仍持有效租约时允许在取消或deadline后记录已发生事实；失去租约则拒绝旧持有者写入，原调用与预留保留给恢复/核账。未知结果不制造零费用、不释放未知预留，也不换call/request/attempt重发。此同步观测不等于跨进程原子付款收据，核账和财务修复仍按P06完善。
+
+实现与验证参考[OWASP ASVS 5.0.0](https://asvs.owasp.org/)的以下范围，并结合[认证](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html)、[会话管理](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html)、[逐请求授权](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html)及[事务授权](https://cheatsheetseries.owasp.org/cheatsheets/Transaction_Authorization_Cheat_Sheet.html)指南：
+
+- [8.2.1、8.2.2、8.3.1、8.4.1](https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x17-V8-Authorization.md)：服务端功能/对象授权及跨租户隔离。
+- [9.1.1–9.1.3、9.2.1–9.2.3](https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x18-V9-Self-contained-Tokens.md)：可信Key来源、固定MAC、完整性、时效、凭据用途和audience。
+- [12.1.1、12.1.3、12.3.3、12.3.4](https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x21-V12-Secure-Communication.md)：本节仅约束Worker至broker的TLS版本、证书信任和加密服务连接，不代表全站、数据库或全部供应商链路通过验证。
+
+隔离验收可使用用户指定的HTTP测试上游验证真实网关调用、归属与单次记账，但它不构成外部服务TLS合规证明；此类验收及部署链路证据须按实际执行记录，不能由本规范推定已通过。上述要求不等于整站ASVS认证或L3认证，默认不开启本地生产能力，也不因测试fixture存在而开放客户执行。

@@ -15,7 +15,7 @@
 | Agent 最小基础 | `setting/agent_setting/`、`service/agent/`、`types/agent/`、能力探测接口 | 当前是开关、内部上下文及只读探测，不是运行引擎 |
 | 运行适配基础 | 根`go.mod`固定Eino `v0.9.22`与官方MCP Go SDK `v1.8.0` | 仅内部单步骤适配及本地协议PoC；完整Run引擎与真实连接仍按后续阶段实现 |
 
-当前`service/agent/capabilities.go`仍固定返回`runtime_ready:false`。前端`features/agent-platform/`提供受动态开关控制的顶层入口和独立工作台页面壳；`service/agentexecution/`提供显式构造的Eino单步骤适配器与内部窄接口。P03-T03已增加独立worker入口、持久化租约及排空生命周期，但宿主尚未装配真实Run执行器，因此不领取客户任务。正式Run准入、模型执行、检查点、远程MCP、技能存储及沙箱仍按后续计划实现。
+当前`service/agent/capabilities.go`仍固定返回`runtime_ready:false`。前端`features/agent-platform/`提供受动态开关控制的顶层入口和独立工作台页面壳；`service/agentexecution/`提供显式构造的Eino单步骤适配器与内部窄接口。P03-T03提供独立worker入口、持久化租约及排空，P03-T04提供默认关闭的内部模型broker；宿主尚未装配真实Run执行器，因此不领取客户任务。正式Run准入、Run执行、检查点、远程MCP、技能存储及沙箱仍按后续计划实现。
 
 ## 2. 模块化单体与进程边界
 
@@ -231,3 +231,13 @@ P01-T04另注册创建、编辑和归档三个管理写接口，复用同一type
 独立入口为`main.go`的worker子命令及`agent_worker.go`；进入该分支后不会走API的初始化或维护启动。主库只验证启动由`model/agent_worker_database.go`提供，开关刷新只读白名单配置，不触发完整OptionMap的API副作用。API与worker不共享进程内goroutine生命周期。
 
 Run租约收据位于`types/agent/run_lease.go`，应用循环位于`service/agentrun/application/worker.go`，SQL端口实现位于`repository/agentrun/worker.go`，数据库领取/续租/释放在`model/agent_run_lease.go`。应用层不依赖GORM；租约、槽位及事件保持同事务，测试执行器仅留本地。模型传输和正式执行器属于P03-T04/T05，当前nil装配保持关闭，不为演示创建空成功运行。
+
+## P03-T04 broker装配与网关接缝
+
+`service/agentrun/application/model_broker.go`定义仓储、报价与完整relay窄端口并编排prepare/invoke；能力MAC编码独立于网关和GORM。`repository/agentrun/broker.go`适配主库实时授权、既有账本及可信收尾，`model/agent_model_broker.go`实现精确作用域、fencing和主库短事务；复用现有表，不增加第二个资金账本。`service/agentrun/gateway/http.go`只负责mTLS服务身份、严格私有传输及正文限制，`gateway/relay.go`重建干净请求并进入已有完整网关。application不导入Gin、controller、relay或GORM。
+
+`agent_model_broker.go`在API宿主显式构造这些依赖；公开router和worker默认角色不挂载broker路由。`AGENT_BROKER_LISTEN`缺省为空，即完全不监听；启用时只接受loopback字面IP和1–65535端口。必须同时配置`AGENT_BROKER_TLS_CERT_FILE`、`AGENT_BROKER_TLS_KEY_FILE`、`AGENT_BROKER_CLIENT_CA_FILE`、`AGENT_BROKER_HMAC_KEY_FILE`及`AGENT_BROKER_WORKER_URI`。HMAC文件是独立的32–64字节受控随机主Key，不复用登录签名Key；服务端证书和私钥、专用客户端CA及精确`spiffe://<trust-domain>/agent-worker/<lease-owner>`身份均由部署环境提供。worker接此通道时必须显式设置匹配的worker ID与证书，不能拿随机owner冒用另一证书。
+
+监听器使用TLS1.3、强制验证客户端证书、每请求重查叶证书时效，配置错误不降级为公开HTTP或仅自报Header。私有请求不经过公网CORS或通用访问日志；5秒读头/读体、16KiB Header、96KiB输入、35秒写回及30秒能力上限均有界。API退出同时停止该监听器；证书/CA或签名Key配置变更通过重启生效；签名Key轮换使旧能力失效，另一客户端证书不能继承原证书能力。仅更换服务端证书不等于撤销仍受原CA信任的客户端证书；撤销旧客户端身份须调整信任配置并关闭旧连接。当前不提供在线OCSP/CRL管理或跨主机worker部署承诺。
+
+`service/agent_model_receipt.go`中的typed guard只能由内部新建Gin Context装配，普通请求没有该对象时沿用原行为。既有SettleBilling提供分项观察，消费日志增加可空真实ID返回接口，Token/Team非零额度SQL更新必须影响真实一行。内部渠道只执行一次，绑定Context并在响应解析前限读；错误和敏感词只记固定分类。相同进程内的付款观察不是跨进程原子结算证明；资金已提交而收尾失败仍按P06核账，不从日志反向补扣。
