@@ -39,7 +39,7 @@ func (record *AgentIdempotencyKey) BeforeCreate(_ *gorm.DB) error {
 	}
 	if record.ID != 0 || record.TeamID <= 0 || record.WorkspaceID <= 0 || !agentDigestValid(record.ScopeHash) || !agentDigestValid(record.KeyHash) || !agentDigestValid(record.RequestHash) ||
 		record.State != "completed" || record.ResourceType == nil || record.ResourceID == nil || *record.ResourceID <= 0 ||
-		record.ResponseStatus == nil || (*record.ResponseStatus != 200 && *record.ResponseStatus != 201) || record.ResponseJSON == nil ||
+		record.ResponseStatus == nil || (*record.ResponseStatus != 200 && *record.ResponseStatus != 201 && *record.ResponseStatus != 202) || record.ResponseJSON == nil ||
 		!utf8.ValidString(*record.ResponseJSON) || len(*record.ResponseJSON) > 60*1024 || record.ExpiresAt < now+int64(24*time.Hour/time.Millisecond) || record.ExpiresAt > 9007199254740991 {
 		return ErrAgentWorkspaceInvalid
 	}
@@ -67,6 +67,10 @@ func (record *AgentIdempotencyKey) BeforeCreate(_ *gorm.DB) error {
 	case "run.create":
 		// Internal metadata creation is not the future public 202 admission.
 		if *record.ResourceType != "run" || *record.ResponseStatus != 201 {
+			return ErrAgentWorkspaceInvalid
+		}
+	case "run.admit", "run.debug":
+		if *record.ResourceType != "run" || *record.ResponseStatus != 202 {
 			return ErrAgentWorkspaceInvalid
 		}
 	default:

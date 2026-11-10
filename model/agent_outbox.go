@@ -25,12 +25,14 @@ const (
 	AgentOutboxKindPublicationAudit       = "agent_publication_audit"
 	AgentOutboxKindLifecycleAudit         = "agent_lifecycle_audit"
 	AgentOutboxKindRunMetadataAudit       = "run_metadata_audit"
+	AgentOutboxKindRunAdmissionAudit      = "run_admission_audit"
 	AgentOutboxKindRunReady               = "run_ready"
 	AgentOutboxKindRunEvent               = "run_event"
 	agentDefinitionAuditSchemaVersion     = 5
 	agentPublicationAuditSchemaVersion    = 6
 	agentLifecycleAuditSchemaVersion      = 7
 	agentRunMetadataAuditSchemaVersion    = 8
+	agentRunAdmissionAuditSchemaVersion   = 9
 )
 
 // AgentOutbox 保存事务审计事实和运行通知；投递入口显式调用，不启动worker。
@@ -77,7 +79,7 @@ func (event *AgentOutbox) BeforeCreate(tx *gorm.DB) error {
 }
 
 func agentAuditAggregateValid(event *AgentOutbox) bool {
-	if event.Kind == AgentOutboxKindRunMetadataAudit {
+	if event.Kind == AgentOutboxKindRunMetadataAudit || event.Kind == AgentOutboxKindRunAdmissionAudit {
 		return event.AggregateType == "run" && event.AggregateID > 0
 	}
 	if event.Kind == AgentOutboxKindDefinitionAudit || event.Kind == AgentOutboxKindPublicationAudit || event.Kind == AgentOutboxKindLifecycleAudit {
@@ -127,18 +129,25 @@ func workspaceAuditPayloadValid(event *AgentOutbox, payload WorkspaceAuditPayloa
 		payload.Timestamp < 1 || payload.Timestamp > 9007199254740991 || !agentRequestIDValid(payload.RequestID) {
 		return false
 	}
-	if payload.RunID != "" && event.Kind != AgentOutboxKindRunMetadataAudit {
+	if payload.RunID != "" && event.Kind != AgentOutboxKindRunMetadataAudit && event.Kind != AgentOutboxKindRunAdmissionAudit {
 		return false
 	}
-	if event.Kind == AgentOutboxKindRunMetadataAudit {
-		if payload.SchemaVersion != agentRunMetadataAuditSchemaVersion || !agentAuditAggregateValid(event) ||
-			payload.RunID != strconv.FormatInt(event.AggregateID, 10) || payload.Operation != "run.metadata.create" ||
+	if event.Kind == AgentOutboxKindRunMetadataAudit || event.Kind == AgentOutboxKindRunAdmissionAudit {
+		validOperation := event.Kind == AgentOutboxKindRunMetadataAudit && payload.SchemaVersion == agentRunMetadataAuditSchemaVersion && payload.Operation == "run.metadata.create" || event.Kind == AgentOutboxKindRunAdmissionAudit && payload.SchemaVersion == agentRunAdmissionAuditSchemaVersion && (payload.Operation == "run.admit" || payload.Operation == "run.debug")
+		if !validOperation || !agentAuditAggregateValid(event) ||
+			payload.RunID != strconv.FormatInt(event.AggregateID, 10) ||
 			payload.PreviousRevision != 0 || payload.Revision != 1 || payload.ChangedFields == nil || len(payload.ChangedFields) != 0 {
 			return false
 		}
 		for _, id := range []string{payload.AgentID, payload.VersionID} {
 			value, err := strconv.ParseInt(id, 10, 64)
 			if err != nil || value <= 0 || strconv.FormatInt(value, 10) != id {
+				return false
+			}
+		}
+		if event.Kind == AgentOutboxKindRunAdmissionAudit && payload.TokenID != "" {
+			value, err := strconv.ParseInt(payload.TokenID, 10, 64)
+			if err != nil || value <= 0 || strconv.FormatInt(value, 10) != payload.TokenID || payload.Operation == "run.debug" {
 				return false
 			}
 		}
@@ -308,8 +317,11 @@ func decodeWorkspaceAuditPayload(kind, raw string) (WorkspaceAuditPayload, error
 	case AgentOutboxKindLifecycleAudit:
 		required = append(required, "agent_id", "previous_agent_status", "agent_status")
 		optional = []string{"version_id", "reason_hash"}
-	case AgentOutboxKindRunMetadataAudit:
+	case AgentOutboxKindRunMetadataAudit, AgentOutboxKindRunAdmissionAudit:
 		required = append(required, "run_id", "agent_id", "version_id")
+		if kind == AgentOutboxKindRunAdmissionAudit {
+			optional = []string{"token_id"}
+		}
 	default:
 		return payload, ErrAgentWorkspaceInvalid
 	}
@@ -359,7 +371,7 @@ func ProjectWorkspaceAudit(ctx context.Context, mainDB, logDB *gorm.DB, limit in
 	}
 	var events []AgentOutbox
 	err := mainDB.WithContext(ctx).Where(agentWorkspaceExactColumn(mainDB, "kind")+" IN ? AND "+agentWorkspaceExactColumn(mainDB, "status")+" = ? AND available_at <= ?",
-		[]string{agentOutboxKindWorkspaceAudit, AgentOutboxKindWorkspaceMemberAudit, AgentOutboxKindTokenGrantAudit, AgentOutboxKindTokenGrantRenewalAudit, AgentOutboxKindDefinitionAudit, AgentOutboxKindPublicationAudit, AgentOutboxKindLifecycleAudit, AgentOutboxKindRunMetadataAudit}, "pending", time.Now().UnixMilli()).Order("id ASC").Limit(limit).Find(&events).Error
+		[]string{agentOutboxKindWorkspaceAudit, AgentOutboxKindWorkspaceMemberAudit, AgentOutboxKindTokenGrantAudit, AgentOutboxKindTokenGrantRenewalAudit, AgentOutboxKindDefinitionAudit, AgentOutboxKindPublicationAudit, AgentOutboxKindLifecycleAudit, AgentOutboxKindRunMetadataAudit, AgentOutboxKindRunAdmissionAudit}, "pending", time.Now().UnixMilli()).Order("id ASC").Limit(limit).Find(&events).Error
 	if err != nil {
 		return 0, err
 	}
@@ -418,10 +430,10 @@ func projectWorkspaceAuditEvent(ctx context.Context, logDB *gorm.DB, payload Wor
 			params["previous_grant_revoked_at"] = *payload.PreviousGrantRevokedAt
 		}
 	}
-	if payload.SchemaVersion == agentDefinitionAuditSchemaVersion || payload.SchemaVersion == agentPublicationAuditSchemaVersion || payload.SchemaVersion == agentLifecycleAuditSchemaVersion || payload.SchemaVersion == agentRunMetadataAuditSchemaVersion {
+	if payload.SchemaVersion == agentDefinitionAuditSchemaVersion || payload.SchemaVersion == agentPublicationAuditSchemaVersion || payload.SchemaVersion == agentLifecycleAuditSchemaVersion || (payload.SchemaVersion == agentRunMetadataAuditSchemaVersion || payload.SchemaVersion == agentRunAdmissionAuditSchemaVersion) {
 		params["agent_id"] = payload.AgentID
 	}
-	if payload.SchemaVersion == agentRunMetadataAuditSchemaVersion {
+	if payload.SchemaVersion == agentRunMetadataAuditSchemaVersion || payload.SchemaVersion == agentRunAdmissionAuditSchemaVersion {
 		params["run_id"], params["version_id"] = payload.RunID, payload.VersionID
 	}
 	if payload.SchemaVersion == agentPublicationAuditSchemaVersion {
@@ -437,8 +449,16 @@ func projectWorkspaceAuditEvent(ctx context.Context, logDB *gorm.DB, payload Wor
 	if payload.Operation == "workspace.create" || payload.Operation == "token_grant.create" || payload.Operation == "agent.create" || payload.Operation == "agent.publish" || payload.Operation == "run.metadata.create" {
 		status = 201
 	}
+	authMethod := "session"
+	if payload.SchemaVersion == agentRunAdmissionAuditSchemaVersion {
+		status = 202
+		if payload.TokenID != "" {
+			authMethod = "model_token"
+			params["token_id"] = payload.TokenID
+		}
+	}
 	entry := AuditLog{EventId: payload.EventID, UserId: actor, ActorRole: payload.ActorRole, CreatedAt: payload.Timestamp / 1000,
-		Category: AuditCategoryOperation, Action: payload.Operation, AuthMethod: "session", Status: status, Success: true,
+		Category: AuditCategoryOperation, Action: payload.Operation, AuthMethod: authMethod, Status: status, Success: true,
 		RequestId: payload.RequestID, Content: payload.Operation, Other: AuditOther{Op: &AuditOperation{Action: payload.Operation, Params: params}}}
 	if err := logDB.WithContext(ctx).Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "event_id"}}, DoNothing: true}).Create(&entry).Error; err != nil {
 		return err

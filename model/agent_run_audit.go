@@ -14,6 +14,23 @@ import (
 // RecordAgentRunMetadataAudit 与Run元数据及幂等收据同事务保存脱敏引用。
 // 此事实不包含输入、metadata、授权摘要或资金凭据，也不派发运行通知。
 func RecordAgentRunMetadataAudit(tx *gorm.DB, facts *AgentWorkspaceWriteFacts, runID, agentID, versionID int64, requestID string) error {
+	return recordAgentRunCreationAudit(tx, facts, runID, agentID, versionID, nil, requestID, "run.metadata.create", AgentOutboxKindRunMetadataAudit, agentRunMetadataAuditSchemaVersion)
+}
+
+// RecordAgentRunAdmissionAudit contains only non-secret resource references.
+// It commits with the execution snapshot, queued event and 202 receipt.
+func RecordAgentRunAdmissionAudit(tx *gorm.DB, facts *AgentWorkspaceWriteFacts, run *AgentRun, requestID string) error {
+	if run == nil || !AgentRunExecutionSnapshotValid(run) {
+		return ErrAgentRunInvalid
+	}
+	operation := "run.admit"
+	if run.Mode == "debug" {
+		operation = "run.debug"
+	}
+	return recordAgentRunCreationAudit(tx, facts, run.ID, run.AgentID, run.AgentVersionID, run.CallerTokenID, requestID, operation, AgentOutboxKindRunAdmissionAudit, agentRunAdmissionAuditSchemaVersion)
+}
+
+func recordAgentRunCreationAudit(tx *gorm.DB, facts *AgentWorkspaceWriteFacts, runID, agentID, versionID int64, callerTokenID *int64, requestID, operation, kind string, schema int) error {
 	if !agentDraftWriteScopeValid(tx, facts) || runID <= 0 || agentID <= 0 || versionID <= 0 {
 		return ErrAgentDefinitionInvalid
 	}
@@ -22,8 +39,8 @@ func RecordAgentRunMetadataAudit(tx *gorm.DB, facts *AgentWorkspaceWriteFacts, r
 		return err
 	}
 	eventID := hex.EncodeToString(entropy[:])
-	encoded, err := common.Marshal(WorkspaceAuditPayload{
-		SchemaVersion:    agentRunMetadataAuditSchemaVersion,
+	payload := WorkspaceAuditPayload{
+		SchemaVersion:    schema,
 		EventID:          eventID,
 		ActorID:          strconv.FormatInt(facts.UserID, 10),
 		ActorRole:        facts.ActorRole,
@@ -32,16 +49,20 @@ func RecordAgentRunMetadataAudit(tx *gorm.DB, facts *AgentWorkspaceWriteFacts, r
 		RunID:            strconv.FormatInt(runID, 10),
 		AgentID:          strconv.FormatInt(agentID, 10),
 		VersionID:        strconv.FormatInt(versionID, 10),
-		Operation:        "run.metadata.create",
+		Operation:        operation,
 		PreviousRevision: 0, Revision: 1, RequestID: requestID,
 		Timestamp: time.Now().UnixMilli(), ChangedFields: []string{},
-	})
+	}
+	if callerTokenID != nil {
+		payload.TokenID = strconv.FormatInt(*callerTokenID, 10)
+	}
+	encoded, err := common.Marshal(payload)
 	if err != nil {
 		return err
 	}
 	return tx.Session(&gorm.Session{Logger: logger.Discard}).Create(&AgentOutbox{
 		TeamID: facts.TeamID, WorkspaceID: facts.Workspace.ID, EventKey: eventID,
-		Kind: AgentOutboxKindRunMetadataAudit, AggregateType: "run", AggregateID: runID,
+		Kind: kind, AggregateType: "run", AggregateID: runID,
 		PayloadJSON: string(encoded), Status: "pending",
 	}).Error
 }
