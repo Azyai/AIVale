@@ -105,7 +105,7 @@ func GetUserTeam(userId int) (*Team, *TeamMember, error) {
 
 type TeamMemberInfo struct {
 	TeamMember
-	Username string `json:"username"`
+	Username    string `json:"username"`
 	DisplayName string `json:"display_name"`
 }
 
@@ -479,8 +479,15 @@ func IncreaseTeamQuota(teamId int, quota int64) error {
 	if quota < 0 {
 		return errors.New("quota 不能为负数！")
 	}
-	return DB.Model(&Team{}).Where("id = ?", teamId).
-		Update("quota", gorm.Expr("quota + ?", quota)).Error
+	changed := DB.Model(&Team{}).Where("id = ?", teamId).
+		Update("quota", gorm.Expr("quota + ?", quota))
+	if changed.Error != nil {
+		return changed.Error
+	}
+	if changed.RowsAffected != 1 {
+		return gorm.ErrRecordNotFound
+	}
+	return nil
 }
 
 // DecreaseTeamQuota deducts unconditionally; the balance may go negative
@@ -492,8 +499,15 @@ func DecreaseTeamQuota(teamId int, quota int) error {
 	if quota < 0 {
 		return errors.New("quota 不能为负数！")
 	}
-	return DB.Model(&Team{}).Where("id = ?", teamId).
-		Update("quota", gorm.Expr("quota - ?", quota)).Error
+	changed := DB.Model(&Team{}).Where("id = ?", teamId).
+		Update("quota", gorm.Expr("quota - ?", quota))
+	if changed.Error != nil {
+		return changed.Error
+	}
+	if changed.RowsAffected != 1 {
+		return gorm.ErrRecordNotFound
+	}
+	return nil
 }
 
 func IncreaseTeamQuotaTx(tx *gorm.DB, teamId int, quota int64) error {
@@ -561,9 +575,9 @@ func TeamActiveSubscriptionsAllowWalletOverflow(teamId int, userId int) (bool, e
 
 type AdminTeamSummary struct {
 	Team
-	MemberCount        int64 `json:"member_count"`
-	TokenCount         int64 `json:"token_count"`
-	ActiveSubCount     int64 `json:"active_sub_count"`
+	MemberCount    int64 `json:"member_count"`
+	TokenCount     int64 `json:"token_count"`
+	ActiveSubCount int64 `json:"active_sub_count"`
 }
 
 func AdminListTeams(startIdx int, num int, keyword string) ([]AdminTeamSummary, error) {
