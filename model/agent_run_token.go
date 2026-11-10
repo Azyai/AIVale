@@ -7,6 +7,7 @@ import (
 
 	"github.com/QuantumNous/new-api/common"
 	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
 )
 
 // AgentModelTokenIdentity is produced only from a successful model TokenAuth.
@@ -27,6 +28,9 @@ func NewAgentModelTokenIdentity(token *Token, presentedKey, clientIP string) Age
 func (identity AgentModelTokenIdentity) Valid() bool {
 	return identity.tokenID > 0 && identity.userID > 0
 }
+
+// TokenID exposes only the trusted numeric identity, never its credential.
+func (identity AgentModelTokenIdentity) TokenID() int64 { return identity.tokenID }
 
 // AgentRunTokenFacts contains the current credential, ownership and grant
 // decision inputs from one main database statement; no Key or IP is returned.
@@ -52,6 +56,16 @@ type AgentRunTokenFacts struct {
 }
 
 func LoadAgentRunTokenFacts(db *gorm.DB, identity AgentModelTokenIdentity, workspaceID int64, scope string) (*AgentRunTokenFacts, error) {
+	return loadAgentRunTokenFacts(db, identity, workspaceID, scope, false)
+}
+
+// LoadAgentRunTokenReadFacts preserves authorization after a finite Token has
+// spent its last quota. Revocation, expiry, key, IP and grant checks remain live.
+func LoadAgentRunTokenReadFacts(db *gorm.DB, identity AgentModelTokenIdentity, workspaceID int64, scope string) (*AgentRunTokenFacts, error) {
+	return loadAgentRunTokenFacts(db, identity, workspaceID, scope, true)
+}
+
+func loadAgentRunTokenFacts(db *gorm.DB, identity AgentModelTokenIdentity, workspaceID int64, scope string, read bool) (*AgentRunTokenFacts, error) {
 	if db == nil || !identity.Valid() || workspaceID <= 0 || !ValidAgentTokenGrantScope(scope) {
 		return nil, ErrAgentWorkspaceInvalid
 	}
@@ -66,6 +80,7 @@ func LoadAgentRunTokenFacts(db *gorm.DB, identity AgentModelTokenIdentity, works
 	}
 	// Key material is selected only by trusted numeric identity and immediately
 	// compared locally. No raw credential is interpolated into SQL or returned.
+	db = db.Session(&gorm.Session{Logger: logger.Discard})
 	err := db.Table("tokens").
 		Select("tokens.id AS token_id, tokens.user_id, tokens.team_id, tokens."+commonKeyCol+" AS token_key, tokens.status AS token_status, tokens.expired_time AS token_expires_at, tokens.unlimited_quota, tokens.remain_quota, tokens.allow_ips, "+
 			"teams.owner_user_id AS team_owner_user_id, team_members.role AS team_member_role, ag_workspaces.id AS workspace_id, ag_workspaces.status AS workspace_status, ag_workspaces.archived_at, "+
@@ -84,9 +99,10 @@ func LoadAgentRunTokenFacts(db *gorm.DB, identity AgentModelTokenIdentity, works
 		return nil, err
 	}
 	digest := sha256.Sum256([]byte(row.TokenKey))
+	statusValid := row.TokenStatus == common.TokenStatusEnabled || read && row.TokenStatus == common.TokenStatusExhausted
 	if row.TokenKey == "" || subtle.ConstantTimeCompare(digest[:], identity.keyDigest[:]) != 1 || row.TeamID != identity.teamID ||
-		row.TokenStatus != common.TokenStatusEnabled || (row.TokenExpiresAt != -1 && row.TokenExpiresAt <= common.GetTimestamp()) ||
-		(!row.UnlimitedQuota && row.RemainQuota <= 0) {
+		!statusValid || (row.TokenExpiresAt != -1 && row.TokenExpiresAt <= common.GetTimestamp()) ||
+		(!row.UnlimitedQuota && (row.RemainQuota < 0 || !read && row.RemainQuota == 0)) {
 		return nil, ErrTokenInvalid
 	}
 	if ips := (&Token{AllowIps: row.AllowIps}).GetIpLimits(); len(ips) > 0 {
