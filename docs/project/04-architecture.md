@@ -248,7 +248,7 @@ Run租约收据位于`types/agent/run_lease.go`，应用循环位于`service/age
 
 `agent_worker.go`和`agent_worker_model.go`是组合根。无客户端配置时沿用nil执行器待命；任一配置项存在时，必须同时提供`AGENT_WORKER_BROKER_URL`、`AGENT_WORKER_BROKER_CA_FILE`、`AGENT_WORKER_TLS_CERT_FILE`、`AGENT_WORKER_TLS_KEY_FILE`、`AGENT_WORKER_URI`及显式`AGENT_WORKER_ID`。URL须为带端口的HTTPS环回字面IP，证书URI须精确等于`spiffe://<trust-domain>/agent-worker/<owner>`且与broker允许身份一致。配置错误在打开数据库或领取前失败，不泄露路径、证书或底层错误。CA文件限1MiB，文件轮换需排空并重启。
 
-worker只读打开已迁移主库并刷新平台开关，不启动HTTP、不初始化完整API配置或自动迁移。模型客户端使用专用TLS1.3 transport、指定服务端CA及主机名验证，禁止跳过验证、代理、重定向和透明重放；能力只保存在单次调用内存。Worker可选Terminal观察端口只读确认同scope/epoch的耐久终态，解决完成与续租竞争，不授予失效租约写入许可。正式客户准入与runtime_ready开通另属P03-T06。
+worker只读打开已迁移主库并刷新平台开关，不启动HTTP、不初始化完整API配置或自动迁移。模型客户端使用专用TLS1.3 transport、指定服务端CA及主机名验证，禁止跳过验证、代理、重定向和透明重放；能力只保存在单次调用内存。Worker可选Terminal观察端口只读确认同scope/epoch的耐久终态，解决完成与续租竞争，不授予失效租约写入许可。正式客户准入归P03-T06，runtime_ready开通须通过P03后续闭环门禁。
 
 ## P03-T06 Run HTTP与读取分层
 
@@ -257,3 +257,11 @@ worker只读打开已迁移主库并刷新平台开关，不启动HTTP、不初�
 `router/agent-run-router.go`是组合根：管理读取独立于创建开关组，公开路由在CORS后、普通relay解压与分发前注册；公开创建复用TokenAuth，历史读取使用专门的主库凭据校验，二者都只接受Authorization Bearer。管理SSE精准排除API gzip，其余API压缩行为不变。新受理不增加后台goroutine或并行执行器；现有独立worker、mTLS broker、完整relay和唯一费用投影继续承担执行及结算。
 
 HTTP契约以`.agents/agent-platform/contracts/v1/run-api.*`独立1.0.0描述；202是带run/events链接的最小不可变收据，不能与早期core内部完整snapshot样例混作同一HTTP响应。旧metadata入口继续不挂路由。取消、审批、工具、会话与财务恢复不因本批新路由而自动开放。
+
+## P03-T07 运行前端分层
+
+`features/agent-platform/runs/schemas.ts`定义严格DTO，`api.ts`承担会话围栏、受理/读取及当前Team资金Key的名称/ID投影；`lib/event-stream.ts`只处理单连接的有界SSE协议，重连和读取生命周期由`hooks/use-run-observation.ts`负责。`lib/run-input.ts`拒绝JSON重复键和无法无损发送的数字，不替用户静默改变输入。`hooks/use-run-admission.ts`持有本页的冻结幂等意图、未知受理恢复及安全时限，不负责页面布局或持久存储。
+
+`components/`组合共享表格、复制、表单及状态组件，`pages.tsx`和薄路由负责导航与URL筛选；表格通过链接插槽解耦路由类型。草稿调试表单位于编辑表单外，固定已保存revision，发布模式固定明确version_id。运行详情与列表不依赖创建开关；工作台仅对精确历史路径保留Outlet，实时权限仍由Run API判断。窗口重新可见先读详情验权，私有查询按用户/sid/工作区/Run分组且gcTime=0，失权和错误清理旧输出；输入、输出及可用凭据不得写入浏览器存储。
+
+费用只格式化已获授权的实际quota，状态决定已结算、已确认或待核账语义，不从预留或nullable字段推算最终费用。步骤和调用仅展示现有安全事件及计数；没有完整步骤/账本API时不能伪造参数、Token明细或可取消能力。
