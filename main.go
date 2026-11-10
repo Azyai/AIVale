@@ -51,6 +51,14 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "plugin" {
 		os.Exit(jsplugin.RunCLI(os.Args[2:], os.Stdout, os.Stderr))
 	}
+	if len(os.Args) > 1 && os.Args[1] == "worker" {
+		os.Args = append([]string{os.Args[0]}, os.Args[2:]...)
+		if err := runAgentWorker(); err != nil {
+			common.SysError("agent worker stopped: " + err.Error())
+			os.Exit(1)
+		}
+		return
+	}
 	startTime := time.Now()
 	kitutil.SetLogging(common.SysLog, func(message string) {
 		logger.LogError(nil, message)
