@@ -17,6 +17,7 @@ type WorkerRepository struct{ db *gorm.DB }
 func NewWorkerRepository(db *gorm.DB) *WorkerRepository { return &WorkerRepository{db: db} }
 
 var _ application.WorkerRepository = (*WorkerRepository)(nil)
+var _ application.WorkerTerminalRepository = (*WorkerRepository)(nil)
 
 func workerError(err error) error {
 	switch {
@@ -61,4 +62,12 @@ func (repo *WorkerRepository) Release(ctx context.Context, lease agenttypes.Agen
 		return agenttypes.NewError(agenttypes.InternalError, nil)
 	}
 	return workerError(model.ReleaseAgentRunLease(ctx, repo.db, lease))
+}
+
+func (repo *WorkerRepository) Terminal(ctx context.Context, lease agenttypes.AgentRunLease) (bool, error) {
+	if repo == nil || repo.db == nil || ctx == nil {
+		return false, agenttypes.NewError(agenttypes.InternalError, nil)
+	}
+	terminal, err := model.AgentTextExecutionTerminal(repo.db.WithContext(ctx), lease)
+	return terminal, workerError(err)
 }

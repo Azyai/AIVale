@@ -16,6 +16,12 @@ type WorkerRepository interface {
 	Release(context.Context, agenttypes.AgentRunLease) error
 }
 
+// WorkerTerminalRepository resolves completion racing a failed heartbeat. It
+// must verify a durable terminal event for this exact execution fence.
+type WorkerTerminalRepository interface {
+	Terminal(context.Context, agenttypes.AgentRunLease) (bool, error)
+}
+
 // Execute must obey cancellation and fence every durable operation. A successful
 // return means its own terminal/checkpoint transaction is already committed.
 // The lease manager never fabricates a successful Run or retries model calls.
@@ -153,7 +159,18 @@ func (worker *Worker) executeLease(stop context.Context, lease agenttypes.AgentR
 				return ErrWorkerDrainTimeout
 			}
 			if failure != nil {
-				return failure // Lost/expired leases never release or write afterward.
+				if observer, ok := worker.repository.(WorkerTerminalRepository); ok && err == nil {
+					cleanup, done := context.WithTimeout(forcedDrain, min(worker.options.DrainTimeout, 5*time.Second))
+					terminal, observationErr := observer.Terminal(cleanup, lease)
+					done()
+					if forcedDrain.Err() != nil {
+						return ErrWorkerDrainTimeout
+					}
+					if observationErr == nil && terminal {
+						return nil
+					}
+				}
+				return failure // An unconfirmed lost lease cannot release or write.
 			}
 			if err != nil {
 				cleanup, done := context.WithTimeout(context.Background(), worker.options.DrainTimeout)
