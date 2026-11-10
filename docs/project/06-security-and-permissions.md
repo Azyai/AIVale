@@ -243,3 +243,13 @@ broker使用持久化call登记与Run预算预留后，进入既有完整relay�
 prepare/invoke固定路径，严格校验响应类型、形状、状态、关联ID和长度；不记录能力、正文或原始网络错误。一个执行只准备/调用一次，网络失败和重放无正文均不得通过换ID恢复。Start、prepare和invoke重核实时授权；版本快照不是永久权限。应用输出必须是受限文本JSON并匹配固定OutputSchema；事件只保存引用、固定错误与结果摘要，正文保存在Run/Step受控字段。当前没有公开结果读取接口，后续查询必须独立授权。
 
 失效租约的失败收敛仅限同owner/epoch且真实deadline或累计执行时间耗尽，不能发布成功、改变费用或释放未知预留。先给在途broker收据有限完成窗口，再保留未解资金事实进入核查；终态观察仅用于完成与心跳竞争，不能替代准入或恢复授权。默认无客户端配置、metadata_only、未知费用及正式客户运行继续关闭。
+
+## P03-T06 运行入口、撤权与读取边界
+
+管理运行仅复用已有UserAuth返回的真实登录会话Bearer JWT，拒绝PAT/模型Token和松散上下文ID；此链不从Cookie自动认证。公开运行复用既有模型TokenAuth并另核agent:run，严格限定单一Authorization Bearer，拒绝URL凭据、厂商兼容头、WebSocket子协议及旧渠道后缀。公开caller始终等于funding，首次准入要求当前可用资金；历史查询专门允许额度耗尽状态及非正余额，但期限、Key摘要、IP、用户、成员和run:read授权仍从主库校验，不复用旧角色或grant缓存。
+
+v2执行摘要绑定会话SID/SessionVersion/UserAuthVersion，或原模型Token、Key摘要、grant ID/revision及原请求IP；这些材料仅在内部受控字段持久化，不出现在公开DTO、事件、审计或访问日志中。旧v1 synthetic摘要仅为内部既有夹具兼容，生产创建不生成；metadata_only从不获得执行许可。新动作重核当前身份和原grant代次，续授不能让旧在途操作自动获得新授权。资金Token首版不支持IP限制执行，不能伪造转发头搭桥。
+
+元数据读取、结果内容和费用分别判定。详情在返回前再次收紧当前权限，读取途中降权也不得返回先前组装的明文或钱包引用；SSE每批执行相同实时鉴权，撤销后关闭流，不发送后续私密事件。事件只输出固定状态和稳定错误码，不透传journal原JSON、隐藏推理、系统指令、worker fencing或资金能力。流开始前返回标准错误封套，开始后仅发送脱敏stream.error并关闭。被拒绝的URL凭据也不能进入GIN访问日志，日志仅对精确Agent命名空间去除查询串而不修改实际请求。
+
+本批继续适用前述[OWASP ASVS 5.0.0](https://asvs.owasp.org/)身份、会话及服务端对象授权要求，结合[认证](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html)、[会话管理](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html)、[授权](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html)和[REST安全](https://cheatsheetseries.owasp.org/cheatsheets/REST_Security_Cheat_Sheet.html)指南。部署必须通过HTTPS传输凭据；本地环回HTTP验证不能作为部署TLS或整站合规证明。已发出的调用仍按现有同步可信付款观察留证，撤权不能推导退款、零费用或自动重试；跨进程财务恢复与真实部署另验。

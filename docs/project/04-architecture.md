@@ -249,3 +249,11 @@ Run租约收据位于`types/agent/run_lease.go`，应用循环位于`service/age
 `agent_worker.go`和`agent_worker_model.go`是组合根。无客户端配置时沿用nil执行器待命；任一配置项存在时，必须同时提供`AGENT_WORKER_BROKER_URL`、`AGENT_WORKER_BROKER_CA_FILE`、`AGENT_WORKER_TLS_CERT_FILE`、`AGENT_WORKER_TLS_KEY_FILE`、`AGENT_WORKER_URI`及显式`AGENT_WORKER_ID`。URL须为带端口的HTTPS环回字面IP，证书URI须精确等于`spiffe://<trust-domain>/agent-worker/<owner>`且与broker允许身份一致。配置错误在打开数据库或领取前失败，不泄露路径、证书或底层错误。CA文件限1MiB，文件轮换需排空并重启。
 
 worker只读打开已迁移主库并刷新平台开关，不启动HTTP、不初始化完整API配置或自动迁移。模型客户端使用专用TLS1.3 transport、指定服务端CA及主机名验证，禁止跳过验证、代理、重定向和透明重放；能力只保存在单次调用内存。Worker可选Terminal观察端口只读确认同scope/epoch的耐久终态，解决完成与续租竞争，不授予失效租约写入许可。正式客户准入与runtime_ready开通另属P03-T06。
+
+## P03-T06 Run HTTP与读取分层
+
+`controller/agentrun/`只解析严格HTTP请求、组装公开DTO及有界SSE传输，`dto/agentrun/`独立定义收据/元数据/结果/事件白名单。`application/admission.go`和`query.go`拥有规范化、幂等意图、限额与游标规则，通过窄仓储端口执行，不依赖Gin或GORM。`repository/agentrun/admission.go`绑定typed会话/模型Token并组织受理事务、版本和资金资格；`query.go`按实时角色/原caller投影内容和费用，每批事件再次鉴权。model负责不可变debug/执行摘要、同域引用、持久journal及数据库投影，不将ORM实体直接作为响应。
+
+`router/agent-run-router.go`是组合根：管理读取独立于创建开关组，公开路由在CORS后、普通relay解压与分发前注册；公开创建复用TokenAuth，历史读取使用专门的主库凭据校验，二者都只接受Authorization Bearer。管理SSE精准排除API gzip，其余API压缩行为不变。新受理不增加后台goroutine或并行执行器；现有独立worker、mTLS broker、完整relay和唯一费用投影继续承担执行及结算。
+
+HTTP契约以`.agents/agent-platform/contracts/v1/run-api.*`独立1.0.0描述；202是带run/events链接的最小不可变收据，不能与早期core内部完整snapshot样例混作同一HTTP响应。旧metadata入口继续不挂路由。取消、审批、工具、会话与财务恢复不因本批新路由而自动开放。
