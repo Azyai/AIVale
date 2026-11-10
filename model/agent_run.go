@@ -117,9 +117,16 @@ func (run *AgentRun) BeforeCreate(tx *gorm.DB) error {
 	if run.UsageState == "" {
 		run.UsageState = "pending"
 	}
+	execution := AgentRunExecutionSnapshotValid(run)
+	if execution {
+		auth, err := ReadAgentRunExecutionAuth(run)
+		if err != nil || auth.SchemaVersion != 2 {
+			return ErrAgentRunInvalid
+		}
+	}
 	if run.ID != 0 || run.TeamID <= 0 || run.WorkspaceID <= 0 || run.AgentID <= 0 || run.AgentVersionID <= 0 || run.CreatedBy <= 0 || run.FundingTokenID <= 0 ||
-		run.CreatedAt != 0 || run.UpdatedAt != 0 || run.Revision != 0 && run.Revision != 1 || run.RetryOfRunID != nil || run.CallerTokenID != nil ||
-		run.Status != AgentRunStatusQueued || run.TriggerType != "manual" || run.Mode != "production" || run.BudgetPolicy != "strict" || run.UsageState != "pending" ||
+		run.CreatedAt != 0 || run.UpdatedAt != 0 || run.Revision != 0 && run.Revision != 1 || run.RetryOfRunID != nil || !execution && run.CallerTokenID != nil ||
+		run.Status != AgentRunStatusQueued || run.TriggerType != "manual" || run.Mode != "production" && (!execution || run.Mode != "debug") || run.BudgetPolicy != "strict" || run.UsageState != "pending" ||
 		run.ResultJSON != nil || run.ErrorCode != nil || run.ErrorMessage != nil || run.Priority != 0 || run.StartedAt != nil || run.FinishedAt != nil ||
 		run.ActiveElapsedMS != 0 || run.ActiveStartedAt != nil || run.CancelRequestedAt != nil || run.LeaseOwner != nil || run.LeaseEpoch != 0 || run.LeaseExpiresAt != nil || run.HeartbeatAt != nil ||
 		run.Attempt != 0 || run.LastEventSeq != 0 || run.BudgetReservedQuota != 0 || run.BudgetConsumedQuota != 0 || run.ModelCallCount != 0 || run.ToolCallCount != 0 || run.StepCount != 0 || run.RequiresReconcile != 0 ||
@@ -145,18 +152,20 @@ func (run *AgentRun) BeforeCreate(tx *gorm.DB) error {
 		// Application-level canonicalization owns the request fingerprint. The
 		// storage hook verifies but never rewrites hashed JSON or rounds numbers.
 	}
-	auth, err := common.UnmarshalJSONObjectStrict([]byte(run.AuthSnapshotJSON))
-	if err != nil || len(auth) != 9 || !bytes.Equal(bytes.TrimSpace(auth["schema_version"]), []byte("1")) ||
-		!bytes.Equal(bytes.TrimSpace(auth["admission"]), []byte(`"metadata_only"`)) || !bytes.Equal(bytes.TrimSpace(auth["subject_type"]), []byte(`"session"`)) {
-		return ErrAgentRunInvalid
-	}
-	for _, reference := range []struct {
-		field string
-		id    int64
-	}{{"subject_id", run.CreatedBy}, {"team_id", run.TeamID}, {"workspace_id", run.WorkspaceID}, {"agent_id", run.AgentID}, {"agent_version_id", run.AgentVersionID}, {"funding_token_id", run.FundingTokenID}} {
-		encoded, err := common.Marshal(strconv.FormatInt(reference.id, 10))
-		if err != nil || !bytes.Equal(bytes.TrimSpace(auth[reference.field]), encoded) {
+	if !execution {
+		auth, err := common.UnmarshalJSONObjectStrict([]byte(run.AuthSnapshotJSON))
+		if err != nil || len(auth) != 9 || !bytes.Equal(bytes.TrimSpace(auth["schema_version"]), []byte("1")) ||
+			!bytes.Equal(bytes.TrimSpace(auth["admission"]), []byte(`"metadata_only"`)) || !bytes.Equal(bytes.TrimSpace(auth["subject_type"]), []byte(`"session"`)) {
 			return ErrAgentRunInvalid
+		}
+		for _, reference := range []struct {
+			field string
+			id    int64
+		}{{"subject_id", run.CreatedBy}, {"team_id", run.TeamID}, {"workspace_id", run.WorkspaceID}, {"agent_id", run.AgentID}, {"agent_version_id", run.AgentVersionID}, {"funding_token_id", run.FundingTokenID}} {
+			encoded, err := common.Marshal(strconv.FormatInt(reference.id, 10))
+			if err != nil || !bytes.Equal(bytes.TrimSpace(auth[reference.field]), encoded) {
+				return ErrAgentRunInvalid
+			}
 		}
 	}
 	now := time.Now().UnixMilli()
@@ -188,8 +197,11 @@ func (run *AgentRun) BeforeCreate(tx *gorm.DB) error {
 		return errors.Join(ErrAgentRunReference, err)
 	}
 	var version AgentVersion
-	if err := lockForUpdate(tx).Select("id").Where("team_id = ? AND workspace_id = ? AND agent_id = ? AND id = ? AND "+agentWorkspaceExactColumn(tx, "version_kind")+" = ? AND published_at > 0 AND revoked_at IS NULL AND version_no > 0 AND version_no < ?", run.TeamID, run.WorkspaceID, run.AgentID, run.AgentVersionID, AgentVersionKindRelease, definition.NextVersion).Take(&version).Error; err != nil {
+	if err := lockForUpdate(tx).Select("id", "version_kind", "published_at", "revoked_at").Where("team_id = ? AND workspace_id = ? AND agent_id = ? AND id = ? AND revoked_at IS NULL AND version_no > 0 AND version_no < ?", run.TeamID, run.WorkspaceID, run.AgentID, run.AgentVersionID, definition.NextVersion).Take(&version).Error; err != nil {
 		return errors.Join(ErrAgentRunReference, err)
+	}
+	if !agentRunVersionMatchesMode(run, version.VersionKind, version.PublishedAt, version.RevokedAt, now) {
+		return ErrAgentRunReference
 	}
 	facts := &AgentWorkspaceWriteFacts{TeamID: run.TeamID, UserID: run.CreatedBy, Workspace: &AgentWorkspace{ID: run.WorkspaceID, TeamID: run.TeamID, Status: AgentWorkspaceStatusActive}}
 	if _, err := LockAgentRunFundingToken(tx, facts, run.FundingTokenID); err != nil {

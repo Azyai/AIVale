@@ -1,7 +1,6 @@
 package model
 
 import (
-	"bytes"
 	"errors"
 	"strconv"
 	"time"
@@ -22,27 +21,8 @@ var (
 // snapshot; it does not authenticate its caller or create an execution permit.
 // The current public metadata admission never writes this snapshot.
 func AgentRunExecutionSnapshotValid(run *AgentRun) bool {
-	if run == nil || run.CallerTokenID != nil || len(run.AuthSnapshotJSON) > 16*1024 {
-		return false
-	}
-	auth, err := common.UnmarshalJSONObjectStrict([]byte(run.AuthSnapshotJSON))
-	if err != nil || len(auth) != 9 || !bytes.Equal(bytes.TrimSpace(auth["schema_version"]), []byte("1")) ||
-		!bytes.Equal(bytes.TrimSpace(auth["admission"]), []byte(`"execution"`)) || !bytes.Equal(bytes.TrimSpace(auth["subject_type"]), []byte(`"session"`)) {
-		return false
-	}
-	for _, ref := range []struct {
-		field string
-		id    int64
-	}{
-		{"subject_id", run.CreatedBy}, {"team_id", run.TeamID}, {"workspace_id", run.WorkspaceID},
-		{"agent_id", run.AgentID}, {"agent_version_id", run.AgentVersionID}, {"funding_token_id", run.FundingTokenID},
-	} {
-		encoded, err := common.Marshal(strconv.FormatInt(ref.id, 10))
-		if ref.id <= 0 || err != nil || !bytes.Equal(bytes.TrimSpace(auth[ref.field]), encoded) {
-			return false
-		}
-	}
-	return true
+	_, err := ReadAgentRunExecutionAuth(run)
+	return err == nil
 }
 
 // WithAgentRunJournal retries only transactions known to have rolled back.
