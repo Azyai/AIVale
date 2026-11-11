@@ -265,3 +265,9 @@ HTTP契约以`.agents/agent-platform/contracts/v1/run-api.*`独立1.0.0描述；
 `components/`组合共享表格、复制、表单及状态组件，`pages.tsx`和薄路由负责导航与URL筛选；表格通过链接插槽解耦路由类型。草稿调试表单位于编辑表单外，固定已保存revision，发布模式固定明确version_id。运行详情与列表不依赖创建开关；工作台仅对精确历史路径保留Outlet，实时权限仍由Run API判断。窗口重新可见先读详情验权，私有查询按用户/sid/工作区/Run分组且gcTime=0，失权和错误清理旧输出；输入、输出及可用凭据不得写入浏览器存储。
 
 费用只格式化已获授权的实际quota，状态决定已结算、已确认或待核账语义，不从预留或nullable字段推算最终费用。步骤和调用仅展示现有安全事件及计数；没有完整步骤/账本API时不能伪造参数、Token明细或可取消能力。
+
+## P03-T08 运行控制分层
+
+`application/control.go`校验理由并计算摘要，通过RunControlRepository执行取消；`controller/agentrun/control.go`处理严格HTTP边界，DTO只暴露当前状态小收据。`repository/agentrun/control.go`在当前身份与资源授权事务中组织模型CAS及取消审计；`service/agent/run_control.go`交集当前角色与Run归属，不从历史读取权限推导取消权。`model/agent_run_control.go`拥有queued停止、cancelling意图及有界SQL恢复，不依赖HTTP或模型网络调用。
+
+worker的Control/Sweep窄端口由`repository/agentrun/worker.go`适配；原子游标仅用于进程内扫描公平性，不是权限或持久化任务身份。独立扫描循环与单槽执行生命周期分开，模型取消Context与收费收尾Context分开；停止时两者均有界并回收。沿用已有时间字段、状态、租约与预算账本，不新增迁移、并行钱包或自动模型重试。控制端口注册不等于UI已提供取消按钮，也不使runtime_ready变为true。

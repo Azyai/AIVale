@@ -236,3 +236,11 @@ P03-T02新增主库`ag_budget_reservations`、`ag_gateway_calls`、`ag_usage_ite
 reserve把调用、reservation、Step引用、Run reserved/count、事件和通知同事务写入，完整意图重放不新增任何事实。发送转换同时检查已接受的报价/请求时窗和有效累计执行余量，最终Run CAS再次核对有效窗、owner/epoch/lease及适用deadline/取消条件；通用修改、删除和upsert拒绝。只有确定未发送且无外部观察的prepared调用可以释放预留，model_call_count不回减。unknown路径保留预留及已确认资金事实，将Run标为failed待核账；当前live lease可以在deadline/取消后记录未知结果，旧lease仍拒绝。预留到期不能自动清零，费用未知也不能假作零额。
 
 usage当前只接受model/charge，并核对同域模型Step、逻辑调用、已确认settled网关状态和额度；这些是存储引用约束，不替代可信结算生产者。退款、关联净额、可信费用投影和资金修正后置，usage不能反向触发扣费。真实三库验收须覆盖新建/升级、11索引、旧Run/Journal及其他旧行和独立日志保留、三次真实启动、唯一冲突、事务回滚和阶段隔离；测试用合成准入不得进入正式代码。
+
+### 8.12 取消与截止收敛
+
+P03-T08复用ag_runs现有取消、首次队列截止、总deadline与累计执行时间字段，无DDL/驱动改动。取消、事件/通知及v10取消审计同主库事务提交；审计记录实际前后revision、理由摘要和资源引用，重复取消不追加，审计失败回滚状态与事件。queued终态必须证明真实子表无动作；running只设置cancelling意图，不提前释放执行槽或清除已发生费用。
+
+新步骤/派发继续要求当前running、无取消、live lease及未过执行窗。finishing-only收据窗口仅为覆盖真实硬截止的同owner/epoch提供不足5秒的可信记账，CAS仍比较完整作用域、revision、event seq、状态、owner/epoch和原lease值；提前失租不能写收据。取消等待8秒后或硬截止/失租收尾仅可保守结束，未知调用和预留不清零，终态不反向退款或重放结算。已成功释放的事实可以按原事件只读重放，过期prepared不能首次自动释放。
+
+维护按id keyset每批至多100候选，坏状态不会无限挡住后续工作区；每个候选单独短事务并重新检查时钟与状态，实际槽位由SQL COUNT重算。验证需覆盖真实SQLite/MySQL/PostgreSQL事务竞争、fresh/upgrade与独立日志保留。新控制扫描会合法改变旧夹具中尚未结束的execution Run；应使用明确隔离的控制矩阵，不能关闭扫描或把旧业务行保留断言改成无条件放行。

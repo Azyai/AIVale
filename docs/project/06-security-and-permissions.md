@@ -253,3 +253,11 @@ v2执行摘要绑定会话SID/SessionVersion/UserAuthVersion，或原模型Token
 元数据读取、结果内容和费用分别判定。详情在返回前再次收紧当前权限，读取途中降权也不得返回先前组装的明文或钱包引用；SSE每批执行相同实时鉴权，撤销后关闭流，不发送后续私密事件。事件只输出固定状态和稳定错误码，不透传journal原JSON、隐藏推理、系统指令、worker fencing或资金能力。流开始前返回标准错误封套，开始后仅发送脱敏stream.error并关闭。被拒绝的URL凭据也不能进入GIN访问日志，日志仅对精确Agent命名空间去除查询串而不修改实际请求。
 
 本批继续适用前述[OWASP ASVS 5.0.0](https://asvs.owasp.org/)身份、会话及服务端对象授权要求，结合[认证](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html)、[会话管理](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html)、[授权](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html)和[REST安全](https://cheatsheetseries.owasp.org/cheatsheets/REST_Security_Cheat_Sheet.html)指南。部署必须通过HTTPS传输凭据；本地环回HTTP验证不能作为部署TLS或整站合规证明。已发出的调用仍按现有同步可信付款观察留证，撤权不能推导退款、零费用或自动重试；跨进程财务恢复与真实部署另验。
+
+## P03-T08 存量运行取消权限
+
+管理取消复用typed登录会话，在同事务锁定并复查当前用户、SID/认证代次、Team双事实、工作区角色与Run归属。admin/operator可取消工作区运行，developer仅自己的Run，viewer无取消权。公开取消复用历史模型Token凭据校验，另要求独立当前run:cancel grant及原Caller Token一致；run:read或agent:run不能替代，不能从body指定付款人或主体。Token撤销、失效、轮换、IP和成员移除仍生效，余额耗尽本身不阻止停止。
+
+精确两个取消路径不受新建开关阻断，暂停工作区仍可按当前权限停止；归档或失权不借“清理”绕过对象授权。只接受reason字段，拒绝query、重复/未知字段、null和非法编码；原理由不进入事件、日志或审计。v10取消审计只保存摘要及引用，旧版本不因新增kind而接受新字段。收据不附内容、费用、lease或凭据，不将终态或可读性当作可执行权限。
+
+2026-11-11按官方稳定ASVS5.0.0复核8.1.1–8.1.2、8.2.1–8.2.3、8.3.1–8.3.2、8.4.1及7.2.1、7.4.1–7.4.2的本切片适用边界；本次沿用既有登录协议，不声明全站认证或部署TLS验收。取消的Context不能证明供应商未执行；可信收费收尾窗口不授予新的动作或重放许可，未知费用仍保留给核账。
