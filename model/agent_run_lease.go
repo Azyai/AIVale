@@ -253,6 +253,30 @@ func agentRunLeaseValid(lease agenttypes.AgentRunLease) bool {
 		lease.ExpiresAt > 0 && lease.ExpiresAt <= agenttypes.MaxSafeInteger && lease.DeadlineAt >= lease.ExpiresAt && lease.DeadlineAt <= agenttypes.MaxSafeInteger
 }
 
+// ReadAgentRunControl observes a persistent stop signal for the current fence.
+// It neither renews ownership nor permits an expired worker to resume work.
+func ReadAgentRunControl(ctx context.Context, db *gorm.DB, lease agenttypes.AgentRunLease) (agenttypes.AgentRunControl, error) {
+	var empty agenttypes.AgentRunControl
+	if ctx == nil || db == nil || db.Statement == nil || db.Statement.ConnPool == nil || db.Error != nil || !agentRunLeaseValid(lease) {
+		return empty, ErrAgentRunLeaseInvalid
+	}
+	var run AgentRun
+	err := db.Session(&gorm.Session{Context: ctx, Logger: logger.Discard}).Where("id = ? AND team_id = ? AND workspace_id = ?", lease.Fence.Scope.RunID, lease.Fence.Scope.TeamID, lease.Fence.Scope.WorkspaceID).Take(&run).Error
+	if err != nil {
+		return empty, err
+	}
+	now := time.Now().UnixMilli()
+	if !AgentRunExecutionSnapshotValid(&run) || run.LeaseEpoch != lease.Fence.LeaseEpoch || run.LeaseOwner == nil || *run.LeaseOwner != lease.Fence.LeaseOwner ||
+		run.LeaseExpiresAt == nil || *run.LeaseExpiresAt <= now || run.DeadlineAt != lease.DeadlineAt || run.LastEventSeq < 1 ||
+		run.Status != AgentRunStatusRunning && run.Status != AgentRunStatusCancelling || run.ActiveStartedAt == nil || *run.ActiveStartedAt < 1 || *run.ActiveStartedAt > now ||
+		run.ExecutionBudgetMS < 1 || run.ExecutionBudgetMS > 300000 || run.ActiveElapsedMS < 0 || run.ActiveElapsedMS >= run.ExecutionBudgetMS ||
+		*run.ActiveStartedAt > agenttypes.MaxSafeInteger-run.ExecutionBudgetMS || run.HeartbeatAt != nil && (*run.HeartbeatAt < *run.ActiveStartedAt || *run.HeartbeatAt > now) ||
+		run.Status == AgentRunStatusCancelling && run.CancelRequestedAt == nil || run.CancelRequestedAt != nil && (*run.CancelRequestedAt < 1 || *run.CancelRequestedAt > now) {
+		return empty, ErrAgentRunLeaseState
+	}
+	return agenttypes.AgentRunControl{CancelRequested: run.CancelRequestedAt != nil, ExecutionDeadlineAt: min(run.DeadlineAt, *run.ActiveStartedAt+run.ExecutionBudgetMS-run.ActiveElapsedMS)}, nil
+}
+
 func agentRunLeaseUpdate(tx *gorm.DB, run *AgentRun, lease agenttypes.AgentRunLease, now int64, updates map[string]any) error {
 	if _, _, valid := agentRunLeaseTiming(run, now, 1); !valid || run.ActiveStartedAt == nil {
 		return ErrAgentRunLeaseState
@@ -286,11 +310,33 @@ func RenewAgentRunLease(ctx context.Context, db *gorm.DB, lease agenttypes.Agent
 		}
 		now := time.Now().UnixMilli()
 		_, expires, valid := agentRunLeaseTiming(run, now, leaseMS)
-		if !valid || !agentRunJournalFenceValid(run, lease.Fence, now) || run.ActiveStartedAt == nil || run.DeadlineAt != lease.DeadlineAt || run.Revision >= agenttypes.MaxSafeInteger {
+		if !valid || run.ActiveStartedAt == nil || run.DeadlineAt != lease.DeadlineAt || run.Revision >= agenttypes.MaxSafeInteger ||
+			run.LastEventSeq < 1 || run.LeaseEpoch != lease.Fence.LeaseEpoch || run.LeaseOwner == nil || *run.LeaseOwner != lease.Fence.LeaseOwner || run.LeaseExpiresAt == nil || *run.LeaseExpiresAt <= now ||
+			run.Status != AgentRunStatusRunning && run.Status != AgentRunStatusCancelling ||
+			run.Status == AgentRunStatusRunning && run.CancelRequestedAt != nil || run.Status == AgentRunStatusCancelling && (run.CancelRequestedAt == nil || *run.CancelRequestedAt < 1 || *run.CancelRequestedAt > now) {
 			return ErrAgentRunLeaseState
 		}
-		if err := agentRunLeaseUpdate(tx, run, lease, time.Now().UnixMilli(), map[string]any{"lease_expires_at": expires, "heartbeat_at": now, "revision": run.Revision + 1, "updated_at": now}); err != nil {
-			return err
+		// Cancelling preserves ownership only for the executor's bounded receipt
+		// cleanup. The original execution/total deadlines still cap renewal; all
+		// new-step and model dispatch fences continue to reject cancellation.
+		checkTime := time.Now().UnixMilli()
+		query := tx.Session(&gorm.Session{NewDB: true, SkipHooks: true, Logger: logger.Discard}).Model(&AgentRun{}).
+			Where("id = ? AND team_id = ? AND workspace_id = ? AND revision = ? AND last_event_seq = ? AND status = ? AND lease_epoch = ? AND "+agentWorkspaceExactColumn(tx, "lease_owner")+" = ? AND lease_expires_at > ? AND deadline_at > ? AND active_started_at = ? AND active_elapsed_ms = ? AND execution_budget_ms = ? AND ? - active_started_at < execution_budget_ms - active_elapsed_ms",
+				run.ID, run.TeamID, run.WorkspaceID, run.Revision, run.LastEventSeq, run.Status, lease.Fence.LeaseEpoch, lease.Fence.LeaseOwner, checkTime, checkTime, *run.ActiveStartedAt, run.ActiveElapsedMS, run.ExecutionBudgetMS, checkTime)
+		if run.CancelRequestedAt == nil {
+			query = query.Where("cancel_requested_at IS NULL")
+		} else {
+			query = query.Where("cancel_requested_at = ?", *run.CancelRequestedAt)
+		}
+		if expires <= checkTime {
+			return ErrAgentRunLeaseState
+		}
+		changed := query.Updates(map[string]any{"lease_expires_at": expires, "heartbeat_at": now, "revision": run.Revision + 1, "updated_at": now})
+		if changed.Error != nil {
+			return changed.Error
+		}
+		if changed.RowsAffected != 1 {
+			return ErrAgentRunLeaseConflict
 		}
 		renewed = &agenttypes.AgentRunLease{Fence: lease.Fence, ExpiresAt: expires, DeadlineAt: run.DeadlineAt}
 		return nil

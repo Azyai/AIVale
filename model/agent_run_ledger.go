@@ -51,13 +51,25 @@ func lockAgentRunLedger(tx *gorm.DB, identity agenttypes.ModelCallIdentity) (*Ag
 
 func agentLedgerFenceValid(run *AgentRun, owner string, epoch int64, finishing bool, now int64) bool {
 	if run.LeaseEpoch != epoch || epoch < 1 || run.LeaseOwner == nil || *run.LeaseOwner != owner || owner == "" ||
-		run.LeaseExpiresAt == nil || *run.LeaseExpiresAt <= now || run.LastEventSeq < 1 {
+		run.LeaseExpiresAt == nil || run.LastEventSeq < 1 {
 		return false
 	}
 	if finishing {
+		if *run.LeaseExpiresAt <= now {
+			// Only a lease that reached the actual hard cutoff retains this
+			// short receipt-only window. An earlier lost lease gets no authority;
+			// no prepare, dispatch, new Step or execution deadline is extended.
+			if run.ActiveStartedAt == nil || *run.ActiveStartedAt < 1 || run.ActiveElapsedMS < 0 || run.ExecutionBudgetMS <= run.ActiveElapsedMS {
+				return false
+			}
+			cutoff := min(run.DeadlineAt, *run.ActiveStartedAt+run.ExecutionBudgetMS-run.ActiveElapsedMS)
+			if cutoff < 1 || *run.LeaseExpiresAt < cutoff || now < cutoff || now-cutoff >= 5000 {
+				return false
+			}
+		}
 		return run.Status == AgentRunStatusRunning || run.Status == AgentRunStatusCancelling
 	}
-	return run.Status == AgentRunStatusRunning && run.CancelRequestedAt == nil && run.DeadlineAt > now
+	return *run.LeaseExpiresAt > now && run.Status == AgentRunStatusRunning && run.CancelRequestedAt == nil && run.DeadlineAt > now
 }
 
 // ReserveAgentModelCall joins a caller-owned transaction. The supplied intent
@@ -212,6 +224,9 @@ func transitionAgentModelCall(tx *gorm.DB, cmd agenttypes.ModelCallLedgerCommand
 	}
 	now := time.Now().UnixMilli()
 	finishing := operation != "dispatch"
+	if operation == "release" && (run.LeaseExpiresAt == nil || *run.LeaseExpiresAt <= now) {
+		return empty, ErrAgentRunLedgerState
+	}
 	if !agentLedgerFenceValid(run, cmd.LeaseOwner, cmd.Identity.LeaseEpoch, finishing, now) || reservation.Status != AgentBudgetReservationStatusReserved ||
 		reservation.EstimatedQuota < 0 || reservation.EstimatedQuota > common.MaxQuota || reservation.SettledQuota != nil || reservation.SettledAt != nil || reservation.ReleasedAt != nil ||
 		run.BudgetReservedQuota < reservation.EstimatedQuota || run.BudgetReservedQuota > common.MaxQuota || run.BudgetConsumedQuota < 0 || step.LeaseEpoch != run.LeaseEpoch {
@@ -355,7 +370,8 @@ func replayAgentLedgerEvent(tx *gorm.DB, run *AgentRun, step *AgentRunStep, call
 func appendAgentLedgerEvent(tx *gorm.DB, run *AgentRun, step *AgentRunStep, call *AgentGatewayCall, reservation *AgentBudgetReservation, key, eventType, owner string, finishing bool, validUntil int64, updates map[string]any) (agenttypes.ModelCallLedgerResult, error) {
 	var empty agenttypes.ModelCallLedgerResult
 	now := time.Now().UnixMilli()
-	if run.Revision >= agenttypes.MaxSafeInteger || run.LastEventSeq >= agenttypes.MaxSafeInteger || !agentLedgerFenceValid(run, owner, call.LeaseEpoch, finishing, now) {
+	if run.Revision >= agenttypes.MaxSafeInteger || run.LastEventSeq >= agenttypes.MaxSafeInteger || !agentLedgerFenceValid(run, owner, call.LeaseEpoch, finishing, now) ||
+		eventType == "model_call.released" && *run.LeaseExpiresAt <= now {
 		return empty, ErrAgentRunLedgerState
 	}
 	status := run.Status
@@ -368,8 +384,11 @@ func appendAgentLedgerEvent(tx *gorm.DB, run *AgentRun, step *AgentRunStep, call
 		return empty, err
 	}
 	now = time.Now().UnixMilli()
+	if !agentLedgerFenceValid(run, owner, call.LeaseEpoch, finishing, now) || eventType == "model_call.released" && *run.LeaseExpiresAt <= now {
+		return empty, ErrAgentRunLedgerState
+	}
 	updates["revision"], updates["last_event_seq"], updates["updated_at"] = run.Revision+1, event.Seq, now
-	query := tx.Session(&gorm.Session{NewDB: true, SkipHooks: true, Logger: logger.Discard}).Model(&AgentRun{}).Where("id = ? AND team_id = ? AND workspace_id = ? AND revision = ? AND last_event_seq = ? AND status = ? AND lease_epoch = ? AND "+agentWorkspaceExactColumn(tx, "lease_owner")+" = ? AND lease_expires_at > ?", run.ID, run.TeamID, run.WorkspaceID, run.Revision, run.LastEventSeq, run.Status, run.LeaseEpoch, owner, now)
+	query := tx.Session(&gorm.Session{NewDB: true, SkipHooks: true, Logger: logger.Discard}).Model(&AgentRun{}).Where("id = ? AND team_id = ? AND workspace_id = ? AND revision = ? AND last_event_seq = ? AND status = ? AND lease_epoch = ? AND "+agentWorkspaceExactColumn(tx, "lease_owner")+" = ? AND lease_expires_at = ?", run.ID, run.TeamID, run.WorkspaceID, run.Revision, run.LastEventSeq, run.Status, run.LeaseEpoch, owner, *run.LeaseExpiresAt)
 	if !finishing {
 		query = query.Where("deadline_at > ? AND cancel_requested_at IS NULL", now)
 	}
