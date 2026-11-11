@@ -236,8 +236,17 @@ func FinishAgentTextExecution(tx *gorm.DB, command agenttypes.TextExecutionFinis
 	}
 	elapsed := run.ActiveElapsedMS + now - *run.ActiveStartedAt
 	exhausted := run.DeadlineAt <= now || elapsed >= run.ExecutionBudgetMS
-	if *run.LeaseExpiresAt <= now && !exhausted {
+	cleanupOnly := *run.LeaseExpiresAt <= now
+	if cleanupOnly && !exhausted && (run.CancelRequestedAt == nil || now-*run.CancelRequestedAt < 8000) && now-*run.LeaseExpiresAt < 8000 {
 		return empty, ErrAgentTextExecutionState
+	}
+	if cleanupOnly {
+		// The same durable fence may only record conservative stop facts after
+		// its receipt window. It cannot publish output or revive execution.
+		resultJSON = nil
+		if command.FailureCode == "" {
+			command.FailureCode = agenttypes.DependencyUnavailable
+		}
 	}
 	var steps []AgentRunStep
 	if err := lockForUpdate(tx.Session(&gorm.Session{NewDB: true, Logger: logger.Discard})).Where("run_id = ?", run.ID).Limit(2).Find(&steps).Error; err != nil {
@@ -303,10 +312,15 @@ func FinishAgentTextExecution(tx *gorm.DB, command agenttypes.TextExecutionFinis
 			}
 		case AgentGatewayCallStateDispatched:
 			cutoff := min(run.DeadlineAt, *run.ActiveStartedAt+run.ExecutionBudgetMS-run.ActiveElapsedMS)
+			cutoff = min(cutoff, *run.LeaseExpiresAt)
 			// A disconnected RPC can leave the broker in its independent
-			// five-second receipt transaction. Even an earlier cancel request
-			// cannot shorten the full grace period after the hard cutoff.
-			if !exhausted || cutoff > now || now-cutoff < 5000 {
+			// five-second receipt transaction. Wait for that original attempt,
+			// then retain its unknown charge; never resend it.
+			// Cancellation is observed by bounded polling before its RPC starts
+			// the broker's five-second cleanup. Its eight-second window includes
+			// that observation/transport margin without cutting off paid receipts.
+			cancelWindowElapsed := run.CancelRequestedAt != nil && now >= *run.CancelRequestedAt && now-*run.CancelRequestedAt >= 8000
+			if !cancelWindowElapsed && (cutoff > now || now-cutoff < 5000) {
 				return empty, ErrAgentTextExecutionPending
 			}
 			unknown = true
@@ -444,7 +458,7 @@ func FinishAgentTextExecution(tx *gorm.DB, command agenttypes.TextExecutionFinis
 	query := tx.Session(&gorm.Session{NewDB: true, SkipHooks: true, Logger: logger.Discard}).Model(&AgentRun{}).
 		Where("id = ? AND team_id = ? AND workspace_id = ? AND revision = ? AND last_event_seq = ? AND "+agentWorkspaceExactColumn(tx, "status")+" = ? AND lease_epoch = ? AND "+agentWorkspaceExactColumn(tx, "lease_owner")+" = ?",
 			run.ID, run.TeamID, run.WorkspaceID, run.Revision, run.LastEventSeq, oldStatus, run.LeaseEpoch, command.Lease.Fence.LeaseOwner)
-	if !exhausted {
+	if !exhausted && !cleanupOnly {
 		query = query.Where("lease_expires_at > ?", now)
 	}
 	if status == AgentRunStatusSucceeded {
