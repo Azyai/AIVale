@@ -1,9 +1,9 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "AIVale Run admission and observation API",
-    "version": "1.0.0",
-    "description": "P03-T06. Eight implemented endpoints; cancellation, step list, conversations, tools and approvals remain unopened. HTTPS is required for deployment; loopback HTTP is for local development only. Initial release has no IP-limited funding Token execution bridge and rejects that admission. No subscription/auto-group funding. Public Token grant never expands model policy."
+    "title": "AIVale Run admission, observation and control API",
+    "version": "1.1.0",
+    "description": "P03-T06/T08. Ten implemented endpoints including controlled cancellation; step list, conversations, tools and approvals remain unopened. HTTPS is required for deployment; loopback HTTP is for local development only. Initial release has no IP-limited funding Token execution bridge and rejects that admission. No subscription/auto-group funding. Public Token grant never expands model policy."
   },
   "paths": {
     "/api/agent-platform/workspaces/{workspace_id}/agents/{agent_id}/debug-runs": {
@@ -754,6 +754,134 @@
         },
         "description": "Authorization header only. Only after_seq query is accepted. Durable ordered user-visible projection, no raw payload/content/worker fencing. SSE id is run_id:seq; after_seq=0 is initial. Both cursors must agree. Wrong run/future/malformed cursor ->400, real pruning watermark expiry ->410 with Link to summary (SQL currently never prunes; sequence gaps are valid and do not prove expiry). Admin events advance the server scan without emission. Every batch reauthorizes. Initial comment is : connected; heartbeat comment is : heartbeat, neither has an id. After headers errors emit event: stream.error and JSON data conforming to streamError without id, then close. Cache-Control no-store, no-transform; X-Accel-Buffering no; no gzip. 1s poll, 15s heartbeat, 60s connection, <=5s write deadline. An already terminal Run closes after its committed events are drained. Disconnect never cancels the Run. Reconnect using last received id."
       }
+    },
+    "/api/agent-platform/workspaces/{workspace_id}/runs/{run_id}/cancel": {
+      "post": {
+        "operationId": "cancelWorkspaceRun",
+        "summary": "API-037 Request controlled Run cancellation",
+        "security": [
+          {
+            "DashboardSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[0-1][0-9]{17}|92[0-1][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[0-1][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-6]|9223372036854775807)(?![\\s\\S])",
+              "minLength": 1,
+              "maxLength": 19,
+              "description": "Positive canonical signed-int64 database ID; no sign, leading zero or floating point conversion."
+            }
+          },
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[0-1][0-9]{17}|92[0-1][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[0-1][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-6]|9223372036854775807)(?![\\s\\S])",
+              "minLength": 1,
+              "maxLength": 19,
+              "description": "Positive canonical signed-int64 database ID; no sign, leading zero or floating point conversion."
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./run-api.schema.json#/$defs/cancelRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Current durable cancellation or terminal state. This acknowledges control intent, not external rollback.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./run-api.schema.json#/$defs/cancellationResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Frozen Agent error envelope; no internal exception or credential is returned.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core.schema.json#/$defs/errorResponse"
+                }
+              }
+            }
+          }
+        },
+        "description": "Uses the existing dashboard Bearer session; model Tokens, PATs and cookie-only requests are rejected. Recheck live user/SID/auth versions, Team membership, workspace and Run ownership under locks. Workspace admin/operator may cancel in the workspace; developer only their own created Run; viewer cannot cancel. Metadata/content visibility alone does not authorize cancellation. Exactly one JSON reason, <=1024 decoded UTF-8 bytes before trimming, nonempty after trimming and no NUL; <=8192 bytes for the whole body. Reject duplicate/unknown fields, null and every query parameter. No Idempotency-Key is required: repeating cancellation reauthorizes and returns the current durable state without new events, audit facts or execution. A queued Run with no dispatched work can become cancelled immediately; running becomes cancelling and prevents new steps/calls while the worker confirms shutdown. If success was already committed, return succeeded without mutation. An external outcome that cannot be proved remains reconciliation_required; cancellation never implies zero fees or a refund. Closing platform/worker admission or suspending the workspace does not block authorized cancellation; archived/invisible workspaces remain unavailable. Authorization, mutation and the first cancellation audit commit in one short transaction. SSE reads the same committed run.cancelling/run.cancelled/run.timed_out events with existing cursor and authorization rules; disconnect never cancels a Run. Cache-Control: no-store. HTTPS is required outside loopback development."
+      }
+    },
+    "/v1/agent-runs/{run_id}/cancel": {
+      "post": {
+        "operationId": "cancelPublicAgentRun",
+        "summary": "API-038 Request controlled Run cancellation",
+        "security": [
+          {
+            "ModelToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[0-1][0-9]{17}|92[0-1][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[0-1][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-6]|9223372036854775807)(?![\\s\\S])",
+              "minLength": 1,
+              "maxLength": 19,
+              "description": "Positive canonical signed-int64 database ID; no sign, leading zero or floating point conversion."
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./run-api.schema.json#/$defs/cancelRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Current durable cancellation or terminal state. This acknowledges control intent, not external rollback.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./run-api.schema.json#/$defs/cancellationResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Frozen Agent error envelope; no internal exception or credential is returned.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core.schema.json#/$defs/errorResponse"
+                }
+              }
+            }
+          }
+        },
+        "description": "Uses the same fresh model credential validator as historical reads: current key, user, expiry and IP remain enforced, exhausted balance is allowed. Requires a current active run:cancel grant, current eligible workspace role and the exact original caller Token. agent:run or run:read alone does not grant cancellation; another Token from the same user/Team is denied. Exactly one JSON reason, <=1024 decoded UTF-8 bytes before trimming, nonempty after trimming and no NUL; <=8192 bytes for the whole body. Reject duplicate/unknown fields, null and every query parameter. No Idempotency-Key is required: repeating cancellation reauthorizes and returns the current durable state without new events, audit facts or execution. A queued Run with no dispatched work can become cancelled immediately; running becomes cancelling and prevents new steps/calls while the worker confirms shutdown. If success was already committed, return succeeded without mutation. An external outcome that cannot be proved remains reconciliation_required; cancellation never implies zero fees or a refund. Closing platform/worker admission or suspending the workspace does not block authorized cancellation; archived/invisible workspaces remain unavailable. Authorization, mutation and the first cancellation audit commit in one short transaction. SSE reads the same committed run.cancelling/run.cancelled/run.timed_out events with existing cursor and authorization rules; disconnect never cancels a Run. Cache-Control: no-store. HTTPS is required outside loopback development."
+      }
     }
   },
   "components": {
@@ -766,7 +894,7 @@
       "ModelToken": {
         "type": "http",
         "scheme": "bearer",
-        "description": "Exactly one Authorization Bearer model credential; no URL credentials, alternate vendor headers or legacy channel suffixes. Creating needs agent:run grant, reading needs run:read and original caller."
+        "description": "Exactly one Authorization Bearer model credential; no URL credentials, alternate vendor headers or legacy channel suffixes. Creating needs agent:run grant, reading needs run:read and original caller. Cancellation requires run:cancel plus the original caller and permits an exhausted credential while preserving revocation, expiry, key and IP checks."
       }
     }
   }

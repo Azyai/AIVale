@@ -1,5 +1,5 @@
 {
-  "contract_version": "1.0.0",
+  "contract_version": "1.1.0",
   "public_create": {
     "input": {
       "question": "Summarize this task."
@@ -209,5 +209,56 @@
     "Location": "/v1/agent-runs/1001",
     "Idempotency-Key-Expires-At": "1794355200000"
   },
-  "sse_frames": ": connected\n\nid: 1001:1\nevent: run.queued\ndata: {\"schema_version\":1,\"run_id\":\"1001\",\"seq\":1,\"type\":\"run.queued\",\"created_at\":1794268800000,\"payload\":{\"status\":\"queued\"}}\n\n: heartbeat\n\nevent: stream.error\ndata: {\"code\":\"AG_PERMISSION_DENIED\"}\n\n"
+  "sse_frames": ": connected\n\nid: 1001:1\nevent: run.queued\ndata: {\"schema_version\":1,\"run_id\":\"1001\",\"seq\":1,\"type\":\"run.queued\",\"created_at\":1794268800000,\"payload\":{\"status\":\"queued\"}}\n\n: heartbeat\n\nevent: stream.error\ndata: {\"code\":\"AG_PERMISSION_DENIED\"}\n\n",
+  "cancel_request": {
+    "reason": "Stop this task at the user request."
+  },
+  "cancellation_accepted": {
+    "success": true,
+    "code": "ACCEPTED",
+    "message": "",
+    "request_id": "cancel-example-1",
+    "data": {
+      "id": "1001",
+      "status": "cancelling",
+      "updated_at": 1794268802000,
+      "cancel_requested_at": 1794268802000,
+      "links": {
+        "run": "/v1/agent-runs/1001",
+        "events": "/v1/agent-runs/1001/events"
+      }
+    }
+  },
+  "cancelled_queued": {
+    "success": true,
+    "code": "ACCEPTED",
+    "message": "",
+    "request_id": "cancel-queued-example-1",
+    "data": {
+      "id": "1001",
+      "status": "cancelled",
+      "updated_at": 1794268802000,
+      "cancel_requested_at": 1794268802000,
+      "links": {
+        "run": "/v1/agent-runs/1001",
+        "events": "/v1/agent-runs/1001/events"
+      }
+    }
+  },
+  "late_cancel_terminal": {
+    "success": true,
+    "code": "ACCEPTED",
+    "message": "",
+    "request_id": "cancel-late-example-1",
+    "data": {
+      "id": "1001",
+      "status": "succeeded",
+      "updated_at": 1794268802000,
+      "cancel_requested_at": null,
+      "links": {
+        "run": "/v1/agent-runs/1001",
+        "events": "/v1/agent-runs/1001/events"
+      }
+    }
+  }
 }
