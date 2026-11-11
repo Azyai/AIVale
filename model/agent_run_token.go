@@ -3,9 +3,12 @@ package model
 import (
 	"crypto/sha256"
 	"crypto/subtle"
+	"errors"
 	"net"
+	"time"
 
 	"github.com/QuantumNous/new-api/common"
+	agenttypes "github.com/QuantumNous/new-api/types/agent"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 )
@@ -112,4 +115,65 @@ func loadAgentRunTokenFacts(db *gorm.DB, identity AgentModelTokenIdentity, works
 		}
 	}
 	return &row.AgentRunTokenFacts, nil
+}
+
+// WithAgentRunTokenCancellationFacts locks the current actor, membership,
+// workspace, credential and run:cancel grant before the cancellation callback.
+// Cancellation does not require a live Agent, admission switch or remaining
+// balance; credential revocation, expiry, key rotation and IP still apply.
+func WithAgentRunTokenCancellationFacts(db *gorm.DB, identity AgentModelTokenIdentity, workspaceID int64, apply func(*gorm.DB, *AgentWorkspaceWriteFacts, *AgentRunTokenFacts) error) error {
+	if db == nil || !identity.Valid() || workspaceID <= 0 || apply == nil {
+		return ErrAgentRunInvalid
+	}
+	if identity.teamID <= 0 {
+		return agenttypes.NewError(agenttypes.PermissionDenied, nil)
+	}
+	return WithAgentRunJournal(db, func(tx *gorm.DB) error {
+		var user User
+		err := lockForUpdate(tx).Select("id", "role", "status", "auth_version").Where("id = ? AND deleted_at IS NULL", identity.userID).Take(&user).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) || err == nil && (user.Status != common.UserStatusEnabled || user.AuthVersion < 1 || !common.IsValidateRole(user.Role)) {
+			return ErrTokenInvalid
+		}
+		if err != nil {
+			return err
+		}
+		var member TeamMember
+		if err := lockForUpdate(tx).Where("user_id = ? AND team_id = ?", identity.userID, identity.teamID).Take(&member).Error; err != nil {
+			return err
+		}
+		var team Team
+		if err := lockForUpdate(tx).Select("id", "owner_user_id").Where("id = ?", identity.teamID).Take(&team).Error; err != nil {
+			return err
+		}
+		facts := &AgentWorkspaceWriteFacts{UserID: identity.userID, ActorRole: user.Role, TeamID: identity.teamID, TeamOwnerUserID: int64(team.OwnerUserId), TeamMemberRole: member.Role}
+		if err := LockAgentWorkspaceWriteTarget(tx, facts, workspaceID); err != nil {
+			return err
+		}
+		var token Token
+		err = lockForUpdate(tx).Select("id").Where("id = ? AND user_id = ? AND team_id = ? AND deleted_at IS NULL", identity.tokenID, identity.userID, identity.teamID).Take(&token).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return ErrTokenInvalid
+		}
+		if err != nil {
+			return err
+		}
+		var grant AgentTokenGrant
+		err = lockForUpdate(tx).Where("token_id = ? AND team_id = ? AND workspace_id = ? AND resource_id = ? AND "+agentWorkspaceExactColumn(tx, "scope")+" = ? AND "+agentWorkspaceExactColumn(tx, "resource_type")+" = ?", identity.tokenID, identity.teamID, workspaceID, workspaceID, "run:cancel", AgentTokenGrantResourceWorkspace).Take(&grant).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return agenttypes.NewError(agenttypes.PermissionDenied, nil)
+		}
+		if err != nil {
+			return err
+		}
+		access, err := LoadAgentRunTokenReadFacts(tx, identity, workspaceID, "run:cancel")
+		if err != nil {
+			return err
+		}
+		if access.GrantID == nil || *access.GrantID != grant.ID || access.GrantStatus != AgentTokenGrantStatusActive ||
+			!ValidAgentTokenGrantVersion(access.GrantStatus, access.GrantRevision, access.GrantCreatedAt, access.GrantUpdatedAt, access.GrantExpiresAt, access.GrantRevokedAt) ||
+			access.GrantExpiresAt != nil && *access.GrantExpiresAt <= time.Now().UnixMilli() {
+			return agenttypes.NewError(agenttypes.PermissionDenied, nil)
+		}
+		return apply(tx, facts, access)
+	})
 }
