@@ -60,6 +60,14 @@ type RunAdmissionReceipt struct {
 	Links          RunLinks `json:"links"`
 }
 
+type RunCancellationReceipt struct {
+	ID                string   `json:"id"`
+	Status            string   `json:"status"`
+	UpdatedAt         int64    `json:"updated_at"`
+	CancelRequestedAt *int64   `json:"cancel_requested_at"`
+	Links             RunLinks `json:"links"`
+}
+
 // Only this projection is serialized. Raw event journal payloads are private.
 type RunEventPayload struct {
 	Status           string                `json:"status,omitempty"`
