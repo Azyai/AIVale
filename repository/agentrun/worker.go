@@ -3,6 +3,7 @@ package agentrun
 import (
 	"context"
 	"errors"
+	"sync/atomic"
 
 	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/service/agentrun/application"
@@ -12,12 +13,16 @@ import (
 
 // WorkerRepository adapts trusted process-local worker commands. Its lease
 // values are fencing references, not model-call admission or user credentials.
-type WorkerRepository struct{ db *gorm.DB }
+type WorkerRepository struct {
+	db            *gorm.DB
+	controlCursor atomic.Int64
+}
 
 func NewWorkerRepository(db *gorm.DB) *WorkerRepository { return &WorkerRepository{db: db} }
 
 var _ application.WorkerRepository = (*WorkerRepository)(nil)
 var _ application.WorkerTerminalRepository = (*WorkerRepository)(nil)
+var _ application.WorkerControlRepository = (*WorkerRepository)(nil)
 
 func workerError(err error) error {
 	switch {
@@ -70,4 +75,23 @@ func (repo *WorkerRepository) Terminal(ctx context.Context, lease agenttypes.Age
 	}
 	terminal, err := model.AgentTextExecutionTerminal(repo.db.WithContext(ctx), lease)
 	return terminal, workerError(err)
+}
+
+func (repo *WorkerRepository) Control(ctx context.Context, lease agenttypes.AgentRunLease) (agenttypes.AgentRunControl, error) {
+	if repo == nil || repo.db == nil || ctx == nil {
+		return agenttypes.AgentRunControl{}, agenttypes.NewError(agenttypes.InternalError, nil)
+	}
+	control, err := model.ReadAgentRunControl(ctx, repo.db, lease)
+	return control, workerError(err)
+}
+
+func (repo *WorkerRepository) Sweep(ctx context.Context) error {
+	if repo == nil || repo.db == nil || ctx == nil {
+		return agenttypes.NewError(agenttypes.InternalError, nil)
+	}
+	next, err := model.SweepAgentRunControlBatch(ctx, repo.db, 100, repo.controlCursor.Load())
+	if err == nil {
+		repo.controlCursor.Store(next)
+	}
+	return workerError(err)
 }

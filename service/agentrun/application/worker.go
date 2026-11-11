@@ -22,6 +22,13 @@ type WorkerTerminalRepository interface {
 	Terminal(context.Context, agenttypes.AgentRunLease) (bool, error)
 }
 
+// WorkerControlRepository keeps persistent stop/deadline handling independent
+// from admission switches. A control observation never authorizes new work.
+type WorkerControlRepository interface {
+	Control(context.Context, agenttypes.AgentRunLease) (agenttypes.AgentRunControl, error)
+	Sweep(context.Context) error
+}
+
 // Execute must obey cancellation and fence every durable operation. A successful
 // return means its own terminal/checkpoint transaction is already committed.
 // The lease manager never fabricates a successful Run or retries model calls.
@@ -67,10 +74,36 @@ func NewWorker(repository WorkerRepository, executor WorkerExecutor, options Wor
 // Run has one local execution slot. SQL serializes workspace admission across
 // processes. A missing executor or switch predicate always disables new claims.
 // Cancellation stops intake first and gives an active executor bounded drain time.
-func (worker *Worker) Run(ctx context.Context) error {
+func (worker *Worker) Run(ctx context.Context) (runErr error) {
 	if worker == nil || ctx == nil {
 		return agenttypes.NewError(agenttypes.InvalidArgument, nil)
 	}
+	intake, stopIntake := context.WithCancel(ctx)
+	defer stopIntake()
+	if controller, ok := worker.repository.(WorkerControlRepository); ok {
+		controls, stopControls := context.WithCancel(ctx)
+		ready, completed := make(chan error, 1), make(chan error, 1)
+		go func() {
+			err := worker.runControls(controls, controller, ready)
+			if err != nil {
+				stopIntake()
+			}
+			completed <- err
+		}()
+		defer func() {
+			stopControls()
+			runErr = errors.Join(runErr, <-completed)
+		}()
+		select {
+		case <-ctx.Done():
+			return nil
+		case err := <-ready:
+			if err != nil {
+				return nil // The joined scanner result retains the original error.
+			}
+		}
+	}
+	ctx = intake
 	for {
 		if ctx.Err() != nil {
 			return nil
@@ -108,6 +141,36 @@ func (worker *Worker) Run(ctx context.Context) error {
 	}
 }
 
+// runControls scans one bounded database batch per second even while the local
+// execution slot is occupied. It must exit before Run returns; cancellation of
+// intake or model work cannot leave an unowned maintenance goroutine behind.
+func (worker *Worker) runControls(ctx context.Context, repository WorkerControlRepository, ready chan<- error) error {
+	ticker := time.NewTicker(time.Second)
+	defer ticker.Stop()
+	first := true
+	for {
+		if ctx.Err() != nil {
+			return nil
+		}
+		err := repository.Sweep(ctx)
+		if ctx.Err() != nil && (errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)) {
+			err = nil
+		}
+		if first {
+			ready <- err
+			first = false
+		}
+		if err != nil {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-ticker.C:
+		}
+	}
+}
+
 func (worker *Worker) executeLease(stop context.Context, lease agenttypes.AgentRunLease) error {
 	if lease.Fence.LeaseOwner != worker.options.Owner || lease.ExpiresAt > lease.DeadlineAt ||
 		lease.ExpiresAt <= time.Now().UnixMilli() || lease.DeadlineAt <= time.Now().UnixMilli() {
@@ -127,24 +190,53 @@ func (worker *Worker) executeLease(stop context.Context, lease agenttypes.AgentR
 		}
 	})
 	defer stopDrainWatch()
-	job, cancel := context.WithDeadline(forcedDrain, time.UnixMilli(lease.DeadlineAt))
+	executionDeadline := lease.DeadlineAt
+	controller, controlled := worker.repository.(WorkerControlRepository)
+	stopRequested := false
+	if controlled {
+		observation, done := context.WithDeadline(forcedDrain, time.UnixMilli(lease.ExpiresAt))
+		control, err := controller.Control(observation, lease)
+		done()
+		if forcedDrain.Err() != nil {
+			return ErrWorkerDrainTimeout
+		}
+		if err != nil || control.ExecutionDeadlineAt < 1 || control.ExecutionDeadlineAt > lease.DeadlineAt {
+			return agenttypes.NewError(agenttypes.InvalidState, nil)
+		}
+		executionDeadline, stopRequested = control.ExecutionDeadlineAt, control.CancelRequested
+	}
+	job, cancel := context.WithDeadline(forcedDrain, time.UnixMilli(executionDeadline))
 	defer cancel()
-	if stop.Err() != nil {
+	if stop.Err() != nil && !stopRequested {
 		cancel()
 		cleanup, done := context.WithTimeout(context.Background(), worker.options.DrainTimeout)
 		defer done()
 		return worker.repository.Release(cleanup, lease)
 	}
+	if stopRequested {
+		cancel()
+	}
 	completed := make(chan error, 1)
 	go func(receipt agenttypes.AgentRunLease) { completed <- worker.executor.Execute(job, receipt) }(lease)
 	heartbeat := time.NewTicker(worker.options.LeaseDuration / 3)
 	defer heartbeat.Stop()
+	controlInterval := min(500*time.Millisecond, worker.options.LeaseDuration/3)
+	var controls <-chan time.Time
+	if controlled && !stopRequested {
+		controlTicker := time.NewTicker(controlInterval)
+		defer controlTicker.Stop()
+		controls = controlTicker.C
+	}
 	expires := time.NewTimer(time.Until(time.UnixMilli(lease.ExpiresAt)))
 	defer expires.Stop()
 	stopIntake, jobDone := stop.Done(), job.Done()
 	var drain *time.Timer
 	var drained <-chan time.Time
 	var failure error
+	if stopRequested {
+		drain = time.NewTimer(min(worker.options.DrainTimeout, 8*time.Second))
+		drained = drain.C
+	}
 	defer func() {
 		if drain != nil {
 			drain.Stop()
@@ -173,6 +265,9 @@ func (worker *Worker) executeLease(stop context.Context, lease agenttypes.AgentR
 				return failure // An unconfirmed lost lease cannot release or write.
 			}
 			if err != nil {
+				if stopRequested {
+					return err // Cancellation never requeues or releases a Run.
+				}
 				cleanup, done := context.WithTimeout(context.Background(), worker.options.DrainTimeout)
 				defer done()
 				// Only a fully side-effect-free lease may be requeued. Otherwise
@@ -184,14 +279,18 @@ func (worker *Worker) executeLease(stop context.Context, lease agenttypes.AgentR
 			return err
 		case <-stopIntake:
 			stopIntake = nil
-			drain = time.NewTimer(worker.options.DrainTimeout)
-			drained = drain.C
-		case <-jobDone:
-			jobDone = nil
-			failure = job.Err()
-			heartbeat.Stop()
 			if drain == nil {
 				drain = time.NewTimer(worker.options.DrainTimeout)
+				drained = drain.C
+			}
+		case <-jobDone:
+			jobDone = nil
+			if failure == nil && !stopRequested {
+				failure = job.Err()
+				heartbeat.Stop()
+			}
+			if drain == nil {
+				drain = time.NewTimer(min(worker.options.DrainTimeout, 8*time.Second))
 				drained = drain.C
 			}
 		case <-expires.C:
@@ -199,7 +298,9 @@ func (worker *Worker) executeLease(stop context.Context, lease agenttypes.AgentR
 			cancel()
 			heartbeat.Stop()
 		case <-heartbeat.C:
-			renewal, done := context.WithDeadline(job, time.UnixMilli(lease.ExpiresAt))
+			// A durable cancellation ends the model context, not the independent
+			// short receipt cleanup. Keep its still-live fence until completion.
+			renewal, done := context.WithDeadline(forcedDrain, time.UnixMilli(min(lease.ExpiresAt, time.Now().Add(controlInterval).UnixMilli())))
 			next, err := worker.repository.Renew(renewal, lease, worker.options.LeaseDuration.Milliseconds())
 			done()
 			if forcedDrain.Err() != nil {
@@ -214,6 +315,30 @@ func (worker *Worker) executeLease(stop context.Context, lease agenttypes.AgentR
 			}
 			lease = *next
 			expires.Reset(time.Until(time.UnixMilli(lease.ExpiresAt)))
+		case <-controls:
+			observation, done := context.WithDeadline(forcedDrain, time.UnixMilli(min(lease.ExpiresAt, time.Now().Add(controlInterval).UnixMilli())))
+			control, err := controller.Control(observation, lease)
+			done()
+			if forcedDrain.Err() != nil {
+				return ErrWorkerDrainTimeout
+			}
+			if err != nil || control.ExecutionDeadlineAt != executionDeadline {
+				failure = agenttypes.NewError(agenttypes.InvalidState, nil)
+				cancel()
+				heartbeat.Stop()
+				controls = nil
+				continue
+			}
+			if control.CancelRequested && !stopRequested {
+				stopRequested = true
+				controls = nil
+				cancel()
+				if drain != nil {
+					drain.Stop()
+				}
+				drain = time.NewTimer(min(worker.options.DrainTimeout, 8*time.Second))
+				drained = drain.C
+			}
 		case <-drained:
 			cancel()
 			return ErrWorkerDrainTimeout // No release while an executor may still run.
