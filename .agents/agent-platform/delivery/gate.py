@@ -422,12 +422,13 @@ def agent_config_model_log_result(path: Path, engine: str, run_id: str) -> dict:
     return result
 
 
-def database_result(path: Path, engine: str, access: bool = False, read: bool = False, write: bool = False, members: bool = False, grants: bool = False, governance: bool = False, create_eligibility: bool = False, personal_workspace: bool = False, workspace_regression: bool = False, definitions: bool = False, config_validation: bool = False, runs: bool = False, run_journal: bool = False, run_ledger: bool = False, run_worker: bool = False, model_broker: bool = False, text_runner: bool = False, run_api: bool = False) -> dict:
+def database_result(path: Path, engine: str, access: bool = False, read: bool = False, write: bool = False, members: bool = False, grants: bool = False, governance: bool = False, create_eligibility: bool = False, personal_workspace: bool = False, workspace_regression: bool = False, definitions: bool = False, config_validation: bool = False, runs: bool = False, run_journal: bool = False, run_ledger: bool = False, run_worker: bool = False, model_broker: bool = False, text_runner: bool = False, run_api: bool = False, run_cancel: bool = False) -> dict:
     if create_eligibility and not write:
         raise ValueError('Workspace create eligibility requires the lifecycle stage.')
     if personal_workspace and not members:
         raise ValueError('Personal workspace verification requires the members stage.')
     report = json.loads(path.read_text(encoding='utf-8-sig'))
+    run_cancel = run_cancel or report.get('run_cancel_requested') is True
     if report.get('schema_version') != 1 or report.get('status') != 'passed' or report.get('engine') != engine:
         raise ValueError('The live database runner did not complete successfully.')
     if report.get('cleanup', {}).get('stopped') is not True or report.get('go_exit_code') != 0:
@@ -564,6 +565,10 @@ def database_result(path: Path, engine: str, access: bool = False, read: bool = 
         if not text_runner or report.get('run_api_requested') is not True:
             raise ValueError('Run API requires the current text runner and all 18 prerequisite stages.')
         stages.append(('run_api', 'run-api-go-test', '', '', False, run_api_log_result))
+    if run_cancel:
+        if not config_validation or report.get('run_cancel_requested') is not True or any((runs, run_journal, run_ledger, run_worker, model_broker, text_runner, run_api)):
+            raise ValueError('Run cancellation requires the dedicated nine non-executing prerequisites.')
+        stages.append(('run_cancel', 'run-cancel-go-test', '', '', False, run_cancel_log_result))
     for label, filename, test, marker, application, parse in stages:
         exit_code = report.get(label + '_go_exit_code')
         if type(exit_code) is not int or exit_code != 0:
@@ -571,7 +576,7 @@ def database_result(path: Path, engine: str, access: bool = False, read: bool = 
         logfile = path.parent / (filename + '.stdout.log')
         if parse is run_metadata_log_result:
             current = parse(logfile, engine, report['run_id'], test, marker, application)
-        elif parse in (run_worker_log_result, model_broker_log_result, text_runner_log_result, run_api_log_result):
+        elif parse in (run_worker_log_result, model_broker_log_result, text_runner_log_result, run_api_log_result, run_cancel_log_result):
             current = parse(logfile, engine, report['run_id'])
         else:
             current = parse(logfile, engine, report['run_id'], marker, application)
@@ -1022,6 +1027,32 @@ def run_api_log_result(path: Path, engine: str, run_id: str) -> dict:
     for scenario in scenarios:
         if any(type(scenario.get(name)) is not int or scenario[name] < 1 for name in ('http_requests', 'upstream_requests', 'sse_connections')) or any(scenario.get(field) is not True for field in fields):
             raise ValueError('Run API lacks executed HTTP/stream/upstream requests or required assertions.')
+    return result
+
+
+def run_cancel_log_result(path: Path, engine: str, run_id: str) -> dict:
+    result = go_test_summary(path, 'TestAgentRunCancellationDatabaseMatrix', 'AGENT_RUN_CANCELLATION_DATABASE_RESULT ')
+    evidence = result['evidence']
+    if evidence.get('engine') != engine or evidence.get('run_id') != run_id or not isinstance(evidence.get('version'), str) or not evidence['version'].strip():
+        raise ValueError('Run cancellation evidence does not match this engine and isolated run.')
+    if evidence.get('local_fake_upstream') is not True or evidence.get('real_provider_acceptance') is not False:
+        raise ValueError('Run cancellation evidence must distinguish local upstream checks from real-provider acceptance.')
+    raw = path.read_bytes()
+    forbidden = [b'local-broker-unusable-upstream-key', b'private-broker-upstream-message', b'private vendor extension']
+    forbidden.extend(hashlib.sha256(('run-api-' + run_id + '-cancel-' + scenario + '-funding-key').encode()).hexdigest()[:48].encode() for scenario in ('fresh', 'upgrade'))
+    if any(value in raw for value in forbidden):
+        raise ValueError('Run cancellation raw logs contain private fixture credentials or upstream-only content.')
+    scenarios = evidence.get('scenarios')
+    if not isinstance(scenarios, list) or len(scenarios) != 2 or any(not isinstance(item, dict) for item in scenarios) or {item.get('name') for item in scenarios} != {'fresh', 'upgrade'}:
+        raise ValueError('Run cancellation requires fresh and upgraded databases.')
+    fields = ('strict_reason', 'duplicate_once', 'queued_no_dispatch', 'claim_cancel_orderings', 'current_role_scope',
+              'public_caller_grant', 'switches_do_not_block_cancel', 'active_context_cancelled', 'late_paid_output_discarded',
+              'success_wins_late_cancel', 'queue_execution_independent', 'stale_epoch_rejected', 'early_lease_unknown',
+              'unknown_reservation_preserved', 'single_terminal_event', 'slot_count_exact', 'expired_prepared_not_released',
+              'receipt_grace_preserved', 'fair_bounded_scan', 'transaction_rollback', 'prior_rows_preserved', 'log_isolation')
+    for scenario in scenarios:
+        if any(type(scenario.get(name)) is not int or scenario[name] < 1 for name in ('http_requests', 'upstream_requests')) or any(scenario.get(field) is not True for field in fields):
+            raise ValueError('Run cancellation lacks executed HTTP/upstream requests or required assertions.')
     return result
 
 

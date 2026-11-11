@@ -22,7 +22,7 @@ from gate import (
     agent_config_model_log_result, agent_definition_log_result, database_log_result, go_test_summary, stop_process, workspace_access_log_result,
     workspace_governance_log_result, workspace_grants_log_result, workspace_members_log_result,
     workspace_read_log_result, workspace_write_log_result, run_metadata_log_result,
-    run_journal_log_result, run_ledger_log_result, run_worker_log_result, model_broker_log_result, text_runner_log_result, run_api_log_result,
+    run_journal_log_result, run_ledger_log_result, run_worker_log_result, model_broker_log_result, text_runner_log_result, run_api_log_result, run_cancel_log_result,
 )
 
 
@@ -40,14 +40,19 @@ def run_logged(argv: list[str], env: dict, output: Path, name: str, timeout: int
             raise
 
 
-def execute(engine: str, output: Path, access: bool = False, read: bool = False, write: bool = False, members: bool = False, grants: bool = False, governance: bool = False, definitions: bool = False, config_validation: bool = False, runs: bool = False, run_journal: bool = False, run_ledger: bool = False, run_worker: bool = False, model_broker: bool = False, text_runner: bool = False, run_api: bool = False) -> dict:
+def execute(engine: str, output: Path, access: bool = False, read: bool = False, write: bool = False, members: bool = False, grants: bool = False, governance: bool = False, definitions: bool = False, config_validation: bool = False, runs: bool = False, run_journal: bool = False, run_ledger: bool = False, run_worker: bool = False, model_broker: bool = False, text_runner: bool = False, run_api: bool = False, run_cancel: bool = False) -> dict:
+    # Control recovery legitimately closes old executable fixtures. Give this
+    # stage the nine non-executing prerequisites and its own fresh Run facts,
+    # preserving every earlier row instead of suppressing the real sweeper.
+    if run_cancel and any((runs, run_journal, run_ledger, run_worker, model_broker, text_runner, run_api)):
+        raise ValueError('Run cancellation uses its dedicated non-executing prerequisite chain; do not combine it with earlier Run stage flags.')
     text_runner = text_runner or run_api
     model_broker = model_broker or text_runner
     run_worker = run_worker or model_broker
     run_ledger = run_ledger or run_worker
     run_journal = run_journal or run_ledger
     runs = runs or run_journal
-    config_validation = config_validation or runs
+    config_validation = config_validation or runs or run_cancel
     definitions = definitions or config_validation
     governance = governance or definitions
     grants = grants or governance
@@ -75,6 +80,7 @@ def execute(engine: str, output: Path, access: bool = False, read: bool = False,
         'model_broker_requested': model_broker,
         'text_runner_requested': text_runner,
         'run_api_requested': run_api,
+        'run_cancel_requested': run_cancel,
     }
     owned_output = None
     state_path = None
@@ -125,6 +131,8 @@ def execute(engine: str, output: Path, access: bool = False, read: bool = False,
             raise ValueError('The required local model broker database test is missing.')
         if run_api and not (REPO / 'router/agent_run_database_test.go').is_file():
             raise ValueError('The required local Run API database test is missing.')
+        if run_cancel and any(not (REPO / name).is_file() for name in ('router/agent_run_database_test.go', 'router/agent_model_broker_database_test.go', 'router/agent_run_ledger_database_test.go')):
+            raise ValueError('The required local Run cancellation cases and shared fixtures are missing.')
         env = os.environ.copy()
         if runs:
             for name in ('TEST_AGENT_DEFINITION_READ', 'TEST_AGENT_DEFINITION_WRITE', 'TEST_AGENT_DEFINITION_PUBLISH', 'TEST_AGENT_DEFINITION_LIFECYCLE', 'TEST_AGENT_EDITOR'):
@@ -386,6 +394,18 @@ def execute(engine: str, output: Path, access: bool = False, read: bool = False,
                 raise ValueError('Run API must match the migration database version and exact test.')
             report['run_api_tests'] = actual['tests']
             report['run_api_evidence'] = actual['evidence']
+        if run_cancel:
+            argv = [shutil.which('go'), 'test', '-mod=readonly', '-count=1', '-json', '-timeout=5m', './router', '-run', '^TestAgentRunCancellationDatabaseMatrix$']
+            report['run_cancel_go_argv'] = argv
+            report['run_cancel_go_exit_code'] = run_logged(argv, env, output, 'run-cancel-go-test', 330)
+            if report['run_cancel_go_exit_code'] != 0:
+                report['status'] = 'failed'
+                raise ValueError('The real Run cancellation stage failed; inspect ignored Go logs.')
+            actual = run_cancel_log_result(output / 'run-cancel-go-test.stdout.log', engine, run_id)
+            if actual['tests']['top_level_passed'] != 1 or actual['evidence']['version'] != report['evidence']['version']:
+                raise ValueError('Run cancellation must match the migration database version and exact test.')
+            report['run_cancel_tests'] = actual['tests']
+            report['run_cancel_evidence'] = actual['evidence']
         report['status'] = 'passed'
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError, KeyboardInterrupt) as error:
         report['reason'] = str(error) or type(error).__name__
@@ -437,8 +457,11 @@ def main() -> int:
     parser.add_argument('--model-broker', action='store_true', help='Execute all 16 prerequisites and internal model broker authentication, relay and isolated local-upstream billing checks; no real provider spend.')
     parser.add_argument('--text-runner', action='store_true', help='Execute all 17 prerequisites and real worker/Eino, mTLS broker, local-upstream relay, output and terminal persistence checks; no real provider spend.')
     parser.add_argument('--run-api', action='store_true', help='Execute all 18 prerequisites and real session/model-Token Run admission, queries and resumable authorized SSE; local upstream only, no real provider spend.')
+    parser.add_argument('--run-cancel', action='store_true', help='Execute nine non-executing prerequisites and dedicated fresh/upgrade cancellation, deadline, fencing and financial-outcome checks; ten stages, local upstream only.')
     args = parser.parse_args()
-    report = execute(args.engine, args.output, args.access, args.read, args.write, args.members, args.grants, args.governance, args.definitions, args.config_validation, args.runs, args.run_journal, args.run_ledger, args.run_worker, args.model_broker, args.text_runner, args.run_api)
+    if args.run_cancel and any((args.runs, args.run_journal, args.run_ledger, args.run_worker, args.model_broker, args.text_runner, args.run_api)):
+        parser.error('--run-cancel cannot be combined with earlier Run stage flags.')
+    report = execute(args.engine, args.output, args.access, args.read, args.write, args.members, args.grants, args.governance, args.definitions, args.config_validation, args.runs, args.run_journal, args.run_ledger, args.run_worker, args.model_broker, args.text_runner, args.run_api, args.run_cancel)
     print(json.dumps({key: report.get(key) for key in ('engine', 'status', 'run_id', 'reason', 'cleanup')}, ensure_ascii=False))
     return {'passed': 0, 'failed': 1, 'incomplete': 2}[report['status']]
 
