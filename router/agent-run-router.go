@@ -24,6 +24,14 @@ func setAgentManagementRunRouter(platform *gin.RouterGroup) {
 	runs.GET("/runs", query.List)
 	runs.GET("/runs/:run_id", query.Detail)
 	runs.GET("/runs/:run_id/events", query.Events)
+	control := agentrun.NewControlHandlers(func(c *gin.Context) (application.RunControlRepository, error) {
+		identity, ok := middleware.GetAgentWorkspaceReadIdentity(c)
+		if !ok {
+			return nil, agenttypes.NewError(agenttypes.AuthRequired, nil)
+		}
+		return repository.NewSessionControlRepository(model.DB, identity), nil
+	})
+	runs.POST("/runs/:run_id/cancel", control.Cancel)
 	admit := agentrun.NewAdmissionHandlers(func(c *gin.Context) (application.RunAdmissionRepository, error) {
 		identity, ok := middleware.GetAgentWorkspaceReadIdentity(c)
 		if !ok {
@@ -64,4 +72,12 @@ func SetAgentRunRouter(router *gin.Engine) {
 	})
 	read.GET("/:run_id", query.Detail)
 	read.GET("/:run_id/events", query.Events)
+	control := agentrun.NewControlHandlers(func(c *gin.Context) (application.RunControlRepository, error) {
+		identity, ok := middleware.GetAgentModelTokenIdentity(c)
+		if !ok {
+			return nil, agenttypes.NewError(agenttypes.AuthRequired, nil)
+		}
+		return repository.NewTokenControlRepository(model.DB, identity), nil
+	})
+	read.POST("/:run_id/cancel", control.Cancel)
 }
