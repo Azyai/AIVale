@@ -2,6 +2,8 @@
 
 `matrix.py` 每次创建一个新的隔离环境，执行本地 `TestAgentWorkspaceDatabaseMatrix`，核对实际 Go 事件及完整场景摘要，最后正常关闭服务。它不读取业务 DSN、不导入历史结果，不安装或控制系统数据库服务。测试源码、下载的工具、数据库、凭据和详细结果都仅本地保存。
 
+P03-T08另提供`--run-cancel`专门十阶段路径：九个无执行Run的基础阶段后，在同次fresh/upgrade及独立日志库运行真实取消/超时/收费竞争。不能与`--runs`、journal、ledger、worker、broker、text-runner或run-api组合；控制扫描会合法收敛那些旧夹具故意保留的execution记录，不能关闭扫描来伪造前行保留。独立矩阵仍须重新解析本次原始Go标记并确认正常清理，不等于旧十九阶段或完整二十九项交付profile。
+
 ## 执行
 
 项目根目录准备 Python 3.12+、Go、PowerShell 7 及同发行包的数据库工具。MySQL 默认查找 `C:/Program Files/MySQL/MySQL Server 26.7/bin`；PostgreSQL 默认查找 `.local-tests/agent-platform/tools/postgresql-18.6-5/pgsql/bin`。可在本次进程通过 `AIVALE_TEST_MYSQL_BIN` / `AIVALE_TEST_POSTGRES_BIN` 指向其他已准备好的绝对 bin 目录；脚本不自动下载，不把路径推断为版本证明。

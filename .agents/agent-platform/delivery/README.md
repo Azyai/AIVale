@@ -115,3 +115,9 @@ P01-T07 使用 `--profile workspace-grant-governance --task P01-T07` 与开发�
 `python .agents/agent-platform/delivery/gate.py --profile run-api --base-ref <开发前提交> --task P03-T06`选择29项检查，保留worker、broker/gateway及文本执行专项，新增严格HTTP、读取游标与访问日志脱敏专项；三库检查各以`--run-api`实际执行十九阶段。新profile只接受本任务精确生产影响范围，并冻结正式契约和全部适用本地用例；缺源码、零测试、跳过、原始标记不全或输入变化不得通过。
 
 范围固定`selected_p03_run_api_local_upstream`，HTTP测试必须使用生产路由与typed认证，三库必须覆盖fresh/upgrade及前置行保留，不能把synthetic内部Run当作正式受理。direct矩阵、单独配置项与完整29项聚合按实际运行分别报告，不手填汇总为未执行的完整门禁。运行取消、P03-T07页面、整体runtime_ready、最低数据库版本、跨进程核账和供应商认证仍单独验收；原页面资产、普通预览库及默认执行开关不随测试更改。
+
+## P03-T08 运行控制验证路径
+
+从项目根目录直接执行`python .agents/agent-platform/database/matrix.py --engine <sqlite|mysql|postgresql> --run-cancel --output <全新忽略目录>`，选择九个不遗留执行Run的前置阶段及专门取消阶段，共十阶段；仍要求同次fresh/upgrade、主/日志隔离、真实生产HTTP、worker/mTLS与本地模型费用事实。`database_log_result`按run_cancel_requested重读全部原始事件，并验证引擎/版本/run_id、实际请求数、取消/截止/权限/费用标记及正常关闭。此模式不新增聚合profile；三库direct、worker/应用与解析器专项分别据实报告，不能称已运行二十九项profile或旧十九阶段回归。
+
+控制扫描不依赖新领取开关，故不能把旧矩阵中尚未终态的执行夹具冻结成“永远不能变化”。新路径保留旧用户/团队/Token/配置和独立日志的严格对照，取消用例自己拥有的Run才接受合法状态收敛。外部供应商调用、真实部署、财务修复与runtime_ready门禁继续另验，已有一次性真实调用许可不因此重启。

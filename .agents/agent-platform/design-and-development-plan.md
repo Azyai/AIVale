@@ -1555,6 +1555,8 @@ DTO规范化约定：output_schema为null时规范化为数据库空对象表示
 | API-046 / P06 | POST `W/conversations/:conversation_id/archive` | 会话owner或管理员 | reason | 禁止续写，历史按保留政策处理 |
 | API-047 / P06 | GET `W/usage` | 团队账务授权 | from/to/group_by=agent,user,day | 有上限时间窗；按账务事实汇总，不再次扣费 |
 
+P03-T08将`run-api.*`独立契约扩至1.1.0、共十个已实现接口，新增API-037/038；API-036及P06接口继续后置。两个cancel只接受严格`{reason}`，原值至多1024 UTF-8字节、修剪非空且无NUL，正文8KiB，query和其他字段拒绝；只保存修剪后理由摘要。202小收据固定`id/status/updated_at/cancel_requested_at/links`，无需幂等Key，重复重新鉴权并返回当前状态，不新增事件或审计。管理admin/operator可停止工作区Run、developer仅自己；公开要求独立当前run:cancel且为原caller Token。关闭创建、暂停工作区或额度耗尽不阻断有权取消，凭据、成员与grant撤销仍生效。取消不重试模型、不退款，也不覆盖已提交成功。
+
 公开创建示例：
 
 ```http
@@ -3360,7 +3362,7 @@ P03-T05首片边界：独立worker显式配置mTLS客户端后，读取固定已
 
 #### P03-T08 实现取消超时与终态竞争处理
 
-- [ ] 完成并记录验收证据
+- [x] 完成并记录验收证据
 - **前置依赖**：P03-T06。
 - **目标**：让正在执行的任务可受控停止。
 - **具体操作**：
@@ -3371,6 +3373,11 @@ P03-T05首片边界：独立worker显式配置mTLS客户端后，读取固定已
 - **验收**：重复取消幂等；取消不会把已完成费用退掉，完成后迟到的取消不覆盖succeeded。
 - **回退**：关闭新Run，继续允许存量取消；终态记录保留。
 - **估算与门禁**：1 人日；G-RUN、G-BILL、G-API。
+
+- **实现边界**：复用既有QueueDeadlineAt、DeadlineAt、累计执行时间与CancelRequestedAt，不新增表/字段。Workspace→Run短事务先决定状态赢家，queued无动作可直接cancelled，队列/执行/总截止先到则timed_out；running进入cancelling并保留当前fence及收费事实。已成功终态只读，取消先提交后不能再发布成功；未知结果仍failed并保留预留待核账。
+- **控制与收尾**：worker独立每秒扫描有界SQL批次，keyset游标避免坏候选饿死其他工作区；活动执行时仍扫描，失败停止新领取并排空，退出join。活动控制至多500ms观察取消与固定执行截止；取消模型Context后，在原硬截止内保留最多8秒的独立收尾，未知取消等8秒而非过早覆盖在途收费。原lease达到实际hard cutoff且owner/epoch不变时，允许不足5秒的可信finishing收据；不能借此发新动作、首次释放过期prepared或延长执行。超过窗口同fence恢复只能保守结束，不能输出成功或重发/补扣。
+- **验收记录**（2026-11-11）：同一份902个Go/mod/sum生产文件及135个必需输入冻结前后相同。SQLite3.50.4、MySQL26.7.0、PostgreSQL18.6分别通过专门10阶段fresh/upgrade矩阵，含独立日志库、旧行保留、取消/截止/收费竞争、原始证据复验及正常停止。专项Go共33个顶层测试、180个通过节点，Python90项通过；Run API 1.1.0的16个样例、93个引用、10个操作及OpenAPI3.1校验通过，根构建和定向vet通过。失败的旧夹具尝试保留，最终三库均使用相同v3冻结输入。
+- **交付边界**：本批只运行本地模拟模型，未调用外部供应商、未重置旧真实请求防重发标记；未运行完整29项聚合profile，也不认证最低数据库版本。前端1830个既有产物保持原样，本批提供后端取消接口，未增加取消按钮；预览worker/runtime_ready仍关闭。阶段整体闭环与故障注入门禁留P03-T09。
 
 <a id="task-p03-t09"></a>
 
