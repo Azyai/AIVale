@@ -19,3 +19,4 @@ For commercial licensing, please contact support@quantumnous.com
 export { BusinessOverviewPage } from './business-overview-page'
 export { ProductCatalogPage } from './product-catalog-page'
 export { ProductDetailPage } from './product-detail-page'
+export { ProductSubnavigation } from './product-subnavigation'

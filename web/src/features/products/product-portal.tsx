@@ -48,12 +48,15 @@ const productIcons = {
 export function ProductPortal(props: {
   children: ReactNode
   fullBleed?: boolean
+  noWash?: boolean
 }) {
   return (
     <PublicLayout showMainContainer={false}>
       <main
         className={cn(
-          'from-primary/8 via-background to-background min-h-svh w-full bg-linear-to-br',
+          'min-h-svh w-full [&_[id]]:scroll-mt-36',
+          !props.noWash &&
+            'from-primary/8 via-background to-background bg-linear-to-br',
           !props.fullBleed &&
             'px-5 pt-24 pb-12 sm:px-8 lg:px-12 lg:pt-28 lg:pb-16 2xl:px-16'
         )}
