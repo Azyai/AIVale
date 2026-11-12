@@ -93,6 +93,8 @@ export function ProductOverview(props: { products: CatalogProduct[] }) {
             <Link
               to='/products/$productId'
               params={{ productId: product.id }}
+              target='_blank'
+              rel='noopener noreferrer'
               className={cn(
                 'group to-card focus-visible:ring-ring flex h-full min-h-64 flex-col rounded-2xl border bg-linear-to-br p-5 transition-colors focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none sm:p-6 motion-reduce:transition-none',
                 productColors[product.id].panel

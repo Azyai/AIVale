@@ -118,6 +118,8 @@ export function ProductCatalogPage() {
                     <Link
                       to='/products/$productId'
                       params={{ productId: product.id }}
+                      target='_blank'
+                      rel='noopener noreferrer'
                       className={cn(
                         'group focus-visible:ring-ring/70 flex min-h-40 items-start gap-4 rounded-xl px-4 py-6 outline-none transition-colors hover:bg-primary/5 focus-visible:ring-2 sm:gap-5 sm:px-6 sm:py-7 motion-reduce:transition-none',
                         product.id === 'aitoken' &&

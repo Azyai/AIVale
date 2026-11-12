@@ -43,6 +43,7 @@ export function PlatformPathways(props: PlatformPathwaysProps) {
               'Choose a model, create an API key, and make your first request through AIToken.'
             ),
             action: t('Read the API access guide'),
+            openInNewTab: true,
             destination: linkOptions({
               to: '/products/$productId',
               params: { productId: 'aitoken' },
@@ -57,6 +58,7 @@ export function PlatformPathways(props: PlatformPathwaysProps) {
             action: props.canOpenWorkbench
               ? t('Open Agent workbench')
               : t('Learn about the workbench'),
+            openInNewTab: !props.canOpenWorkbench,
             destination: props.canOpenWorkbench
               ? linkOptions({ to: '/agent-platform' })
               : linkOptions({
@@ -75,6 +77,7 @@ export function PlatformPathways(props: PlatformPathwaysProps) {
               'See how tasks, scheduling, and approvals will fit into one workspace flow.'
             ),
             action: t('Explore the Business Hall'),
+            openInNewTab: false,
             destination: linkOptions({ to: '/business' }),
           },
         ]
@@ -114,6 +117,8 @@ export function PlatformPathways(props: PlatformPathwaysProps) {
             </p>
             <Link
               {...pathway.destination}
+              target={pathway.openInNewTab ? '_blank' : undefined}
+              rel={pathway.openInNewTab ? 'noopener noreferrer' : undefined}
               className={buttonVariants({
                 variant: 'link',
                 className:

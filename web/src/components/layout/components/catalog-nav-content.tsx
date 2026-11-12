@@ -34,6 +34,7 @@ import { cn } from '@/lib/utils'
 
 type CatalogNavLinkProps = {
   link: CatalogLink
+  openInNewTab?: boolean
   className?: string
   onSelect: () => void
 }
@@ -65,6 +66,8 @@ export function CatalogNavLink(props: CatalogNavLinkProps) {
     <Link
       to={props.link.href}
       hash={props.link.hash}
+      target={props.openInNewTab ? '_blank' : undefined}
+      rel={props.openInNewTab ? 'noopener noreferrer' : undefined}
       activeOptions={{ exact: true, includeSearch: false }}
       className={className}
       onClick={props.onSelect}
@@ -116,6 +119,8 @@ export function ProductMenuContent(props: {
                   <Link
                     to='/products/$productId'
                     params={{ productId: product.id }}
+                    target='_blank'
+                    rel='noopener noreferrer'
                     onClick={props.onSelect}
                     className='hover:bg-primary/6 focus-visible:ring-ring hover:border-primary/15 -mx-2 block rounded-lg border border-transparent p-3 focus-visible:ring-2 focus-visible:outline-none'
                   >
@@ -220,10 +225,11 @@ export function CatalogSearch(props: {
         ...product.aliases,
       ].some((value) => value.normalize('NFKC').toLowerCase().includes(term))
     )
-    .map<CatalogLink>((product) => ({
+    .map<CatalogLink & { openInNewTab?: boolean }>((product) => ({
       id: product.id,
       href: product.overviewHref,
       titleKey: product.titleKey,
+      openInNewTab: true,
     }))
 
   for (const link of props.docs) {
@@ -255,6 +261,7 @@ export function CatalogSearch(props: {
             />
             <CatalogNavLink
               link={link}
+              openInNewTab={link.openInNewTab}
               className='hover:bg-muted flex min-h-11 flex-1 items-center gap-2 rounded-md px-2 font-medium'
               onSelect={props.onSelect}
             />

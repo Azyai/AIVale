@@ -103,6 +103,8 @@ export function HeroHeading(props: HeroHeadingProps) {
               <Link
                 to='/products/$productId'
                 params={{ productId: product.id }}
+                target='_blank'
+                rel='noopener noreferrer'
                 className='group border-primary/15 bg-card/75 hover:border-primary/45 hover:bg-card/95 focus-visible:ring-ring flex h-full min-h-26 items-center gap-3 rounded-2xl border p-4 transition-colors focus-visible:ring-2 focus-visible:outline-none sm:flex-wrap xl:flex-nowrap'
               >
                 <ProductIcon id={product.id} />
