@@ -32,7 +32,10 @@ import { useTranslation } from 'react-i18next'
 import type { ProductDefinition } from '@/features/platform-catalog'
 import { cn } from '@/lib/utils'
 
-export type CapabilityProductId = Exclude<ProductDefinition['id'], 'aitoken'>
+export type CapabilityProductId = Exclude<
+  ProductDefinition['id'],
+  'aitoken' | 'model-library'
+>
 
 export function ProductCapabilityVisual(props: {
   id: CapabilityProductId
@@ -50,7 +53,6 @@ export function ProductCapabilityVisual(props: {
         )}
       />
       <div className='relative mx-auto flex min-h-80 w-full max-w-2xl items-center justify-center py-3 sm:min-h-96'>
-        {props.id === 'model-library' && <ModelLibraryVisual />}
         {props.id === 'workbench' && <WorkbenchVisual />}
         {props.id === 'agent-scheduling' && <SchedulingVisual />}
         {props.id === 'datasets' && <DatasetVisual />}
@@ -89,47 +91,6 @@ function ConceptNode(props: {
       <span className='max-w-full text-sm leading-snug font-medium wrap-break-word'>
         {t(props.titleKey)}
       </span>
-    </div>
-  )
-}
-
-function ModelLibraryVisual() {
-  const { t } = useTranslation()
-
-  return (
-    <div className='w-full text-cyan-800 dark:text-cyan-200'>
-      <div className='relative mx-auto mb-8 w-44 sm:w-52'>
-        <div
-          aria-hidden='true'
-          className='absolute inset-0 translate-y-3 -rotate-6 rounded-3xl border border-violet-400/40 bg-violet-500/10'
-        />
-        <div
-          aria-hidden='true'
-          className='absolute inset-0 translate-y-1 rotate-6 rounded-3xl border border-cyan-400/40 bg-cyan-500/10'
-        />
-        <div className='bg-background relative flex aspect-square flex-col items-center justify-center gap-4 rounded-3xl border border-cyan-400/40 shadow-xl shadow-cyan-950/10'>
-          <HugeiconsIcon
-            icon={Layers01Icon}
-            className='size-16'
-            strokeWidth={1.3}
-            aria-hidden='true'
-          />
-          <span className='text-lg font-semibold'>{t('Models')}</span>
-        </div>
-      </div>
-      <div className='relative grid grid-cols-3 gap-2 pt-5 sm:gap-4'>
-        <div
-          aria-hidden='true'
-          className='absolute inset-x-[16.67%] top-0 h-5 rounded-t-xl border-x border-t border-cyan-500/35'
-        />
-        <div
-          aria-hidden='true'
-          className='absolute top-0 left-1/2 h-5 border-l border-cyan-500/35'
-        />
-        <ConceptNode titleKey='Capabilities' icon={AiBrain01Icon} />
-        <ConceptNode titleKey='Pricing' icon={Layers01Icon} />
-        <ConceptNode titleKey='Model API access' icon={ApiIcon} />
-      </div>
     </div>
   )
 }

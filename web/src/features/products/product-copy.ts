@@ -31,18 +31,6 @@ export const PRODUCT_SCOPE = {
         'Compare the plans configured for this site and use the existing wallet and subscription flows.',
     },
   ],
-  'model-library': [
-    {
-      titleKey: 'Compare available models',
-      descriptionKey:
-        'Browse model capabilities and pricing in the Model Square. The site settings determine whether sign-in is required.',
-    },
-    {
-      titleKey: 'Use a model',
-      descriptionKey:
-        'Choose a model and use your API key to send requests through AIToken.',
-    },
-  ],
   workbench: [
     {
       titleKey: 'Workspace management',
@@ -80,7 +68,7 @@ export const PRODUCT_SCOPE = {
     },
   ],
 } as const satisfies Record<
-  ProductDefinition['id'],
+  Exclude<ProductDefinition['id'], 'model-library'>,
   readonly { titleKey: string; descriptionKey: string }[]
 >
 

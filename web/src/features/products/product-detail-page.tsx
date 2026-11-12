@@ -35,6 +35,7 @@ import {
 import { cn } from '@/lib/utils'
 
 import { AITokenLanding } from './aitoken-landing'
+import { ModelLibraryLanding } from './model-library-landing'
 import {
   ProductCapabilityVisual,
   type CapabilityProductId,
@@ -46,6 +47,9 @@ import {
   ProductPortal,
   ProductStage,
 } from './product-portal'
+import { ProductSubnavigation } from './product-subnavigation'
+
+type IndependentProductId = Exclude<CapabilityProductId, 'model-library'>
 
 const PREVIEW_LINKS = {
   workbench: { href: '/agent-demo', titleKey: 'View agent demo' },
@@ -53,13 +57,6 @@ const PREVIEW_LINKS = {
 } as const
 
 const PRODUCT_ACCENTS = {
-  'model-library': {
-    text: 'text-cyan-800 dark:text-cyan-200',
-    surface:
-      'from-cyan-100/80 via-background to-violet-100/50 dark:from-cyan-950/45 dark:via-background dark:to-violet-950/35',
-    border: 'border-cyan-300/70 dark:border-cyan-400/25',
-    wash: 'bg-cyan-500/8',
-  },
   workbench: {
     text: 'text-violet-800 dark:text-violet-200',
     surface:
@@ -84,38 +81,6 @@ const PRODUCT_ACCENTS = {
 } as const
 
 const PRODUCT_PRESENTATION = {
-  'model-library': {
-    benefitKey: 'Find the right model for every idea.',
-    journeyKey: 'From discovery to your first request',
-    steps: [
-      {
-        titleKey: 'Choose a model',
-        descriptionKey:
-          'Browse model capabilities and pricing in the Model Square. The site settings determine whether sign-in is required.',
-      },
-      {
-        titleKey: 'API keys',
-        descriptionKey:
-          'Create an API key in the console and store it securely.',
-      },
-      {
-        titleKey: 'Model API access',
-        descriptionKey:
-          'Choose a model available to your account and configure the gateway address in your API client.',
-      },
-      {
-        titleKey: 'Usage and billing',
-        descriptionKey:
-          'After the request, check usage and charges in the console.',
-      },
-    ],
-    relatedLink: {
-      to: '/products/$productId',
-      params: { productId: 'aitoken' },
-      hash: 'api-access',
-    },
-    relatedTitleKey: 'Connect to the API',
-  },
   workbench: {
     benefitKey: 'A shared home for your Agents.',
     journeyKey: 'From workspace to controlled access',
@@ -191,7 +156,7 @@ const PRODUCT_PRESENTATION = {
     relatedTitleKey: 'Agent workbench',
   },
 } as const satisfies Record<
-  CapabilityProductId,
+  IndependentProductId,
   {
     benefitKey: string
     journeyKey: string
@@ -218,6 +183,10 @@ export function ProductDetailPage(props: { product: ProductDefinition }) {
     return <AITokenLanding product={product} access={access} />
   }
 
+  if (productId === 'model-library') {
+    return <ModelLibraryLanding product={product} />
+  }
+
   const scope = PRODUCT_SCOPE[productId]
   const presentation = PRODUCT_PRESENTATION[productId]
   const accent = PRODUCT_ACCENTS[productId]
@@ -228,9 +197,10 @@ export function ProductDetailPage(props: { product: ProductDefinition }) {
 
   return (
     <ProductPortal fullBleed>
+      <ProductSubnavigation product={product} />
       <header
         className={cn(
-          'relative isolate overflow-hidden border-b border-primary/15 bg-linear-to-br px-5 pt-24 pb-12 sm:px-8 lg:px-12 lg:pt-28 lg:pb-16 2xl:px-16',
+          'relative isolate overflow-hidden border-b border-primary/15 bg-linear-to-br px-5 pt-12 pb-12 sm:px-8 lg:px-12 lg:pt-16 lg:pb-16 2xl:px-16',
           accent.surface
         )}
       >

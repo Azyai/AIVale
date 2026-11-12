@@ -19,14 +19,6 @@ For commercial licensing, please contact support@quantumnous.com
 import { Link } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 
-import {
-  Breadcrumb,
-  BreadcrumbItem,
-  BreadcrumbLink,
-  BreadcrumbList,
-  BreadcrumbPage,
-  BreadcrumbSeparator,
-} from '@/components/ui/breadcrumb'
 import { buttonVariants } from '@/components/ui/button'
 import { PricingSection, TokenFlowTheater } from '@/features/home/components'
 import {
@@ -45,7 +37,8 @@ import { AITokenCapabilities } from './aitoken-capabilities'
 import { AITokenGuide } from './aitoken-guide'
 import { AITokenTools } from './aitoken-tools'
 import { OPERATION_STATUS_KEYS } from './product-copy'
-import { ProductPortal, ProductStage } from './product-portal'
+import { ProductPortal } from './product-portal'
+import { ProductSubnavigation } from './product-subnavigation'
 
 const AITOKEN_ORBIT_LABELS = [
   'OpenAI',
@@ -70,31 +63,15 @@ export function AITokenLanding(props: {
   const { product, access } = props
 
   return (
-    <ProductPortal fullBleed>
+    <ProductPortal fullBleed noWash>
+      <ProductSubnavigation product={product} />
       <section
         aria-labelledby='aitoken-title'
-        className='relative isolate flex min-h-svh w-full flex-col items-center justify-center overflow-hidden px-[5%] pt-36 pb-16 text-center sm:pt-40'
+        className='relative isolate flex min-h-[92vh] w-full flex-col items-center justify-center overflow-hidden px-[5%] pt-24 pb-16 text-center md:pt-28'
       >
         <HeroBrandSystem labels={AITOKEN_ORBIT_LABELS} />
         <HeroParticles />
-        <div className='absolute inset-x-[5%] top-24 z-10 flex items-start justify-between gap-3 text-left sm:top-28'>
-          <Breadcrumb aria-label={t('Breadcrumb')}>
-            <BreadcrumbList>
-              <BreadcrumbItem>
-                <BreadcrumbLink render={<Link to='/products' />}>
-                  {t('Product catalog')}
-                </BreadcrumbLink>
-              </BreadcrumbItem>
-              <BreadcrumbSeparator />
-              <BreadcrumbItem>
-                <BreadcrumbPage>{t(product.titleKey)}</BreadcrumbPage>
-              </BreadcrumbItem>
-            </BreadcrumbList>
-          </Breadcrumb>
-          <ProductStage stage={product.releaseStage} />
-        </div>
-
-        <div className='relative z-10 mx-auto w-full py-8'>
+        <div className='relative z-10 mx-auto w-full'>
           <p className='text-primary mb-9 text-sm font-semibold tracking-[0.3em] sm:tracking-[0.5em]'>
             {t('Enterprise AI compute and Token services')}
           </p>
