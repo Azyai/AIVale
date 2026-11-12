@@ -69,6 +69,8 @@ function ProductSiteLinks(props: {
         <a
           key={link.id}
           href={link.href}
+          target='_blank'
+          rel='noopener noreferrer'
           className={className}
           onClick={props.onSelect}
         >
@@ -226,11 +228,13 @@ export function ProductSiteHeader(props: { product: ProductDefinition }) {
   let authContent = (
     <Link
       to='/sign-in'
-      className={buttonVariants({
-        size: 'sm',
-        className:
-          'bg-foreground text-background hover:bg-foreground/90 h-11 shrink-0 rounded-full px-4 text-sm font-medium 2xl:px-6 2xl:text-base',
-      })}
+      className={cn(
+        buttonVariants({
+          size: 'sm',
+          className:
+            'bg-foreground text-background hover:bg-foreground/90 h-11 shrink-0 rounded-full px-4 text-sm font-medium 2xl:px-6 2xl:text-base',
+        })
+      )}
     >
       {t('Sign in')}
     </Link>
@@ -342,10 +346,12 @@ export function ProductSiteHeader(props: { product: ProductDefinition }) {
             <Link
               to='/sign-in'
               onClick={() => setMobileOpen(false)}
-              className={buttonVariants({
-                className:
-                  'bg-foreground text-background hover:bg-foreground/90 h-11 rounded-full px-6',
-              })}
+              className={cn(
+                buttonVariants({
+                  className:
+                    'bg-foreground text-background hover:bg-foreground/90 h-11 rounded-full px-6',
+                })
+              )}
             >
               {t('Sign in')}
             </Link>
