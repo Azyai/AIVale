@@ -33,12 +33,6 @@ import {
   MODEL_LIBRARY_TASKS,
 } from './model-library-sources'
 import { ProductPortal } from './product-portal'
-import { ProductSubnavigation } from './product-subnavigation'
-
-const LIBRARY_SECTIONS = [
-  { labelKey: 'Community references', hash: 'model-repositories' },
-  { labelKey: 'Deployment services', hash: 'deployment-services' },
-]
 
 const ASSET_LIFECYCLE = [
   {
@@ -72,12 +66,8 @@ export function ModelLibraryLanding(props: { product: ProductDefinition }) {
   )
 
   return (
-    <ProductPortal fullBleed>
-      <ProductSubnavigation
-        product={props.product}
-        sections={LIBRARY_SECTIONS}
-      />
-      <header className='border-primary/15 relative overflow-hidden border-b px-5 py-14 sm:px-8 sm:py-20 lg:px-12 2xl:px-16'>
+    <ProductPortal product={props.product} fullBleed>
+      <header className='border-primary/15 relative overflow-hidden border-b px-5 pt-28 pb-14 sm:px-8 sm:pb-20 md:pt-40 lg:px-12 2xl:px-16'>
         <h1 className='text-4xl leading-tight font-semibold tracking-tight sm:text-5xl'>
           {t('Model library')}
         </h1>
@@ -98,7 +88,7 @@ export function ModelLibraryLanding(props: { product: ProductDefinition }) {
       <section
         id='model-repositories'
         aria-labelledby='model-repositories-heading'
-        className='scroll-mt-36 px-5 py-12 sm:px-8 lg:px-12 2xl:px-16'
+        className='px-5 py-12 sm:px-8 lg:px-12 2xl:px-16'
       >
         <div className='mb-8 flex flex-wrap items-end justify-between gap-5'>
           <div className='max-w-3xl'>
@@ -226,7 +216,7 @@ export function ModelLibraryLanding(props: { product: ProductDefinition }) {
       <section
         id='deployment-services'
         aria-labelledby='deployment-services-heading'
-        className='border-primary/15 scroll-mt-36 border-t px-5 py-12 sm:px-8 sm:py-16 lg:px-12 2xl:px-16'
+        className='border-primary/15 border-t px-5 py-12 sm:px-8 sm:py-16 lg:px-12 2xl:px-16'
       >
         <h2
           id='deployment-services-heading'

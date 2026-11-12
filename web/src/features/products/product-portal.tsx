@@ -37,6 +37,8 @@ import {
 } from '@/features/platform-catalog'
 import { cn } from '@/lib/utils'
 
+import { ProductSiteHeader } from './product-site-header'
+
 const productIcons = {
   aitoken: ApiIcon,
   'model-library': Layers01Icon,
@@ -49,12 +51,20 @@ export function ProductPortal(props: {
   children: ReactNode
   fullBleed?: boolean
   noWash?: boolean
+  product?: ProductDefinition
 }) {
   return (
-    <PublicLayout showMainContainer={false}>
+    <PublicLayout
+      showMainContainer={false}
+      header={
+        props.product ? (
+          <ProductSiteHeader product={props.product} />
+        ) : undefined
+      }
+    >
       <main
         className={cn(
-          'min-h-svh w-full [&_[id]]:scroll-mt-36',
+          'min-h-svh w-full [&_[id]]:scroll-mt-24 md:[&_[id]]:scroll-mt-32',
           !props.noWash &&
             'from-primary/8 via-background to-background bg-linear-to-br',
           !props.fullBleed &&

@@ -47,7 +47,6 @@ import {
   ProductPortal,
   ProductStage,
 } from './product-portal'
-import { ProductSubnavigation } from './product-subnavigation'
 
 type IndependentProductId = Exclude<CapabilityProductId, 'model-library'>
 
@@ -196,11 +195,10 @@ export function ProductDetailPage(props: { product: ProductDefinition }) {
       : null
 
   return (
-    <ProductPortal fullBleed>
-      <ProductSubnavigation product={product} />
+    <ProductPortal product={product} fullBleed>
       <header
         className={cn(
-          'relative isolate overflow-hidden border-b border-primary/15 bg-linear-to-br px-5 pt-12 pb-12 sm:px-8 lg:px-12 lg:pt-16 lg:pb-16 2xl:px-16',
+          'relative isolate overflow-hidden border-b border-primary/15 bg-linear-to-br px-5 pt-24 pb-12 sm:px-8 md:pt-36 lg:px-12 lg:pb-16 2xl:px-16',
           accent.surface
         )}
       >

@@ -38,7 +38,6 @@ import { AITokenGuide } from './aitoken-guide'
 import { AITokenTools } from './aitoken-tools'
 import { OPERATION_STATUS_KEYS } from './product-copy'
 import { ProductPortal } from './product-portal'
-import { ProductSubnavigation } from './product-subnavigation'
 
 const AITOKEN_ORBIT_LABELS = [
   'OpenAI',
@@ -63,8 +62,7 @@ export function AITokenLanding(props: {
   const { product, access } = props
 
   return (
-    <ProductPortal fullBleed noWash>
-      <ProductSubnavigation product={product} />
+    <ProductPortal product={product} fullBleed noWash>
       <section
         aria-labelledby='aitoken-title'
         className='relative isolate flex min-h-[92vh] w-full flex-col items-center justify-center overflow-hidden px-[5%] pt-24 pb-16 text-center md:pt-28'
