@@ -21,6 +21,8 @@ import { useTranslation } from 'react-i18next'
 
 import { PublicLayout } from '@/components/layout'
 import { PageTransition } from '@/components/page-transition'
+import { PRODUCTS } from '@/features/platform-catalog'
+import { ProductSubnavigation } from '@/features/products'
 import { useSystemConfig } from '@/hooks/use-system-config'
 
 import {
@@ -39,7 +41,10 @@ import { useFilters } from './hooks/use-filters'
 import { usePricingData } from './hooks/use-pricing-data'
 import { selectFeaturedModels } from './lib/featured'
 
+const aitokenProduct = PRODUCTS.find((product) => product.id === 'aitoken')
+
 export function Pricing() {
+  if (!aitokenProduct) throw new Error('Missing AIToken product definition')
   const { t } = useTranslation()
   const [selectedModelName, setSelectedModelName] = useState<string | null>(
     null
@@ -164,7 +169,11 @@ export function Pricing() {
   if (isLoading) {
     return (
       <PublicLayout showMainContainer={false}>
-        <div className='mx-auto w-full max-w-[1800px] px-[5%] pt-24 pb-8 md:pt-32 sm:pb-10'>
+        <ProductSubnavigation
+          product={aitokenProduct}
+          activeSection='api-models'
+        />
+        <div className='mx-auto w-full max-w-[1800px] px-[5%] pt-10 pb-8 sm:pb-10 md:pt-16'>
           <LoadingSkeleton viewMode={viewMode} />
         </div>
       </PublicLayout>
@@ -173,6 +182,10 @@ export function Pricing() {
 
   return (
     <PublicLayout showMainContainer={false}>
+      <ProductSubnavigation
+        product={aitokenProduct}
+        activeSection='api-models'
+      />
       <div className='relative'>
         <div
           aria-hidden
@@ -189,10 +202,10 @@ export function Pricing() {
               'linear-gradient(to bottom, black 40%, transparent 100%)',
           }}
         />
-        <PageTransition className='relative mx-auto w-full max-w-[1800px] px-[5%] pt-24 pb-10 md:pt-32 sm:pb-12'>
+        <PageTransition className='relative mx-auto w-full max-w-[1800px] px-[5%] pt-10 pb-10 sm:pb-12 md:pt-16'>
           <header className='max-w-3xl'>
             <h1 className='text-[clamp(2.25rem,5vw,3.5rem)] leading-[1.1] font-bold tracking-tight'>
-              {t('Model Square')}
+              {t('API model catalog')}
             </h1>
             <p className='text-muted-foreground/80 mt-3 max-w-2xl text-sm sm:mt-4 sm:text-base'>
               {t('This site currently has {{count}} models enabled', {
@@ -201,14 +214,14 @@ export function Pricing() {
             </p>
             <p className='text-muted-foreground/60 mt-2 max-w-2xl text-xs leading-relaxed sm:text-sm'>
               {t(
-                'Discover curated AI models, compare pricing and capabilities, and choose the right model for every scenario.'
+                'Explore models callable through AIToken. Compare API capabilities and pricing, then connect with your API key.'
               )}
             </p>
           </header>
 
           {/* Featured strip breaks out of the 90% content width so it reads
               wider than the filter+grid section below (sm+ only). */}
-          <div className='mt-6 sm:mt-8 sm:-mx-[2.5%]'>
+          <div className='mt-6 sm:-mx-[2.5%] sm:mt-8'>
             <FeaturedModels
               models={featuredModels}
               onModelClick={handleModelClick}
@@ -242,7 +255,7 @@ export function Pricing() {
               models={models || []}
               hasActiveFilters={hasActiveFilters}
               onClearFilters={clearFilters}
-              className='hover-scrollbar sticky top-24 hidden max-h-[calc(100dvh-7rem)] self-start overflow-y-auto xl:block'
+              className='hover-scrollbar sticky top-36 hidden max-h-[calc(100dvh-10rem)] self-start overflow-y-auto xl:block'
             />
 
             <main className='min-w-0 space-y-5'>

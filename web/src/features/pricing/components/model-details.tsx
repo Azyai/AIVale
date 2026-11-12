@@ -55,6 +55,8 @@ import {
   formatUptimePct,
   getSuccessRateTextClass,
 } from '@/features/performance-metrics/lib/format'
+import { PRODUCTS } from '@/features/platform-catalog'
+import { ProductSubnavigation } from '@/features/products'
 import { PluginIcon } from '@/features/task-plugins/components/plugin-icon'
 import { getLobeIcon } from '@/lib/lobe-icon'
 import { requireServerSuccess } from '@/lib/server-error-message'
@@ -104,6 +106,8 @@ import { DynamicPricingBreakdown } from './dynamic-pricing-breakdown'
 import { ModelBillingModeBadge } from './model-billing-mode-badge'
 import { ModelDetailsApi } from './model-details-api'
 import { ModelDetailsPerformance } from './model-details-performance'
+
+const aitokenProduct = PRODUCTS.find((product) => product.id === 'aitoken')
 
 // ----------------------------------------------------------------------------
 // Local UI helpers
@@ -1596,6 +1600,7 @@ export function ModelDetailsDrawer(props: ModelDetailsDrawerProps) {
 }
 
 export function ModelDetails() {
+  if (!aitokenProduct) throw new Error('Missing AIToken product definition')
   const { t } = useTranslation()
   const { modelId } = useParams({ from: '/pricing/$modelId/' })
   const search = useSearch({ from: '/pricing/$modelId/' })
@@ -1626,8 +1631,12 @@ export function ModelDetails() {
 
   if (isLoading) {
     return (
-      <PublicLayout>
-        <div className='mx-auto max-w-5xl px-4 sm:px-6'>
+      <PublicLayout showMainContainer={false}>
+        <ProductSubnavigation
+          product={aitokenProduct}
+          activeSection='api-models'
+        />
+        <main className='mx-auto max-w-5xl px-4 pt-10 pb-6 sm:px-6 md:pt-16'>
           <Skeleton className='mb-4 h-5 w-16' />
           <div className='space-y-2'>
             <Skeleton className='h-7 w-64' />
@@ -1644,15 +1653,19 @@ export function ModelDetails() {
               <Skeleton key={`section-${key}`} className='h-24 w-full' />
             ))}
           </div>
-        </div>
+        </main>
       </PublicLayout>
     )
   }
 
   if (!model) {
     return (
-      <PublicLayout>
-        <div className='mx-auto max-w-2xl px-4 text-center sm:px-6'>
+      <PublicLayout showMainContainer={false}>
+        <ProductSubnavigation
+          product={aitokenProduct}
+          activeSection='api-models'
+        />
+        <main className='mx-auto max-w-2xl px-4 pt-10 pb-6 text-center sm:px-6 md:pt-16'>
           <h2 className='mb-1 text-base font-semibold'>
             {t('Model not found')}
           </h2>
@@ -1662,14 +1675,18 @@ export function ModelDetails() {
           <Button onClick={handleBack} variant='outline' size='sm'>
             {t('Back to Models')}
           </Button>
-        </div>
+        </main>
       </PublicLayout>
     )
   }
 
   return (
-    <PublicLayout>
-      <div className='mx-auto max-w-5xl px-4 sm:px-6'>
+    <PublicLayout showMainContainer={false}>
+      <ProductSubnavigation
+        product={aitokenProduct}
+        activeSection='api-models'
+      />
+      <main className='mx-auto max-w-5xl px-4 pt-10 pb-6 sm:px-6 md:pt-16'>
         <Button
           variant='ghost'
           size='sm'
@@ -1696,7 +1713,7 @@ export function ModelDetails() {
             >) || {}
           }
         />
-      </div>
+      </main>
     </PublicLayout>
   )
 }
