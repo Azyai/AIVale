@@ -42,6 +42,7 @@ export type CatalogProduct = ProductDefinition & OperationState
 
 export type PlatformCatalog = {
   products: CatalogProduct[]
+  apiModelsLink: CatalogLink | null
   developerLinks: CatalogLink[]
   consoleLink: CatalogLink | null
   homeLink: CatalogLink | null
@@ -78,20 +79,6 @@ export function resolvePlatformCatalog(
             requiresAuth: !authenticated,
           },
         }
-      case 'model-library':
-        if (!modules.pricing.enabled) {
-          return { ...product, operationStatus: 'disabled', operation: null }
-        }
-        return {
-          ...product,
-          operationStatus: 'available',
-          operation: {
-            id: 'pricing',
-            href: '/pricing',
-            titleKey: 'View models',
-            requiresAuth: modules.pricing.requireAuth && !authenticated,
-          },
-        }
       case 'workbench':
         if (agent.isError || agent.fetchStatus === 'paused') {
           return { ...product, operationStatus: 'unavailable', operation: null }
@@ -113,6 +100,7 @@ export function resolvePlatformCatalog(
             requiresAuth: !authenticated,
           },
         }
+      case 'model-library':
       case 'agent-scheduling':
       case 'datasets':
         return { ...product, operationStatus: 'planned', operation: null }
@@ -155,6 +143,14 @@ export function resolvePlatformCatalog(
 
   return {
     products,
+    apiModelsLink: modules.pricing.enabled
+      ? {
+          id: 'pricing',
+          href: '/pricing',
+          titleKey: 'API model catalog',
+          requiresAuth: modules.pricing.requireAuth && !authenticated,
+        }
+      : null,
     developerLinks,
     consoleLink: modules.console
       ? { id: 'console', href: '/dashboard', titleKey: 'Console' }
