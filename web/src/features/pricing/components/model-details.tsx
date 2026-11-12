@@ -56,7 +56,7 @@ import {
   getSuccessRateTextClass,
 } from '@/features/performance-metrics/lib/format'
 import { PRODUCTS } from '@/features/platform-catalog'
-import { ProductSubnavigation } from '@/features/products'
+import { ProductSiteHeader } from '@/features/products'
 import { PluginIcon } from '@/features/task-plugins/components/plugin-icon'
 import { getLobeIcon } from '@/lib/lobe-icon'
 import { requireServerSuccess } from '@/lib/server-error-message'
@@ -1631,12 +1631,11 @@ export function ModelDetails() {
 
   if (isLoading) {
     return (
-      <PublicLayout showMainContainer={false}>
-        <ProductSubnavigation
-          product={aitokenProduct}
-          activeSection='api-models'
-        />
-        <main className='mx-auto max-w-5xl px-4 pt-10 pb-6 sm:px-6 md:pt-16'>
+      <PublicLayout
+        showMainContainer={false}
+        header={<ProductSiteHeader product={aitokenProduct} />}
+      >
+        <main className='mx-auto max-w-5xl px-4 pt-24 pb-6 sm:px-6 md:pt-36'>
           <Skeleton className='mb-4 h-5 w-16' />
           <div className='space-y-2'>
             <Skeleton className='h-7 w-64' />
@@ -1660,12 +1659,11 @@ export function ModelDetails() {
 
   if (!model) {
     return (
-      <PublicLayout showMainContainer={false}>
-        <ProductSubnavigation
-          product={aitokenProduct}
-          activeSection='api-models'
-        />
-        <main className='mx-auto max-w-2xl px-4 pt-10 pb-6 text-center sm:px-6 md:pt-16'>
+      <PublicLayout
+        showMainContainer={false}
+        header={<ProductSiteHeader product={aitokenProduct} />}
+      >
+        <main className='mx-auto max-w-2xl px-4 pt-24 pb-6 text-center sm:px-6 md:pt-36'>
           <h2 className='mb-1 text-base font-semibold'>
             {t('Model not found')}
           </h2>
@@ -1681,12 +1679,11 @@ export function ModelDetails() {
   }
 
   return (
-    <PublicLayout showMainContainer={false}>
-      <ProductSubnavigation
-        product={aitokenProduct}
-        activeSection='api-models'
-      />
-      <main className='mx-auto max-w-5xl px-4 pt-10 pb-6 sm:px-6 md:pt-16'>
+    <PublicLayout
+      showMainContainer={false}
+      header={<ProductSiteHeader product={aitokenProduct} />}
+    >
+      <main className='mx-auto max-w-5xl px-4 pt-24 pb-6 sm:px-6 md:pt-36'>
         <Button
           variant='ghost'
           size='sm'

@@ -22,7 +22,7 @@ import { useTranslation } from 'react-i18next'
 import { PublicLayout } from '@/components/layout'
 import { PageTransition } from '@/components/page-transition'
 import { PRODUCTS } from '@/features/platform-catalog'
-import { ProductSubnavigation } from '@/features/products'
+import { ProductSiteHeader } from '@/features/products'
 import { useSystemConfig } from '@/hooks/use-system-config'
 
 import {
@@ -168,12 +168,11 @@ export function Pricing() {
 
   if (isLoading) {
     return (
-      <PublicLayout showMainContainer={false}>
-        <ProductSubnavigation
-          product={aitokenProduct}
-          activeSection='api-models'
-        />
-        <div className='mx-auto w-full max-w-[1800px] px-[5%] pt-10 pb-8 sm:pb-10 md:pt-16'>
+      <PublicLayout
+        showMainContainer={false}
+        header={<ProductSiteHeader product={aitokenProduct} />}
+      >
+        <div className='mx-auto w-full max-w-[1800px] px-[5%] pt-24 pb-8 sm:pb-10 md:pt-36'>
           <LoadingSkeleton viewMode={viewMode} />
         </div>
       </PublicLayout>
@@ -181,11 +180,10 @@ export function Pricing() {
   }
 
   return (
-    <PublicLayout showMainContainer={false}>
-      <ProductSubnavigation
-        product={aitokenProduct}
-        activeSection='api-models'
-      />
+    <PublicLayout
+      showMainContainer={false}
+      header={<ProductSiteHeader product={aitokenProduct} />}
+    >
       <div className='relative'>
         <div
           aria-hidden
@@ -202,7 +200,7 @@ export function Pricing() {
               'linear-gradient(to bottom, black 40%, transparent 100%)',
           }}
         />
-        <PageTransition className='relative mx-auto w-full max-w-[1800px] px-[5%] pt-10 pb-10 sm:pb-12 md:pt-16'>
+        <PageTransition className='relative mx-auto w-full max-w-[1800px] px-[5%] pt-24 pb-10 sm:pb-12 md:pt-36'>
           <header className='max-w-3xl'>
             <h1 className='text-[clamp(2.25rem,5vw,3.5rem)] leading-[1.1] font-bold tracking-tight'>
               {t('API model catalog')}
@@ -255,7 +253,7 @@ export function Pricing() {
               models={models || []}
               hasActiveFilters={hasActiveFilters}
               onClearFilters={clearFilters}
-              className='hover-scrollbar sticky top-36 hidden max-h-[calc(100dvh-10rem)] self-start overflow-y-auto xl:block'
+              className='hover-scrollbar sticky top-28 hidden max-h-[calc(100dvh-8rem)] self-start overflow-y-auto xl:block'
             />
 
             <main className='min-w-0 space-y-5'>
