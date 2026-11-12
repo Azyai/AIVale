@@ -23,6 +23,7 @@ type PublicLayoutProps = {
   showMainContainer?: boolean
   navContent?: React.ReactNode
   headerProps?: Omit<PublicHeaderProps, 'navContent'>
+  header?: React.ReactNode
   showThemeSwitch?: boolean
   showAuthButtons?: boolean
   showNotifications?: boolean
@@ -33,15 +34,17 @@ type PublicLayoutProps = {
 export function PublicLayout(props: PublicLayoutProps) {
   return (
     <div className='bg-background text-foreground relative min-h-svh overflow-x-clip dark:bg-transparent'>
-      <PublicHeader
-        navContent={props.navContent}
-        showThemeSwitch={props.showThemeSwitch}
-        showAuthButtons={props.showAuthButtons}
-        showNotifications={props.showNotifications}
-        logo={props.logo}
-        siteName={props.siteName}
-        {...props.headerProps}
-      />
+      {props.header ?? (
+        <PublicHeader
+          navContent={props.navContent}
+          showThemeSwitch={props.showThemeSwitch}
+          showAuthButtons={props.showAuthButtons}
+          showNotifications={props.showNotifications}
+          logo={props.logo}
+          siteName={props.siteName}
+          {...props.headerProps}
+        />
+      )}
 
       {props.showMainContainer !== false ? (
         <main className='container px-4 py-6 pt-24 md:pt-28'>
