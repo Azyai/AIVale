@@ -160,12 +160,14 @@ export function About(props: { productSite?: 'aitoken' } = {}) {
   if (isUrl) {
     return (
       <PublicLayout showMainContainer={false} header={header}>
-        <div className={isAIToken ? 'pt-16 md:pt-24' : undefined}>
+        <div
+          className={isAIToken ? 'pt-[var(--app-header-height)]' : undefined}
+        >
           <iframe
             src={rawContent}
             className={
               isAIToken
-                ? 'h-[calc(100svh-4rem)] w-full border-0 md:h-[calc(100svh-6rem)]'
+                ? 'h-[calc(100svh-var(--app-header-height))] w-full border-0'
                 : 'h-[calc(100vh-3.5rem)] w-full border-0'
             }
             title={t('About')}
@@ -179,7 +181,9 @@ export function About(props: { productSite?: 'aitoken' } = {}) {
   if (contentIsHtml) {
     return (
       <PublicLayout showMainContainer={false} header={header}>
-        <div className={isAIToken ? 'pt-16 md:pt-24' : undefined}>
+        <div
+          className={isAIToken ? 'pt-[var(--app-header-height)]' : undefined}
+        >
           <RichContent
             mode='html'
             htmlVariant='isolated'
