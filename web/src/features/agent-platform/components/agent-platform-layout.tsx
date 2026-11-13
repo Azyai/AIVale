@@ -112,7 +112,7 @@ export function AgentPlatformLayout() {
       className='console-root flex-col'
     >
       <SkipToMain />
-      <AppHeader />
+      <AppHeader productId='workbench' />
       <div className='flex min-h-0 w-full flex-1'>
         {available && <AgentPlatformSidebar />}
         <SidebarInset

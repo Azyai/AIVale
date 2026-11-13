@@ -16,17 +16,12 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { LanguageSwitcher } from '@/components/language-switcher'
-import { NotificationPopover } from '@/components/notification-popover'
-import { ProfileDropdown } from '@/components/profile-dropdown'
-import { ThemeSwitch } from '@/components/theme-switch'
-import { useNotifications } from '@/hooks/use-notifications'
+import { PRODUCTS, type ProductId } from '@/features/platform-catalog'
 
-import { Header } from './header'
-import { PlatformNavigation } from './platform-navigation'
-import { SystemBrand } from './system-brand'
+import { ProductSiteHeader } from './product-site-header'
 
 type AppHeaderProps = {
+  productId?: ProductId
   showTopNav?: boolean
   leftContent?: React.ReactNode
   rightContent?: React.ReactNode
@@ -35,46 +30,25 @@ type AppHeaderProps = {
 }
 
 export function AppHeader({
+  productId = 'aitoken',
   showTopNav = true,
   leftContent,
   rightContent,
   showNotifications = true,
   showProfileDropdown = true,
 }: AppHeaderProps) {
-  const notifications = useNotifications()
+  const product = PRODUCTS.find((item) => item.id === productId)
+  if (!product) throw new Error('Missing application product definition')
 
   return (
-    <Header
-      showSidebarTrigger={false}
-      className='border-primary/15 bg-background/85 dark:bg-background/75'
-    >
-      <div className='me-auto min-w-0 lg:me-2 lg:max-w-40'>
-        <SystemBrand variant='inline' />
-      </div>
-
-      {leftContent ?? (showTopNav && <PlatformNavigation />)}
-
-      {rightContent ?? (
-        <div className='ms-auto flex shrink-0 items-center gap-1'>
-          <div className='hidden lg:block'>
-            <LanguageSwitcher />
-          </div>
-          <ThemeSwitch />
-          {showNotifications && (
-            <NotificationPopover
-              open={notifications.popoverOpen}
-              onOpenChange={notifications.setPopoverOpen}
-              unreadCount={notifications.unreadCount}
-              activeTab={notifications.activeTab}
-              onTabChange={notifications.setActiveTab}
-              notice={notifications.notice}
-              announcements={notifications.announcements}
-              loading={notifications.loading}
-            />
-          )}
-          {showProfileDropdown && <ProfileDropdown />}
-        </div>
-      )}
-    </Header>
+    <ProductSiteHeader
+      product={product}
+      variant='console'
+      showNavigation={showTopNav}
+      navContent={leftContent}
+      rightContent={rightContent}
+      showNotifications={showNotifications}
+      showAuthButtons={showProfileDropdown}
+    />
   )
 }
