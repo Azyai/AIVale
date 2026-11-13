@@ -26,6 +26,7 @@ import {
 import { useEffect } from 'react'
 
 import { NavigationProgress } from '@/components/navigation-progress'
+import { SiteDocumentTitle } from '@/components/site-document-title'
 import { Toaster } from '@/components/ui/sonner'
 import { ThemeCustomizationProvider } from '@/context/theme-customization-provider'
 import { saveAffiliateCode } from '@/features/auth/lib/storage'
@@ -93,6 +94,7 @@ function RootComponent() {
   return (
     <ThemeCustomizationProvider>
       <div className='relative z-10'>
+        <SiteDocumentTitle />
         <div className='tech-atmosphere' aria-hidden />
         <NavigationProgress />
         <Outlet />
