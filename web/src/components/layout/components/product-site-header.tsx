@@ -173,7 +173,7 @@ export function ProductSiteHeader(props: ProductSiteHeaderProps) {
     }
   }
 
-  if (!isAIToken && isConsole) {
+  if (!isAIToken) {
     const operation = catalog.products.find(
       (product) => product.id === props.product.id
     )?.operation
@@ -206,16 +206,11 @@ export function ProductSiteHeader(props: ProductSiteHeaderProps) {
   if (SHOW_SYSTEM_LOGO && usesBrandLockup) {
     brand = (
       <>
-        <span
-          className={cn(
-            'flex shrink-0 items-center transition-transform duration-300 group-hover:scale-105 motion-reduce:transition-none',
-            isConsole ? 'h-10' : 'h-11 md:h-16'
-          )}
-        >
+        <span className='flex h-11 shrink-0 items-center transition-transform duration-300 group-hover:scale-105 motion-reduce:transition-none md:h-16'>
           {loading ? (
             <Skeleton className='h-full w-36 rounded-lg' />
           ) : (
-            <BrandLockup className={isConsole ? 'h-10 md:h-10' : undefined} />
+            <BrandLockup />
           )}
         </span>
         <span className='sr-only'>{systemName}</span>
@@ -224,12 +219,7 @@ export function ProductSiteHeader(props: ProductSiteHeaderProps) {
   } else if (SHOW_SYSTEM_LOGO) {
     brand = (
       <>
-        <span
-          className={cn(
-            'flex size-9 shrink-0 items-center justify-center',
-            !isConsole && 'md:size-14 xl:size-9 2xl:size-14'
-          )}
-        >
+        <span className='flex size-9 shrink-0 items-center justify-center md:size-14 xl:size-9 2xl:size-14'>
           {isAIToken ? (
             <HeaderLogo
               src={logo}
@@ -241,12 +231,7 @@ export function ProductSiteHeader(props: ProductSiteHeaderProps) {
             <BrandOrb className='size-full' />
           )}
         </span>
-        <span
-          className={cn(
-            'max-w-56 truncate text-base font-bold tracking-tight',
-            !isConsole && 'md:max-w-xs md:text-[1.375rem]'
-          )}
-        >
+        <span className='max-w-56 truncate text-base font-bold tracking-tight md:max-w-xs md:text-[1.375rem]'>
           {isAIToken ? systemName : productName}
         </span>
       </>
@@ -274,27 +259,18 @@ export function ProductSiteHeader(props: ProductSiteHeaderProps) {
     <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
       <header
         className={cn(
-          'pointer-events-none top-0',
-          isConsole
-            ? 'sticky z-40 h-[var(--app-header-height)] w-full shrink-0'
-            : 'fixed inset-x-0 z-50'
+          'pointer-events-none top-0 h-[var(--app-header-height)]',
+          isConsole ? 'sticky z-50 w-full shrink-0' : 'fixed inset-x-0 z-50'
         )}
       >
         <div
           className={cn(
-            'pointer-events-auto bg-background/70 border-border/60 backdrop-blur-xl transition-[background-color,border-color,box-shadow] duration-300 motion-reduce:transition-none dark:border-white/15 dark:bg-white/5',
-            isConsole && 'h-full border-b',
-            !isConsole &&
-              scrolled &&
+            'pointer-events-auto bg-background/70 border-border/60 h-full backdrop-blur-xl transition-[background-color,border-color,box-shadow] duration-300 motion-reduce:transition-none dark:border-white/15 dark:bg-white/5',
+            scrolled &&
               'bg-background/90 border-b shadow-[0_1px_16px_-8px_rgba(0,0,0,0.15)] dark:bg-white/10'
           )}
         >
-          <div
-            className={cn(
-              'flex w-full items-center justify-between gap-3 px-5 2xl:px-8',
-              isConsole ? 'h-full' : 'h-16 md:h-24'
-            )}
-          >
+          <div className='flex h-full w-full items-center justify-between gap-3 px-5 2xl:px-8'>
             <Link
               to='/products/$productId'
               params={{ productId: props.product.id }}
@@ -385,7 +361,7 @@ export function ProductSiteHeader(props: ProductSiteHeaderProps) {
         showCloseButton={false}
         className='bg-background/98 inset-0 h-dvh gap-0 border-0 px-8 pb-10 backdrop-blur-2xl motion-reduce:transition-none'
       >
-        <SheetHeader className='flex min-h-16 flex-row items-center justify-between gap-4 px-0 py-2 md:min-h-24'>
+        <SheetHeader className='flex min-h-[var(--app-header-height)] flex-row items-center justify-between gap-4 px-0 py-2'>
           <SheetTitle>{productName}</SheetTitle>
           <SheetClose
             render={<Button variant='ghost' size='icon' className='size-11' />}

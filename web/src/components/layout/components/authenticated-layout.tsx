@@ -18,7 +18,11 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { AnimatedOutlet } from '@/components/page-transition'
 import { SkipToMain } from '@/components/skip-to-main'
-import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar'
+import {
+  SidebarInset,
+  SidebarProvider,
+  SidebarTrigger,
+} from '@/components/ui/sidebar'
 import { LayoutProvider } from '@/context/layout-provider'
 import { SearchProvider } from '@/context/search-provider'
 import { getCookie } from '@/lib/cookies'
@@ -37,10 +41,13 @@ export function AuthenticatedLayout(props: AuthenticatedLayoutProps) {
   return (
     <LayoutProvider>
       <SearchProvider>
-        <SidebarProvider defaultOpen={defaultOpen} className='console-root flex-col'>
+        <SidebarProvider
+          defaultOpen={defaultOpen}
+          className='console-root flex-col'
+        >
           <SkipToMain />
           <AppHeader />
-          <div className='flex min-h-0 w-full flex-1'>
+          <div className='console-content flex min-h-0 w-full flex-1'>
             <AppSidebar />
             <SidebarInset
               className={cn(
@@ -52,7 +59,7 @@ export function AuthenticatedLayout(props: AuthenticatedLayoutProps) {
             >
               {/* Mobile-only sidebar entry (desktop toggles from inside
                   the sidebar footer); keeps the top bar uniform sitewide. */}
-              <div className='flex h-11 shrink-0 items-center border-border/40 border-b px-4 md:hidden'>
+              <div className='border-border/40 flex h-11 shrink-0 items-center border-b px-4 md:hidden'>
                 <SidebarTrigger variant='ghost' className='size-9' />
               </div>
               <div className='flex min-h-0 flex-1 flex-col'>
