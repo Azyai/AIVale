@@ -19,9 +19,10 @@ For commercial licensing, please contact support@quantumnous.com
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 
-import { PublicLayout } from '@/components/layout'
+import { ProductSiteHeader, PublicLayout } from '@/components/layout'
 import { PageTransition } from '@/components/page-transition'
 import { Skeleton } from '@/components/ui/skeleton'
+import { PRODUCTS } from '@/features/platform-catalog'
 
 import {
   MarketShareSection,
@@ -33,14 +34,16 @@ import {
 import { useRankings } from './hooks/use-rankings'
 import type { RankingPeriod } from './types'
 
-const VALID_PERIODS: RankingPeriod[] = ['today', 'week', 'month', 'year']
+const VALID_PERIODS = new Set<RankingPeriod>(['today', 'week', 'month', 'year'])
+const aitokenProduct = PRODUCTS.find((product) => product.id === 'aitoken')
 
 export function Rankings() {
+  if (!aitokenProduct) throw new Error('Missing AIToken product definition')
   const { t } = useTranslation()
   const search = useSearch({ from: '/rankings/' })
   const navigate = useNavigate()
 
-  const period: RankingPeriod = VALID_PERIODS.includes(
+  const period: RankingPeriod = VALID_PERIODS.has(
     search.period as RankingPeriod
   )
     ? (search.period as RankingPeriod)
@@ -57,7 +60,10 @@ export function Rankings() {
   }
 
   return (
-    <PublicLayout showMainContainer={false}>
+    <PublicLayout
+      showMainContainer={false}
+      header={<ProductSiteHeader product={aitokenProduct} />}
+    >
       <div className='relative'>
         <div
           aria-hidden
@@ -77,9 +83,8 @@ export function Rankings() {
         <PageTransition className='relative mx-auto w-full max-w-[1280px] space-y-8 px-3 pt-24 pb-10 sm:px-6 sm:pb-12 md:pt-32 xl:px-8'>
           <RankingsHero period={period} onPeriodChange={handlePeriodChange} />
 
-          {rankingsQuery.isLoading ? (
-            <RankingsLoading />
-          ) : !snapshot ? (
+          {rankingsQuery.isLoading && <RankingsLoading />}
+          {!rankingsQuery.isLoading && !snapshot && (
             <RankingsError
               message={
                 rankingsQuery.error instanceof Error
@@ -87,7 +92,8 @@ export function Rankings() {
                   : t('Unable to load rankings data')
               }
             />
-          ) : (
+          )}
+          {!rankingsQuery.isLoading && snapshot && (
             <>
               <ModelsSection
                 history={snapshot.models_history}

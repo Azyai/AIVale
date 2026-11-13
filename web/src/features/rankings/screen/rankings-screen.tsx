@@ -1,3 +1,7 @@
+import { ArrowExpand02Icon } from '@hugeicons/core-free-icons'
+import { HugeiconsIcon } from '@hugeicons/react'
+import { useQuery } from '@tanstack/react-query'
+import { useNavigate, useSearch } from '@tanstack/react-router'
 /*
 Copyright (C) 2023-2026 QuantumNous
 
@@ -16,19 +20,10 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import {
-  useEffect,
-  useMemo,
-  useState,
-  type ReactNode,
-} from 'react'
-import { useNavigate, useSearch } from '@tanstack/react-router'
-import { useQuery } from '@tanstack/react-query'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowExpand02Icon } from '@hugeicons/core-free-icons'
-import { HugeiconsIcon } from '@hugeicons/react'
 
-import { PublicLayout } from '@/components/layout'
+import { ProductSiteHeader, PublicLayout } from '@/components/layout'
 import {
   Dialog,
   DialogContent,
@@ -36,6 +31,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { PRODUCTS } from '@/features/platform-catalog'
 import { requireServerSuccess } from '@/lib/server-error-message'
 
 import { getRankingRegions, getRankings, getRegionsCatalog } from '../api'
@@ -52,7 +48,6 @@ import type {
 } from '../types'
 import { CountUpNumber } from './count-up-number'
 import { LandmarkIsland } from './landmarks'
-import { signatureFor } from './signatures'
 import {
   ModelRankChart,
   RegionMapChart,
@@ -62,16 +57,14 @@ import {
   UserRankChart,
   VendorShareChart,
 } from './screen-charts'
+import { signatureFor } from './signatures'
 import { useRegionGeo } from './use-region-geo'
 import { useScreenTheme, type ScreenChartTheme } from './use-screen-theme'
+
 import './rankings-screen.css'
 
-const VALID_PERIODS = new Set<RankingPeriod>([
-  'today',
-  'week',
-  'month',
-  'year',
-])
+const VALID_PERIODS = new Set<RankingPeriod>(['today', 'week', 'month', 'year'])
+const aitokenProduct = PRODUCTS.find((product) => product.id === 'aitoken')
 const PERIODS: { id: RankingPeriod; labelKey: string }[] = [
   { id: 'today', labelKey: 'Today' },
   { id: 'week', labelKey: 'Week' },
@@ -325,6 +318,7 @@ function zoomView(
  * dark / system theme.
  */
 export function RankingsScreen() {
+  if (!aitokenProduct) throw new Error('Missing AIToken product definition')
   const { t } = useTranslation()
   const search = useSearch({ from: '/rankings/' })
   const navigate = useNavigate({ from: '/rankings/' })
@@ -512,7 +506,9 @@ export function RankingsScreen() {
             <div className='bsc-map-wrap'>
               <LandmarkIsland
                 entry={islandEntry}
-                hint={t('Hover over the map to see local landmarks and flavors')}
+                hint={t(
+                  'Hover over the map to see local landmarks and flavors'
+                )}
               />
               <RegionMapChart
                 theme={theme}
@@ -566,11 +562,7 @@ export function RankingsScreen() {
             extra={<small>{periodLabel}</small>}
             onZoom={() => setZoomId('vendors')}
           >
-            <VendorShareChart
-              loading={fetching}
-              theme={theme}
-              rows={vendors}
-            />
+            <VendorShareChart loading={fetching} theme={theme} rows={vendors} />
           </Panel>
         </div>
       </>
@@ -596,7 +588,10 @@ export function RankingsScreen() {
     : null
 
   return (
-    <PublicLayout showMainContainer={false}>
+    <PublicLayout
+      showMainContainer={false}
+      header={<ProductSiteHeader product={aitokenProduct} />}
+    >
       <div className='bsc-root'>
         <div className='bsc-screen'>
           <div className='bsc-body'>{body}</div>

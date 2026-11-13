@@ -71,6 +71,7 @@ import { Route as AuthenticatedWalletIndexRouteImport } from './routes/_authenti
 import { Route as AgentPlatformToolsToolRouteImport } from './routes/agent-platform/tools/$tool'
 import { Route as AgentPlatformWWorkspace_idRouteImport } from './routes/agent-platform/w/$workspace_id'
 import { Route as PricingModelIdIndexRouteImport } from './routes/pricing/$modelId/index'
+import { Route as ProductsAitokenAboutRouteImport } from './routes/products/aitoken/about'
 import { Route as AuthenticatedSystemSettingsAuthIndexRouteImport } from './routes/_authenticated/system-settings/auth/index'
 import { Route as AuthenticatedSystemSettingsAuthSectionRouteImport } from './routes/_authenticated/system-settings/auth/$section'
 import { Route as AuthenticatedSystemSettingsBillingIndexRouteImport } from './routes/_authenticated/system-settings/billing/index'
@@ -421,6 +422,11 @@ const PricingModelIdIndexRoute = PricingModelIdIndexRouteImport.update({
   path: '/pricing/$modelId/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ProductsAitokenAboutRoute = ProductsAitokenAboutRouteImport.update({
+  id: '/products/aitoken/about',
+  path: '/products/aitoken/about',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AuthenticatedSystemSettingsAuthIndexRoute =
   AuthenticatedSystemSettingsAuthIndexRouteImport.update({
     id: '/auth/',
@@ -591,6 +597,7 @@ export interface FileRoutesByFullPath {
   '/usage-logs/audit': typeof AuthenticatedUsageLogsAuditRoute
   '/agent-platform/tools/$tool': typeof AgentPlatformToolsToolRoute
   '/agent-platform/w/$workspace_id': typeof AgentPlatformWWorkspace_idRoute
+  '/products/aitoken/about': typeof ProductsAitokenAboutRoute
   '/channels/': typeof AuthenticatedChannelsIndexRoute
   '/dashboard/': typeof AuthenticatedDashboardIndexRoute
   '/keys/': typeof AuthenticatedKeysIndexRoute
@@ -672,6 +679,7 @@ export interface FileRoutesByTo {
   '/usage-logs/audit': typeof AuthenticatedUsageLogsAuditRoute
   '/agent-platform/tools/$tool': typeof AgentPlatformToolsToolRoute
   '/agent-platform/w/$workspace_id': typeof AgentPlatformWWorkspace_idRoute
+  '/products/aitoken/about': typeof ProductsAitokenAboutRoute
   '/channels': typeof AuthenticatedChannelsIndexRoute
   '/dashboard': typeof AuthenticatedDashboardIndexRoute
   '/keys': typeof AuthenticatedKeysIndexRoute
@@ -758,6 +766,7 @@ export interface FileRoutesById {
   '/_authenticated/usage-logs/audit': typeof AuthenticatedUsageLogsAuditRoute
   '/agent-platform/tools/$tool': typeof AgentPlatformToolsToolRoute
   '/agent-platform/w/$workspace_id': typeof AgentPlatformWWorkspace_idRoute
+  '/products/aitoken/about': typeof ProductsAitokenAboutRoute
   '/_authenticated/channels/': typeof AuthenticatedChannelsIndexRoute
   '/_authenticated/dashboard/': typeof AuthenticatedDashboardIndexRoute
   '/_authenticated/keys/': typeof AuthenticatedKeysIndexRoute
@@ -843,6 +852,7 @@ export interface FileRouteTypes {
     | '/usage-logs/audit'
     | '/agent-platform/tools/$tool'
     | '/agent-platform/w/$workspace_id'
+    | '/products/aitoken/about'
     | '/channels/'
     | '/dashboard/'
     | '/keys/'
@@ -924,6 +934,7 @@ export interface FileRouteTypes {
     | '/usage-logs/audit'
     | '/agent-platform/tools/$tool'
     | '/agent-platform/w/$workspace_id'
+    | '/products/aitoken/about'
     | '/channels'
     | '/dashboard'
     | '/keys'
@@ -1009,6 +1020,7 @@ export interface FileRouteTypes {
     | '/_authenticated/usage-logs/audit'
     | '/agent-platform/tools/$tool'
     | '/agent-platform/w/$workspace_id'
+    | '/products/aitoken/about'
     | '/_authenticated/channels/'
     | '/_authenticated/dashboard/'
     | '/_authenticated/keys/'
@@ -1074,6 +1086,7 @@ export interface RootRouteChildren {
   ProductsIndexRoute: typeof ProductsIndexRoute
   RankingsIndexRoute: typeof RankingsIndexRoute
   SetupIndexRoute: typeof SetupIndexRoute
+  ProductsAitokenAboutRoute: typeof ProductsAitokenAboutRoute
   PricingModelIdIndexRoute: typeof PricingModelIdIndexRoute
 }
 
@@ -1513,6 +1526,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PricingModelIdIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/products/aitoken/about': {
+      id: '/products/aitoken/about'
+      path: '/products/aitoken/about'
+      fullPath: '/products/aitoken/about'
+      preLoaderRoute: typeof ProductsAitokenAboutRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_authenticated/system-settings/auth/': {
       id: '/_authenticated/system-settings/auth/'
       path: '/auth'
@@ -1867,6 +1887,7 @@ const rootRouteChildren: RootRouteChildren = {
   ProductsIndexRoute: ProductsIndexRoute,
   RankingsIndexRoute: RankingsIndexRoute,
   SetupIndexRoute: SetupIndexRoute,
+  ProductsAitokenAboutRoute: ProductsAitokenAboutRoute,
   PricingModelIdIndexRoute: PricingModelIdIndexRoute,
 }
 export const routeTree = rootRouteImport

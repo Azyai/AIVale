@@ -20,13 +20,16 @@ import { useQuery } from '@tanstack/react-query'
 import { Construction } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
-import { PublicLayout } from '@/components/layout'
+import { ProductSiteHeader, PublicLayout } from '@/components/layout'
 import { RichContent } from '@/components/rich-content'
 import { Skeleton } from '@/components/ui/skeleton'
+import { PRODUCTS } from '@/features/platform-catalog'
 import { isHttpUrl, isLikelyHtml } from '@/lib/content-format'
 import { requireServerSuccess } from '@/lib/server-error-message'
 
 import { getAboutContent } from './api'
+
+const aitokenProduct = PRODUCTS.find((product) => product.id === 'aitoken')
 
 function EmptyAboutState() {
   const { t } = useTranslation()
@@ -113,8 +116,16 @@ function EmptyAboutState() {
   )
 }
 
-export function About() {
+export function About(props: { productSite?: 'aitoken' } = {}) {
   const { t } = useTranslation()
+  const isAIToken = props.productSite === 'aitoken'
+  if (isAIToken && !aitokenProduct) {
+    throw new Error('Missing AIToken product definition')
+  }
+  const header =
+    isAIToken && aitokenProduct ? (
+      <ProductSiteHeader product={aitokenProduct} />
+    ) : undefined
   const { data, isLoading } = useQuery({
     queryKey: ['about-content'],
     queryFn: async () => requireServerSuccess(await getAboutContent()),
@@ -127,7 +138,7 @@ export function About() {
 
   if (isLoading) {
     return (
-      <PublicLayout>
+      <PublicLayout header={header}>
         <div className='mx-auto flex max-w-4xl flex-col gap-4 py-12'>
           <Skeleton className='h-8 w-[45%]' />
           <Skeleton className='h-4 w-full' />
@@ -140,7 +151,7 @@ export function About() {
 
   if (!hasContent) {
     return (
-      <PublicLayout>
+      <PublicLayout header={header}>
         <EmptyAboutState />
       </PublicLayout>
     )
@@ -148,32 +159,40 @@ export function About() {
 
   if (isUrl) {
     return (
-      <PublicLayout showMainContainer={false}>
-        <iframe
-          src={rawContent}
-          className='h-[calc(100vh-3.5rem)] w-full border-0'
-          title={t('About')}
-          sandbox='allow-forms allow-popups allow-popups-to-escape-sandbox allow-scripts'
-        />
+      <PublicLayout showMainContainer={false} header={header}>
+        <div className={isAIToken ? 'pt-16 md:pt-24' : undefined}>
+          <iframe
+            src={rawContent}
+            className={
+              isAIToken
+                ? 'h-[calc(100svh-4rem)] w-full border-0 md:h-[calc(100svh-6rem)]'
+                : 'h-[calc(100vh-3.5rem)] w-full border-0'
+            }
+            title={t('About')}
+            sandbox='allow-forms allow-popups allow-popups-to-escape-sandbox allow-scripts'
+          />
+        </div>
       </PublicLayout>
     )
   }
 
   if (contentIsHtml) {
     return (
-      <PublicLayout showMainContainer={false}>
-        <RichContent
-          mode='html'
-          htmlVariant='isolated'
-          content={rawContent}
-          className='prose-neutral dark:prose-invert max-w-none'
-        />
+      <PublicLayout showMainContainer={false} header={header}>
+        <div className={isAIToken ? 'pt-16 md:pt-24' : undefined}>
+          <RichContent
+            mode='html'
+            htmlVariant='isolated'
+            content={rawContent}
+            className='prose-neutral dark:prose-invert max-w-none'
+          />
+        </div>
       </PublicLayout>
     )
   }
 
   return (
-    <PublicLayout>
+    <PublicLayout header={header}>
       <div className='mx-auto max-w-6xl px-4 py-8'>
         <RichContent
           mode='markdown'
