@@ -1,0 +1,44 @@
+[
+  {
+    "id": "sanzijing",
+    "name": "三字经",
+    "description": "王应麟《三字经》古文文本。Project Gutenberg #25160；保留来源说明与完整许可。",
+    "filename": "sanzijing.txt",
+    "source_url": "https://www.gutenberg.org/ebooks/25160",
+    "download_url": "/dataset-examples/sanzijing.txt",
+    "size_bytes": 24509,
+    "sha256": "fd8affeb9ad60316249c8e070dde25a660ff86ecfa3c181726a82252bce16db0",
+    "license": "Public domain in the USA; Project Gutenberg License retained in the unmodified source file.",
+    "license_url": "https://www.gutenberg.org/policy/license.html",
+    "language": "zh",
+    "retrieved_on": "2026-11-16"
+  },
+  {
+    "id": "qianziwen",
+    "name": "千字文",
+    "description": "周兴嗣《千字文》古文文本。Project Gutenberg #24075；保留来源说明与完整许可。",
+    "filename": "qianziwen.txt",
+    "source_url": "https://www.gutenberg.org/ebooks/24075",
+    "download_url": "/dataset-examples/qianziwen.txt",
+    "size_bytes": 23429,
+    "sha256": "3c955533a6a188fb51d1025538e5207fe5d0cefdb61b8e39e02c7bdbcd7c7798",
+    "license": "Public domain in the USA; Project Gutenberg License retained in the unmodified source file.",
+    "license_url": "https://www.gutenberg.org/policy/license.html",
+    "language": "zh",
+    "retrieved_on": "2026-11-16"
+  },
+  {
+    "id": "alice",
+    "name": "Alice’s Adventures in Wonderland",
+    "description": "Lewis Carroll 的英文小说。Project Gutenberg #11；保留来源说明与完整许可。",
+    "filename": "alice.txt",
+    "source_url": "https://www.gutenberg.org/ebooks/11",
+    "download_url": "/dataset-examples/alice.txt",
+    "size_bytes": 174311,
+    "sha256": "01b38ea4c710a84bc18d0bd41271a5a1a92b94e97b2812f4dece97d4a694725e",
+    "license": "Public domain in the USA; Project Gutenberg License retained in the unmodified source file.",
+    "license_url": "https://www.gutenberg.org/policy/license.html",
+    "language": "en",
+    "retrieved_on": "2026-11-16"
+  }
+]
