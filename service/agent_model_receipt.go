@@ -6,6 +6,9 @@ import (
 	"encoding/hex"
 	"errors"
 	"math"
+	"net/http"
+	"net/url"
+	"strings"
 	"time"
 
 	"github.com/QuantumNous/new-api/common"
@@ -47,14 +50,18 @@ type AgentModelReceipt struct {
 // AgentModelRelayGuard is installed by the internal broker in a fresh Gin
 // context. No HTTP header, body field, public route or middleware creates it.
 type AgentModelRelayGuard struct {
-	Identity        agenttypes.ModelCallIdentity `json:"-"`
-	ModelName       string                       `json:"-"`
-	PricingHash     string                       `json:"-"`
-	UpperBoundQuota int64                        `json:"-"`
-	MaxOutputTokens uint64                       `json:"-"`
-	ExpiresAt       int64                        `json:"-"`
-	Receipt         AgentModelReceipt            `json:"-"`
-	Revalidate      func(context.Context) error  `json:"-"`
+	Identity            agenttypes.ModelCallIdentity `json:"-"`
+	ModelName           string                       `json:"-"`
+	PricingHash         string                       `json:"-"`
+	UpperBoundQuota     int64                        `json:"-"`
+	MaxInputTokens      uint64                       `json:"-"` // Zero for request-priced calls.
+	MaxCompletionTokens uint64                       `json:"-"` // Provider-wide bound, including reasoning.
+	MaxOutputTokens     uint64                       `json:"-"`
+	UsageUnverified     bool                         `json:"-"`
+	DispatchAttempted   bool                         `json:"-"`
+	ExpiresAt           int64                        `json:"-"`
+	Receipt             AgentModelReceipt            `json:"-"`
+	Revalidate          func(context.Context) error  `json:"-"`
 }
 
 func BindAgentModelRelay(c *gin.Context, guard *AgentModelRelayGuard) {
@@ -84,6 +91,155 @@ func ObserveAgentModelResponse(c *gin.Context) {
 	if guard := agentModelRelayGuard(c); guard != nil {
 		guard.Receipt.RespondedAt = time.Now().UnixMilli()
 	}
+}
+
+// A token-priced call must not treat locally estimated usage as a provider
+// receipt. Keep its reservation for reconciliation if usage is missing.
+func MarkAgentModelUsageUnverified(c *gin.Context) {
+	if guard := agentModelRelayGuard(c); guard != nil && guard.MaxInputTokens > 0 {
+		guard.UsageUnverified = true
+	}
+}
+
+// Set immediately before the transport call: errors and malformed responses
+// after this point cannot prove the provider did not perform billable work.
+func MarkAgentModelDispatchAttempted(c *gin.Context) {
+	if guard := agentModelRelayGuard(c); guard != nil {
+		guard.DispatchAttempted = true
+	}
+}
+
+func RetainAgentModelReservationAfterDispatch(c *gin.Context, info *relaycommon.RelayInfo) bool {
+	guard := agentModelRelayGuard(c)
+	if guard == nil || !guard.DispatchAttempted {
+		return false
+	}
+	_ = enforceAgentModelSettlementBudget(c, info, -1)
+	return true
+}
+
+func validAgentModelTokenUsage(c *gin.Context, usage *dto.Usage, params billingexpr.TokenParams) bool {
+	guard := agentModelRelayGuard(c)
+	if guard == nil || guard.MaxInputTokens == 0 {
+		return true
+	}
+	if guard.UsageUnverified || usage == nil || usage.BillingUsage != nil {
+		return false
+	}
+	if usage.TotalTokens < 0 || uint64(usage.TotalTokens) > guard.MaxInputTokens+guard.MaxCompletionTokens {
+		return false
+	}
+	input := []int{usage.PromptTokens, usage.InputTokens, usage.PromptCacheHitTokens,
+		usage.PromptTokensDetails.CachedTokens, usage.PromptTokensDetails.CachedCreationTokens,
+		usage.PromptTokensDetails.CacheWriteTokens, usage.PromptTokensDetails.TextTokens,
+		usage.PromptTokensDetails.AudioTokens, usage.PromptTokensDetails.ImageTokens,
+		usage.ClaudeCacheCreation5mTokens, usage.ClaudeCacheCreation1hTokens}
+	output := []int{usage.CompletionTokens, usage.OutputTokens, usage.CompletionTokenDetails.TextTokens,
+		usage.CompletionTokenDetails.AudioTokens, usage.CompletionTokenDetails.ImageTokens, usage.CompletionTokenDetails.ReasoningTokens}
+	if usage.InputTokensDetails != nil {
+		d := usage.InputTokensDetails
+		input = append(input, d.CachedTokens, d.CachedCreationTokens, d.CacheWriteTokens, d.TextTokens, d.AudioTokens, d.ImageTokens)
+	}
+	cachedDetails := []*dto.CachedTokenDetails{usage.PromptTokensDetails.CachedTokensDetails}
+	if usage.InputTokensDetails != nil {
+		cachedDetails = append(cachedDetails, usage.InputTokensDetails.CachedTokensDetails)
+	}
+	for _, details := range cachedDetails {
+		if details == nil {
+			continue
+		}
+		for _, n := range []*int{details.TextTokens, details.ImageTokens, details.AudioTokens} {
+			if n != nil && (*n < 0 || uint64(*n) > guard.MaxInputTokens) {
+				return false
+			}
+		}
+	}
+	if usage.OutputTokensDetails != nil {
+		d := usage.OutputTokensDetails
+		output = append(output, d.TextTokens, d.AudioTokens, d.ImageTokens, d.ReasoningTokens)
+	}
+	for _, n := range input {
+		if n < 0 || uint64(n) > guard.MaxInputTokens {
+			return false
+		}
+	}
+	for _, n := range output {
+		if n < 0 || uint64(n) > guard.MaxCompletionTokens {
+			return false
+		}
+	}
+	for _, n := range []float64{params.P, params.Len, params.CR, params.CC, params.CC1h, params.Img, params.ImgCR, params.AI} {
+		if math.IsNaN(n) || math.IsInf(n, 0) || n < 0 || n > float64(guard.MaxInputTokens) {
+			return false
+		}
+	}
+	for _, n := range []float64{params.C, params.ImgO, params.AO} {
+		if math.IsNaN(n) || math.IsInf(n, 0) || n < 0 || n > float64(guard.MaxCompletionTokens) {
+			return false
+		}
+	}
+	return true
+}
+
+// The quoted token bound is specific to the official DeepSeek endpoint and
+// exact model. Validate both the initially selected channel and the final
+// channel immediately before dispatch, so routing cannot change the guarantee.
+func agentModelChannelSupported(c *gin.Context, info *relaycommon.RelayInfo, guard *AgentModelRelayGuard) bool {
+	previousChannel := info.ChannelMeta
+	info.InitChannelMeta(c)
+	defer func() { info.ChannelMeta = previousChannel }()
+	if len(info.ParamOverride) != 0 || info.ChannelSetting.SystemPrompt != "" ||
+		model_setting.GetGlobalSettings().PassThroughRequestEnabled ||
+		ShouldChatCompletionsUseResponsesGlobal(info.ChannelId, info.ChannelType, info.OriginModelName) || !AgentModelFixedPriceSupported(c, info) {
+		return false
+	}
+	mapping := common.GetContextKeyString(c, constant.ContextKeyChannelModelMapping)
+	if guard.MaxInputTokens == 0 {
+		return info.ChannelType == constant.ChannelTypeOpenAI && !info.ChannelSetting.PassThroughBodyEnabled && len(info.HeadersOverride) == 0 && mapping == ""
+	}
+	if guard.ModelName != "deepseek-flash" || info.ChannelType != constant.ChannelTypeDeepSeek ||
+		strings.TrimSuffix(info.ChannelBaseUrl, "/") != "https://api.deepseek.com" ||
+		guard.MaxInputTokens != 1048576 || guard.MaxCompletionTokens != 393216 ||
+		info.ChannelSetting.Proxy != "" || common.TLSInsecureSkipVerify ||
+		guard.Receipt.ChannelID > 0 && guard.Receipt.ChannelID != int64(info.ChannelId) {
+		return false
+	}
+	proxy, err := http.ProxyFromEnvironment(&http.Request{URL: &url.URL{Scheme: "https", Host: "api.deepseek.com"}})
+	if err != nil || proxy != nil {
+		return false
+	}
+	if mapping != "" {
+		var values map[string]string
+		if common.Unmarshal([]byte(mapping), &values) != nil || values[guard.ModelName] != "" && values[guard.ModelName] != guard.ModelName {
+			return false
+		}
+	}
+	if len(info.HeadersOverride) != 0 {
+		if len(info.HeadersOverride) != 1 {
+			return false
+		}
+		if _, ok := info.HeadersOverride["*"]; !ok {
+			return false
+		}
+		for name, values := range c.Request.Header {
+			if !strings.EqualFold(name, "Content-Type") && !strings.EqualFold(name, "Authorization") || len(values) != 1 {
+				return false
+			}
+		}
+		if c.Request.Header.Get("Content-Type") != "application/json" {
+			return false
+		}
+	}
+	// The broker validates a constrained JSON request and must run it through
+	// the ordinary typed converter. A channel's passthrough preference applies
+	// to other requests, but not this internal capability. Copy only this
+	// request's setting after validating the complete channel identity.
+	if info.ChannelSetting.PassThroughBodyEnabled {
+		setting := info.ChannelSetting
+		setting.PassThroughBodyEnabled = false
+		common.SetContextKey(c, constant.ContextKeyChannelSetting, setting)
+	}
+	return true
 }
 
 // AgentModelFixedPriceSupported checks the existing gateway surcharge rules.
@@ -129,9 +285,8 @@ func sanitizeAgentModelError(apiErr *types.NewAPIError) *types.NewAPIError {
 	return types.NewErrorWithStatusCode(errors.New("agent model request failed"), code, apiErr.StatusCode, types.ErrOptionWithSkipRetry())
 }
 
-// AgentModelPriceSnapshotHash binds every effective pricing input of the
-// supported constant request-price leaf; estimates and token counts are not
-// price inputs for that leaf.
+// AgentModelPriceSnapshotHash binds the effective pricing inputs. Request
+// quantities and their bound are separately bound by the broker capability.
 func AgentModelPriceSnapshotHash(snapshot *billingexpr.BillingSnapshot) (string, error) {
 	if snapshot == nil {
 		return "", errors.New("agent model pricing unavailable")
@@ -151,6 +306,28 @@ func AgentModelPriceSnapshotHash(snapshot *billingexpr.BillingSnapshot) (string,
 	return hex.EncodeToString(digest[:]), nil
 }
 
+// PrepareAgentModelPreconsume verifies the admitted price before touching the
+// wallet, then reserves the complete capability bound rather than the ordinary
+// gateway's prompt-only estimate. Settlement returns any unused reservation.
+func PrepareAgentModelPreconsume(c *gin.Context, info *relaycommon.RelayInfo) error {
+	guard := agentModelRelayGuard(c)
+	if guard == nil {
+		return nil
+	}
+	if info == nil || guard.Revalidate == nil || guard.ExpiresAt <= time.Now().UnixMilli() ||
+		c.Request.Context().Err() != nil || guard.UpperBoundQuota <= 0 || guard.UpperBoundQuota > int64(common.MaxQuota) ||
+		info.QuotaClamp != nil || info.PriceData.FreeModel || info.PriceData.QuotaToPreConsume < 0 ||
+		int64(info.PriceData.QuotaToPreConsume) > guard.UpperBoundQuota || guard.Revalidate(c.Request.Context()) != nil {
+		return errors.New("agent model pricing unavailable")
+	}
+	hash, err := AgentModelPriceSnapshotHash(info.TieredBillingSnapshot)
+	if err != nil || hash != guard.PricingHash || !AgentModelFixedPriceSupported(c, info) {
+		return errors.New("agent model pricing changed")
+	}
+	info.PriceData.QuotaToPreConsume = int(guard.UpperBoundQuota)
+	return nil
+}
+
 // PrepareAgentModelRelay runs before any pre-consume or upstream dispatch.
 // The deliberately narrow first transport rejects features whose output or
 // tool expansion cannot be established from the admitted request.
@@ -159,10 +336,11 @@ func PrepareAgentModelRelay(c *gin.Context, info *relaycommon.RelayInfo) error {
 	if guard == nil {
 		return nil
 	}
-	if info == nil || common.BatchUpdateEnabled || common.RedisEnabled || common.MemoryCacheEnabled || common.DebugEnabled || model_setting.GetGrokSettings().ViolationDeductionEnabled ||
+	if info == nil || common.BatchUpdateEnabled || common.RedisEnabled || common.MemoryCacheEnabled || common.DebugEnabled ||
+		guard.ModelName != "deepseek-flash" && model_setting.GetGrokSettings().ViolationDeductionEnabled ||
 		guard.ExpiresAt <= time.Now().UnixMilli() || c.Request.Context().Err() != nil ||
 		info.RequestId != guard.Identity.GatewayRequestID || int64(info.UserId) != guard.Identity.ExecutionUserID ||
-		int64(info.TokenId) != guard.Identity.FundingTokenID || int64(info.TokenTeamId) != guard.Identity.TeamID ||
+		info.IsAccountWallet != guard.Identity.WalletFunding || int64(info.TokenId) != guard.Identity.FundingTokenID || int64(info.TokenTeamId) != guard.Identity.FundingTeamID() ||
 		info.OriginModelName != guard.ModelName || info.IsStream || info.UsingGroup == "auto" {
 		return errors.New("agent model relay unavailable")
 	}
@@ -171,18 +349,14 @@ func PrepareAgentModelRelay(c *gin.Context, info *relaycommon.RelayInfo) error {
 		len(request.Tools) != 0 || request.N != nil && *request.N != 1 || request.Stream != nil && *request.Stream {
 		return errors.New("agent model request rejected")
 	}
-	previousChannel := info.ChannelMeta
-	info.InitChannelMeta(c)
-	defer func() { info.ChannelMeta = previousChannel }()
-	if info.ChannelType != constant.ChannelTypeOpenAI || len(info.ParamOverride) != 0 || len(info.HeadersOverride) != 0 ||
-		common.GetContextKeyString(c, constant.ContextKeyChannelModelMapping) != "" ||
-		info.ChannelSetting.SystemPrompt != "" || info.ChannelSetting.PassThroughBodyEnabled ||
-		model_setting.GetGlobalSettings().PassThroughRequestEnabled ||
-		ShouldChatCompletionsUseResponsesGlobal(info.ChannelId, info.ChannelType, info.OriginModelName) || !AgentModelFixedPriceSupported(c, info) {
+	if !agentModelChannelSupported(c, info, guard) {
 		return errors.New("agent model channel unsupported")
 	}
+	previousChannel := info.ChannelMeta
+	info.InitChannelMeta(c)
 	info.ForcePreConsume = true
 	guard.Receipt = AgentModelReceipt{GatewayRequestID: info.RequestId, ChannelID: int64(info.ChannelId), FundingState: "unknown", TokenState: "unknown", PricingSnapshotHash: guard.PricingHash}
+	info.ChannelMeta = previousChannel
 	return nil
 }
 
@@ -198,10 +372,11 @@ func CheckAgentModelRelayBilling(c *gin.Context, info *relaycommon.RelayInfo) er
 	}
 	hash, err := AgentModelPriceSnapshotHash(info.TieredBillingSnapshot)
 	if err != nil || hash != guard.PricingHash || guard.ExpiresAt <= time.Now().UnixMilli() || c.Request.Context().Err() != nil ||
-		info.QuotaClamp != nil || info.PriceData.QuotaToPreConsume < 0 || int64(info.PriceData.QuotaToPreConsume) != guard.UpperBoundQuota {
+		info.QuotaClamp != nil || info.PriceData.QuotaToPreConsume < 0 || int64(info.PriceData.QuotaToPreConsume) != guard.UpperBoundQuota ||
+		info.Billing == nil || int64(info.FinalPreConsumedQuota) != guard.UpperBoundQuota {
 		return errors.New("agent model pricing changed")
 	}
-	if !AgentModelFixedPriceSupported(c, info) {
+	if !agentModelChannelSupported(c, info, guard) {
 		return errors.New("agent model surcharge unsupported")
 	}
 	preconsume := int64(info.FinalPreConsumedQuota)
@@ -229,11 +404,14 @@ func enforceAgentModelSettlementBudget(c *gin.Context, info *relaycommon.RelayIn
 	}
 	if session, ok := info.Billing.(*BillingSession); ok {
 		session.mu.Lock()
-		if session.preConsumedQuota > 0 && session.tokenConsumed == session.preConsumedQuota && !session.refunded {
+		if session.preConsumedQuota > 0 && (info.IsAccountWallet || session.tokenConsumed == session.preConsumedQuota) && !session.refunded {
 			preconsume := int64(session.preConsumedQuota)
 			guard.Receipt.PreconsumeQuota = &preconsume
 			guard.Receipt.FundingSource = session.funding.Source()
 			guard.Receipt.FundingState, guard.Receipt.TokenState = "applied", "applied"
+			if info.IsAccountWallet {
+				guard.Receipt.TokenState = "not_applicable"
+			}
 		}
 		session.mu.Unlock()
 	}
@@ -260,7 +438,10 @@ func observeAgentModelSettlement(c *gin.Context, info *relaycommon.RelayInfo, ac
 	} else if settleErr == nil && actualQuota == 0 && guard.UpperBoundQuota == 0 {
 		guard.Receipt.FundingState, guard.Receipt.TokenState = "applied", "applied"
 	}
-	if settleErr == nil && guard.Receipt.FundingState == "applied" && guard.Receipt.TokenState == "applied" && actualQuota >= 0 {
+	if info.IsAccountWallet {
+		guard.Receipt.TokenState = "not_applicable"
+	}
+	if settleErr == nil && guard.Receipt.FundingState == "applied" && (guard.Receipt.TokenState == "applied" || info.IsAccountWallet && guard.Receipt.TokenState == "not_applicable") && actualQuota >= 0 {
 		quota := int64(actualQuota)
 		guard.Receipt.ActualQuota, guard.Receipt.SettledAt = &quota, time.Now().UnixMilli()
 	}
