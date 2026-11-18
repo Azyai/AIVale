@@ -479,7 +479,7 @@ export function OverviewDashboard() {
   const requestCount = Number(user?.request_count ?? 0)
   const remainQuota = Number(user?.quota ?? 0)
   const usedQuota = Number(user?.used_quota ?? 0)
-  const isAdmin = Boolean(user?.role && user.role >= ROLE.ADMIN)
+  const isPlatformAdmin = user?.role === ROLE.SUPER_ADMIN
 
   const apiKeysQuery = useQuery({
     queryKey: ['dashboard', 'overview', 'api-keys'],
@@ -563,8 +563,8 @@ export function OverviewDashboard() {
   )
 
   const visibleQuickActions = useMemo(
-    () => quickActions.filter((action) => !action.adminOnly || isAdmin),
-    [isAdmin, quickActions]
+    () => quickActions.filter((action) => !action.adminOnly || isPlatformAdmin),
+    [isPlatformAdmin, quickActions]
   )
 
   const heroSignals = useMemo<HeroSignal[]>(
@@ -615,7 +615,10 @@ export function OverviewDashboard() {
   const setupGuideExpanded =
     manualSetupGuideExpanded ?? (setupStatusReady && !setupComplete)
   const showLeftContentPanels =
-    isAdmin || showApiInfoPanel || showAnnouncementsPanel || showFAQPanel
+    isPlatformAdmin ||
+    showApiInfoPanel ||
+    showAnnouncementsPanel ||
+    showFAQPanel
   const showContentPanels = showLeftContentPanels || showUptimePanel
 
   const handleSetupGuideToggle = () => {
@@ -808,7 +811,7 @@ export function OverviewDashboard() {
                       'lg:grid-cols-2'
                   )}
                 >
-                  {isAdmin && (
+                  {isPlatformAdmin && (
                     <CardStaggerItem className='lg:col-span-2'>
                       <PerformanceHealthPanel />
                     </CardStaggerItem>
