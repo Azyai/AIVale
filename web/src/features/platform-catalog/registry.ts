@@ -25,17 +25,20 @@ export const PRODUCT_GROUPS = [
 export type ProductGroupId = (typeof PRODUCT_GROUPS)[number]['id']
 export type ProductId =
   | 'aitoken'
+  | 'compute'
   | 'model-library'
   | 'workbench'
   | 'agent-scheduling'
   | 'datasets'
+  | 'knowledge'
 
-export type ReleaseStage = 'available' | 'limited' | 'planned'
+export type ReleaseStage = 'available' | 'limited' | 'planned' | 'offline'
 
 export const RELEASE_STAGE_LABEL_KEYS: Record<ReleaseStage, string> = {
-  available: 'Available',
+  available: 'Open for use',
   limited: 'Limited availability',
   planned: 'Planned',
+  offline: 'Offline rental available',
 }
 
 export type ProductDefinition = {
@@ -71,9 +74,9 @@ export const PRODUCTS: readonly ProductDefinition[] = [
     group: 'models',
     titleKey: 'Model library',
     descriptionKey:
-      'Discover model assets, versions, weights, and licenses for deployment.',
+      'Explore domain model capabilities and external model resources.',
     overviewHref: '/products/model-library',
-    releaseStage: 'planned',
+    releaseStage: 'available',
     aliases: [
       'Model assets',
       '模型库',
@@ -89,17 +92,17 @@ export const PRODUCTS: readonly ProductDefinition[] = [
     titleKey: 'Agent workbench',
     descriptionKey: 'Manage workspaces, members, and agent access.',
     overviewHref: '/products/workbench',
-    releaseStage: 'limited',
+    releaseStage: 'available',
     aliases: ['Workspace', '智能体工作台', '智慧體工作台', '工作区', '工作區'],
   },
   {
     id: 'agent-scheduling',
     group: 'agents',
-    titleKey: 'Agent scheduling',
+    titleKey: 'Resource library',
     descriptionKey:
-      'Plan task triggers and manage agent runs when scheduling opens.',
+      'Give your Agents reusable expertise, precise tools and connected services.',
     overviewHref: '/products/agent-scheduling',
-    releaseStage: 'planned',
+    releaseStage: 'available',
     aliases: [
       'Agent execution',
       'Agent 智能调度',
@@ -113,30 +116,79 @@ export const PRODUCTS: readonly ProductDefinition[] = [
     group: 'data',
     titleKey: 'Datasets',
     descriptionKey:
-      'Organize data for retrieval and evaluation in a future release.',
+      'Manage text datasets, import files, and keep every version in your workspace.',
     overviewHref: '/products/datasets',
-    releaseStage: 'planned',
+    releaseStage: 'limited',
     aliases: ['Dataset Center', '数据集', '資料集'],
   },
+  {
+    id: 'knowledge',
+    group: 'data',
+    titleKey: 'RAG system',
+    descriptionKey:
+      'Import documents, choose splitting strategies and retrieve source passages for Agents.',
+    overviewHref: '/products/knowledge',
+    releaseStage: 'available',
+    aliases: [
+      'RAG',
+      'Knowledge',
+      '知识库',
+      '知識庫',
+      '文档拆分',
+      'Document splitting',
+    ],
+  },
+  {
+    id: 'compute',
+    group: 'models',
+    titleKey: 'Compute scheduling platform',
+    descriptionKey: 'Explore GPU rental products for AI training, inference, and development.',
+    overviewHref: '/products/compute',
+    releaseStage: 'offline',
+    aliases: ['GPU rental', 'GPU compute', '算力租赁', '显卡租赁', '算力调度'],
+  },
 ]
+
+// Public demo scope is independent of historical routes and runtime access.
+export const PUBLIC_PRODUCT_IDS: readonly ProductId[] = [
+  'aitoken',
+  'model-library',
+  'workbench',
+  'agent-scheduling',
+  'knowledge',
+  'compute',
+]
+
+export const PUBLIC_PRODUCTS = PRODUCTS.filter((product) =>
+  PUBLIC_PRODUCT_IDS.includes(product.id)
+)
+
+export const SHOW_BUSINESS_HALL_IN_DEMO = false
 
 export const BUSINESS_AREAS = [
   {
     id: 'tasks',
     titleKey: 'Task center',
-    descriptionKey: 'Follow requests, runs, and delivery.',
+    descriptionKey:
+      'Define requests, follow delivery, and accept completed work.',
+    releaseStage: 'planned',
+  },
+  {
+    id: 'runs',
+    titleKey: 'Run history',
+    descriptionKey: 'Inspect real Agent and workflow executions.',
     releaseStage: 'planned',
   },
   {
     id: 'dispatch',
     titleKey: 'Dispatch console',
-    descriptionKey: 'Set up triggers and track scheduling history.',
+    descriptionKey: 'Choose a published Agent or workflow to run.',
     releaseStage: 'planned',
   },
   {
     id: 'approvals',
     titleKey: 'Approval center',
-    descriptionKey: 'Review actions that require approval.',
+    descriptionKey: 'Review workflow content waiting for your decision.',
     releaseStage: 'planned',
   },
   {

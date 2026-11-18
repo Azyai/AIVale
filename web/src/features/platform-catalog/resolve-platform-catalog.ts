@@ -20,7 +20,11 @@ import { isAgentPlatformAvailable } from '@/features/agent-platform/queries'
 import { isHttpUrl } from '@/lib/content-format'
 import { parseHeaderNavModulesFromStatus } from '@/lib/nav-modules'
 
-import { PRODUCTS, type ProductDefinition } from './registry'
+import {
+  PUBLIC_PRODUCTS,
+  SHOW_BUSINESS_HALL_IN_DEMO,
+  type ProductDefinition,
+} from './registry'
 
 export type CatalogLink = {
   id: string
@@ -63,7 +67,7 @@ export function resolvePlatformCatalog(
   agent: AgentCapabilitySnapshot
 ): PlatformCatalog {
   const modules = parseHeaderNavModulesFromStatus(status)
-  const products = PRODUCTS.map<CatalogProduct>((product) => {
+  const products = PUBLIC_PRODUCTS.map<CatalogProduct>((product) => {
     switch (product.id) {
       case 'aitoken':
         if (!modules.console) {
@@ -80,6 +84,7 @@ export function resolvePlatformCatalog(
           },
         }
       case 'workbench':
+      case 'knowledge':
         if (agent.isError || agent.fetchStatus === 'paused') {
           return { ...product, operationStatus: 'unavailable', operation: null }
         }
@@ -94,16 +99,47 @@ export function resolvePlatformCatalog(
           ...product,
           operationStatus: 'available',
           operation: {
-            id: 'agent-platform',
-            href: '/agent-platform',
-            titleKey: 'Open workbench',
+            id: product.id === 'knowledge' ? 'knowledge' : 'agent-platform',
+            href: product.id === 'knowledge' ? '/knowledge' : '/agent-platform',
+            titleKey:
+              product.id === 'knowledge' ? 'Open RAG system' : 'Open workbench',
             requiresAuth: !authenticated,
           },
         }
-      case 'model-library':
       case 'agent-scheduling':
+        return {
+          ...product,
+          operationStatus: 'available',
+          operation: {
+            id: 'resource-library',
+            href: '/resources',
+            titleKey: 'Resource Hall',
+          },
+        }
       case 'datasets':
+        if (agent.isError || agent.fetchStatus === 'paused') {
+          return { ...product, operationStatus: 'unavailable', operation: null }
+        }
+        if (!agent.isFetchedAfterMount || !agent.isSuccess) {
+          return { ...product, operationStatus: 'checking', operation: null }
+        }
+        if (!isAgentPlatformAvailable(agent)) {
+          return { ...product, operationStatus: 'disabled', operation: null }
+        }
+        return {
+          ...product,
+          operationStatus: 'available',
+          operation: {
+            id: 'datasets',
+            href: '/dataset-center',
+            titleKey: 'Manage datasets',
+            requiresAuth: !authenticated,
+          },
+        }
+      case 'compute':
         return { ...product, operationStatus: 'planned', operation: null }
+      case 'model-library':
+        return { ...product, operationStatus: 'disabled', operation: null }
     }
   })
 
@@ -160,6 +196,6 @@ export function resolvePlatformCatalog(
       ? { id: 'about', href: '/about', titleKey: 'About' }
       : null,
     showProducts: modules.products !== false,
-    showBusiness: modules.business !== false,
+    showBusiness: SHOW_BUSINESS_HALL_IN_DEMO && modules.business !== false,
   }
 }

@@ -20,6 +20,8 @@ export {
   BUSINESS_AREAS,
   PRODUCTS,
   PRODUCT_GROUPS,
+  PUBLIC_PRODUCTS,
+  PUBLIC_PRODUCT_IDS,
   RELEASE_STAGE_LABEL_KEYS,
   type ProductDefinition,
   type ProductGroupId,
