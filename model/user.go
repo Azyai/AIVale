@@ -29,8 +29,10 @@ var userSortColumns = map[string]string{
 }
 
 type UserSortOptions struct {
-	SortBy    string
-	SortOrder string
+	SortBy       string
+	SortOrder    string
+	OperatorID   int
+	OperatorRole int
 }
 
 func NewUserSortOptions(sortBy string, sortOrder string) UserSortOptions {
@@ -77,49 +79,53 @@ func resolveUserSortOptions(sortOptions []UserSortOptions) UserSortOptions {
 // User if you add sensitive fields, don't forget to clean them in setupLogin function.
 // Otherwise, the sensitive information will be saved on local storage in plain text!
 type User struct {
-	Id                   int                        `json:"id"`
-	Username             string                     `json:"username" gorm:"unique;index" validate:"max=20"`
-	Password             string                     `json:"password" gorm:"not null;" validate:"min=8,max=128"`
-	HasPassword          bool                       `json:"-" gorm:"-:all"`
-	OriginalPassword     string                     `json:"original_password" gorm:"-:all"` // this field is only for Password change verification, don't save it to database!
-	DisplayName          string                     `json:"display_name" gorm:"index" validate:"max=20"`
-	Role                 int                        `json:"role" gorm:"type:int;default:1"`   // admin, common
-	Status               int                        `json:"status" gorm:"type:int;default:1"` // enabled, disabled
-	Email                string                     `json:"email" gorm:"index" validate:"max=50"`
-	GitHubId             string                     `json:"github_id" gorm:"column:github_id;index"`
-	DiscordId            string                     `json:"discord_id" gorm:"column:discord_id;index"`
-	OidcId               string                     `json:"oidc_id" gorm:"column:oidc_id;index"`
-	WeChatId             string                     `json:"wechat_id" gorm:"column:wechat_id;index"`
-	TelegramId           string                     `json:"telegram_id" gorm:"column:telegram_id;index"`
-	VerificationCode     string                     `json:"verification_code" gorm:"-:all"`                         // this field is only for Email verification, don't save it to database!
-	AccessToken          *string                    `json:"-" gorm:"type:char(32);column:access_token;uniqueIndex"` // Deprecated: 旧版面板访问令牌，仅在升级后的过渡期内使用；删除 users.access_token 列时一并移除。
-	AccessTokenCreatedAt *int64                     `json:"-" gorm:"type:bigint;column:access_token_created_at"`    // Deprecated: 旧版面板访问令牌，仅在升级后的过渡期内使用；删除 users.access_token 列时一并移除。
-	Quota                int                        `json:"quota" gorm:"type:int;default:0"`
-	UsedQuota            int                        `json:"used_quota" gorm:"type:int;default:0;column:used_quota"` // used quota
-	RequestCount         int                        `json:"request_count" gorm:"type:int;default:0;"`               // request number
-	Group                string                     `json:"group" gorm:"type:varchar(64);default:'default'"`
-	AffCode              string                     `json:"aff_code" gorm:"type:varchar(32);column:aff_code;uniqueIndex"`
-	AffCount             int                        `json:"aff_count" gorm:"type:int;default:0;column:aff_count"`
-	AffQuota             int                        `json:"aff_quota" gorm:"type:int;default:0;column:aff_quota"`           // 邀请剩余额度
-	AffHistoryQuota      int                        `json:"aff_history_quota" gorm:"type:int;default:0;column:aff_history"` // 邀请历史额度
-	InviterId            int                        `json:"inviter_id" gorm:"type:int;column:inviter_id;index"`
-	DeletedAt            gorm.DeletedAt             `gorm:"index"`
-	LinuxDOId            string                     `json:"linux_do_id" gorm:"column:linux_do_id;index"`
-	Setting              string                     `json:"setting" gorm:"type:text;column:setting"`
-	Remark               string                     `json:"remark,omitempty" gorm:"type:varchar(255)" validate:"max=255"`
+	SiteID               int            `json:"site_id" gorm:"type:bigint;index;not null;default:0"`
+	Id                   int            `json:"id"`
+	Username             string         `json:"username" gorm:"unique;index" validate:"max=20"`
+	Password             string         `json:"password" gorm:"not null;" validate:"min=8,max=128"`
+	HasPassword          bool           `json:"-" gorm:"-:all"`
+	OriginalPassword     string         `json:"original_password" gorm:"-:all"` // this field is only for Password change verification, don't save it to database!
+	DisplayName          string         `json:"display_name" gorm:"index" validate:"max=20"`
+	Role                 int            `json:"role" gorm:"type:int;default:1"`                 // admin, common
+	ParentUserID         int            `json:"parent_user_id" gorm:"index;not null;default:0"` // 0为平台直属，其他值引用组织管理员
+	OrganizationName     string         `json:"organization_name" gorm:"type:varchar(128);not null;default:''" validate:"max=128"`
+	Status               int            `json:"status" gorm:"type:int;default:1"` // enabled, disabled
+	Email                string         `json:"email" gorm:"index" validate:"max=50"`
+	GitHubId             string         `json:"github_id" gorm:"column:github_id;index"`
+	DiscordId            string         `json:"discord_id" gorm:"column:discord_id;index"`
+	OidcId               string         `json:"oidc_id" gorm:"column:oidc_id;index"`
+	WeChatId             string         `json:"wechat_id" gorm:"column:wechat_id;index"`
+	TelegramId           string         `json:"telegram_id" gorm:"column:telegram_id;index"`
+	VerificationCode     string         `json:"verification_code" gorm:"-:all"`                         // this field is only for Email verification, don't save it to database!
+	AccessToken          *string        `json:"-" gorm:"type:char(32);column:access_token;uniqueIndex"` // Deprecated: 旧版面板访问令牌，仅在升级后的过渡期内使用；删除 users.access_token 列时一并移除。
+	AccessTokenCreatedAt *int64         `json:"-" gorm:"type:bigint;column:access_token_created_at"`    // Deprecated: 旧版面板访问令牌，仅在升级后的过渡期内使用；删除 users.access_token 列时一并移除。
+	Quota                int            `json:"quota" gorm:"type:bigint;default:0"`
+	UsedQuota            int            `json:"used_quota" gorm:"type:bigint;default:0;column:used_quota"` // used quota
+	RequestCount         int            `json:"request_count" gorm:"type:int;default:0;"`                  // request number
+	Group                string         `json:"group" gorm:"type:varchar(64);default:'default'"`
+	AffCode              string         `json:"aff_code" gorm:"type:varchar(32);column:aff_code;uniqueIndex"`
+	AffCount             int            `json:"aff_count" gorm:"type:int;default:0;column:aff_count"`
+	AffQuota             int            `json:"aff_quota" gorm:"type:bigint;default:0;column:aff_quota"`           // 邀请剩余额度
+	AffHistoryQuota      int            `json:"aff_history_quota" gorm:"type:bigint;default:0;column:aff_history"` // 邀请历史额度
+	InviterId            int            `json:"inviter_id" gorm:"type:int;column:inviter_id;index"`
+	DeletedAt            gorm.DeletedAt `gorm:"index"`
+	LinuxDOId            string         `json:"linux_do_id" gorm:"column:linux_do_id;index"`
+	Setting              string         `json:"setting" gorm:"type:text;column:setting"`
+	Remark               string         `json:"remark,omitempty" gorm:"type:varchar(255)" validate:"max=255"`
 	// Geographic attribution maintained by admins, used to aggregate usage on
 	// the public rankings map. Names must match the shipped GeoJSON labels.
-	Province             string                     `json:"province" gorm:"type:varchar(64);default:''" validate:"max=64"`
-	City                 string                     `json:"city" gorm:"type:varchar(64);default:''" validate:"max=64"`
-	StripeCustomer       string                     `json:"stripe_customer" gorm:"type:varchar(64);column:stripe_customer;index"`
-	CreatedAt            int64                      `json:"created_at" gorm:"autoCreateTime;column:created_at"`
-	LastLoginAt          int64                      `json:"last_login_at" gorm:"default:0;column:last_login_at"`
-	AuthVersion          int64                      `json:"-" gorm:"type:bigint;not null;default:1;column:auth_version"`
-	AdminPermissions     map[string]map[string]bool `json:"admin_permissions,omitempty" gorm:"-:all"`
+	Province         string                     `json:"province" gorm:"type:varchar(64);default:''" validate:"max=64"`
+	City             string                     `json:"city" gorm:"type:varchar(64);default:''" validate:"max=64"`
+	StripeCustomer   string                     `json:"stripe_customer" gorm:"type:varchar(64);column:stripe_customer;index"`
+	CreatedAt        int64                      `json:"created_at" gorm:"autoCreateTime;column:created_at"`
+	LastLoginAt      int64                      `json:"last_login_at" gorm:"default:0;column:last_login_at"`
+	AuthVersion      int64                      `json:"-" gorm:"type:bigint;not null;default:1;column:auth_version"`
+	AdminPermissions map[string]map[string]bool `json:"admin_permissions,omitempty" gorm:"-:all"`
 }
 
 func (user *User) ToBaseUser() *UserBase {
 	cache := &UserBase{
+		SiteID:      user.SiteID,
 		Id:          user.Id,
 		Group:       user.Group,
 		Quota:       user.Quota,
@@ -258,9 +264,9 @@ func generateDefaultSidebarConfigForRole(userRole int) string {
 		// 管理员可以访问管理员区域，但不能访问系统设置
 		defaultConfig["admin"] = map[string]any{
 			"enabled":    true,
-			"channel":    true,
-			"models":     true,
-			"redemption": true,
+			"channel":    false,
+			"models":     false,
+			"redemption": false,
 			"user":       true,
 			"setting":    false, // 管理员不能访问系统设置
 		}
@@ -417,15 +423,19 @@ func GetAllUsers(pageInfo *common.PageInfo, sortOptions ...UserSortOptions) (use
 	}()
 
 	// Get total count within transaction
-	err = tx.Unscoped().Model(&User{}).Count(&total).Error
+	order := resolveUserSortOptions(sortOptions)
+	query := tx.Unscoped().Model(&User{})
+	if order.OperatorID > 0 {
+		query = ManagedUsersScope(query, order.OperatorID, order.OperatorRole)
+	}
+	err = query.Count(&total).Error
 	if err != nil {
 		tx.Rollback()
 		return nil, 0, err
 	}
 
 	// Get paginated users within same transaction
-	order := resolveUserSortOptions(sortOptions)
-	err = order.Apply(tx.Unscoped()).Limit(pageInfo.GetPageSize()).Offset(pageInfo.GetStartIdx()).Omit("password", "access_token").Find(&users).Error
+	err = order.Apply(query).Limit(pageInfo.GetPageSize()).Offset(pageInfo.GetStartIdx()).Omit("password", "access_token").Find(&users).Error
 	if err != nil {
 		tx.Rollback()
 		return nil, 0, err
@@ -457,6 +467,10 @@ func SearchUsers(keyword string, group string, role *int, status *int, startIdx 
 
 	// 构建基础查询
 	query := tx.Unscoped().Model(&User{})
+	order := resolveUserSortOptions(sortOptions)
+	if order.OperatorID > 0 {
+		query = ManagedUsersScope(query, order.OperatorID, order.OperatorRole)
+	}
 
 	// 构建搜索条件
 	likeCondition := "username LIKE ? OR email LIKE ? OR display_name LIKE ?"
@@ -493,7 +507,6 @@ func SearchUsers(keyword string, group string, role *int, status *int, startIdx 
 	}
 
 	// 获取分页数据
-	order := resolveUserSortOptions(sortOptions)
 	err = order.Apply(query.Omit("password", "access_token")).Limit(num).Offset(startIdx).Find(&users).Error
 	if err != nil {
 		tx.Rollback()
@@ -533,7 +546,7 @@ func GetSelfUserById(id int) (*User, error) {
 		HasPassword bool `gorm:"column:has_password"`
 	}
 	err := DB.Model(&User{}).Select([]string{
-		"id", "username", "display_name", "role", "status", "email",
+		"id", "username", "display_name", "role", "status", "email", "parent_user_id", "organization_name", "site_id",
 		"github_id", "discord_id", "oidc_id", "wechat_id", "telegram_id",
 		"group", "quota", "used_quota", "request_count", "aff_code", "aff_count",
 		"aff_quota", "aff_history", "inviter_id", "linux_do_id", "setting",
@@ -544,12 +557,16 @@ func GetSelfUserById(id int) (*User, error) {
 	return &profile.User, err
 }
 
-func GetUserIdByAffCode(affCode string) (int, error) {
+func GetUserIdByAffCode(affCode string, siteIDs ...int) (int, error) {
 	if affCode == "" {
 		return 0, errors.New("affCode 为空！")
 	}
 	var user User
-	err := DB.Select("id").First(&user, "aff_code = ?", affCode).Error
+	query := DB.Select("id")
+	if len(siteIDs) > 0 {
+		query = query.Where("site_id = ?", siteIDs[0])
+	}
+	err := query.First(&user, "aff_code = ?", affCode).Error
 	return user.Id, err
 }
 
@@ -718,7 +735,7 @@ func (user *User) finishInsert(inviterId int) {
 		}
 	}
 
-	if common.QuotaForNewUser > 0 {
+	if user.Quota > 0 && common.QuotaForNewUser > 0 {
 		RecordLog(user.Id, LogTypeSystem, fmt.Sprintf("新用户注册赠送 %s", logger.LogQuota(common.QuotaForNewUser)))
 	}
 	if inviterId != 0 && operation_setting.IsPaymentComplianceConfirmed() {
@@ -837,6 +854,9 @@ func (user *User) UpdateWithTx(tx *gorm.DB, updatePassword bool) error {
 		}
 	}
 	if err = tx.Model(&current).Omit(
+		"site_id",
+		"parent_user_id",
+		"organization_name",
 		"access_token",
 		"quota",
 		"used_quota",
@@ -882,12 +902,13 @@ func (user *User) EditWithTx(tx *gorm.DB, updatePassword bool) error {
 
 	newUser := *user
 	updates := map[string]any{
-		"username":     newUser.Username,
-		"display_name": newUser.DisplayName,
-		"group":        newUser.Group,
-		"remark":       newUser.Remark,
-		"province":     newUser.Province,
-		"city":         newUser.City,
+		"username":          newUser.Username,
+		"display_name":      newUser.DisplayName,
+		"group":             newUser.Group,
+		"remark":            newUser.Remark,
+		"province":          newUser.Province,
+		"city":              newUser.City,
+		"organization_name": newUser.OrganizationName,
 	}
 	if updatePassword {
 		updates["password"] = newUser.Password
@@ -949,8 +970,8 @@ func (user *User) ClearBinding(bindingType string) error {
 	return updateUserCache(*user)
 }
 
-func (user *User) Delete() (int64, error) {
-	return user.delete(nil)
+func (user *User) Delete(operatorIDs ...int) (int64, error) {
+	return user.delete(nil, operatorIDs...)
 }
 
 func DeleteUserForSession(identity AuthSessionIdentity) (int64, error) {
@@ -958,13 +979,28 @@ func DeleteUserForSession(identity AuthSessionIdentity) (int64, error) {
 	return user.delete(&identity)
 }
 
-func (user *User) delete(identity *AuthSessionIdentity) (int64, error) {
+func (user *User) delete(identity *AuthSessionIdentity, operatorIDs ...int) (int64, error) {
 	if user.Id == 0 {
 		return 0, errors.New("id 为空！")
 	}
 	var nextAuthVersion int64
 	var revokedAccessTokens int64
 	if err := DB.Transaction(func(tx *gorm.DB) error {
+		if err := lockAccountHierarchy(tx); err != nil {
+			return err
+		}
+		if err := RequireAccountWithoutChildrenTx(tx, user.Id); err != nil {
+			return err
+		}
+		if len(operatorIDs) > 0 {
+			allowed, err := CanManageAccount(tx, operatorIDs[0], user.Id)
+			if err != nil {
+				return err
+			}
+			if !allowed {
+				return ErrAccountManagementDenied
+			}
+		}
 		if identity != nil {
 			if err := ValidateAuthSessionWithTx(tx, *identity); err != nil {
 				return err
@@ -986,6 +1022,11 @@ func (user *User) delete(identity *AuthSessionIdentity) (int64, error) {
 		if err != nil {
 			return err
 		}
+		// A deleted leaf no longer belongs to an administrator's live tree.
+		// Funding receipts keep its immutable user ID for financial history.
+		if err := SetAccountParentTx(tx, user, 0); err != nil {
+			return err
+		}
 		return tx.Delete(user).Error
 	}); err != nil {
 		return 0, err
@@ -999,7 +1040,7 @@ func (user *User) delete(identity *AuthSessionIdentity) (int64, error) {
 	return revokedAccessTokens, invalidateUserCache(user.Id)
 }
 
-func (user *User) HardDelete() (int64, error) {
+func (user *User) HardDelete(operatorIDs ...int) (int64, error) {
 	if user.Id == 0 {
 		return 0, errors.New("id 为空！")
 	}
@@ -1007,6 +1048,21 @@ func (user *User) HardDelete() (int64, error) {
 	var deletedAuthVersion int64
 	var revokedAccessTokens int64
 	err := DB.Transaction(func(tx *gorm.DB) error {
+		if err := lockAccountHierarchy(tx); err != nil {
+			return err
+		}
+		if err := RequireAccountWithoutChildrenTx(tx, user.Id); err != nil {
+			return err
+		}
+		if len(operatorIDs) > 0 {
+			allowed, err := CanManageAccount(tx, operatorIDs[0], user.Id)
+			if err != nil {
+				return err
+			}
+			if !allowed {
+				return ErrAccountManagementDenied
+			}
+		}
 		var err error
 		deletedAuthVersion, err = IncrementUserAuthVersionWithTx(tx, user.Id)
 		if err != nil {
@@ -1022,6 +1078,9 @@ func (user *User) HardDelete() (int64, error) {
 			}
 		}
 		if err := deleteUserAuthenticationData(tx, user.Id); err != nil {
+			return err
+		}
+		if err := tx.Where("descendant_id = ?", user.Id).Delete(&AccountHierarchyEdge{}).Error; err != nil {
 			return err
 		}
 		return tx.Unscoped().Delete(user).Error
@@ -1191,13 +1250,16 @@ func IsTelegramIdAlreadyTaken(telegramId string) bool {
 	return DB.Unscoped().Where("telegram_id = ?", telegramId).Find(&User{}).RowsAffected == 1
 }
 
-func ResetUserPasswordByEmail(email string, password string) error {
+func ResetUserPasswordByEmail(email string, password string, siteIDs ...int) error {
 	if email == "" || password == "" {
 		return errors.New("邮箱地址或密码为空！")
 	}
 	user, err := GetUniqueUserByEmail(email)
 	if err != nil {
 		return err
+	}
+	if len(siteIDs) > 0 && user.SiteID != siteIDs[0] {
+		return ErrEmailNotFound
 	}
 	hashedPassword, err := common.HashAccountPassword(password)
 	if err != nil {
@@ -1228,7 +1290,7 @@ func IsAdmin(userId int) bool {
 		common.SysLog("no such user " + err.Error())
 		return false
 	}
-	return user.Role >= common.RoleAdminUser
+	return user.Role >= common.RoleRootUser
 }
 
 // ValidateAccessToken resolves a legacy plaintext access token. After the
@@ -1254,17 +1316,10 @@ func ValidateAccessToken(token string) (*User, error) {
 	return user, nil
 }
 
-// GetUserQuota gets quota from Redis first, falls back to DB if needed
+// GetUserQuota always reads the database; cached funds cannot authorize spending.
 func GetUserQuota(id int, fromDB bool) (quota int, err error) {
-	if !fromDB && common.RedisEnabled {
-		return getUserQuotaCache(id)
-	}
-	err = DB.Model(&User{}).Where("id = ?", id).Select("quota").Find(&quota).Error
-	if err != nil {
-		return 0, err
-	}
-
-	return quota, nil
+	err = DB.Model(&User{}).Where("id = ?", id).Select("quota").Take(&quota).Error
+	return quota, err
 }
 
 func GetUserUsedQuota(id int) (quota int, err error) {
@@ -1343,30 +1398,17 @@ func GetUserSetting(id int, fromDB bool) (settingMap dto.UserSetting, err error)
 	return userBase.GetSetting(), nil
 }
 
-func IncreaseUserQuota(id int, quota int, db bool) (err error) {
-	if quota < 0 {
-		return errors.New("quota 不能为负数！")
-	}
+func IncreaseUserQuota(id int, quota int, db bool) error {
 	if err := common.ValidateWalletQuota(quota); err != nil {
 		return err
 	}
-	if !db && common.BatchUpdateEnabled {
-		addNewRecord(BatchUpdateTypeUserQuota, id, quota)
-		gopool.Go(func() {
-			if err := cacheIncrUserQuota(id, int64(quota)); err != nil {
-				common.SysLog("failed to increase user quota: " + err.Error())
-			}
-		})
+	if quota == 0 {
 		return nil
 	}
 	if err := increaseUserQuota(id, quota); err != nil {
 		return err
 	}
-	gopool.Go(func() {
-		if err := cacheIncrUserQuota(id, int64(quota)); err != nil {
-			common.SysLog("failed to increase user quota: " + err.Error())
-		}
-	})
+	_ = cacheIncrUserQuota(id, int64(quota))
 	return nil
 }
 
@@ -1390,29 +1432,30 @@ func increaseUserQuota(id int, quota int) (err error) {
 	return ErrWalletQuotaLimitExceeded
 }
 
-func DecreaseUserQuota(id int, quota int, db bool) (err error) {
-	if quota < 0 {
-		return errors.New("quota 不能为负数！")
-	}
-	gopool.Go(func() {
-		err := cacheDecrUserQuota(id, int64(quota))
-		if err != nil {
-			common.SysLog("failed to decrease user quota: " + err.Error())
-		}
-	})
-	if !db && common.BatchUpdateEnabled {
-		addNewRecord(BatchUpdateTypeUserQuota, id, -quota)
-		return nil
-	}
-	return decreaseUserQuota(id, quota)
-}
-
-func decreaseUserQuota(id int, quota int) (err error) {
-	err = DB.Model(&User{}).Where("id = ?", id).Update("quota", gorm.Expr("quota - ?", quota)).Error
-	if err != nil {
+func DecreaseUserQuota(id int, quota int, db bool) error {
+	if err := common.ValidateWalletQuota(quota); err != nil {
 		return err
 	}
-	return err
+	if quota == 0 {
+		return nil
+	}
+	if err := decreaseUserQuota(id, quota); err != nil {
+		return err
+	}
+	_ = cacheDecrUserQuota(id, int64(quota))
+	return nil
+}
+
+// Final metered usage may exceed the reservation; persist that debt immediately.
+func decreaseUserQuota(id int, quota int) error {
+	result := DB.Model(&User{}).Where("id = ? AND quota >= ?", id, -common.MaxWalletQuota+quota).Update("quota", gorm.Expr("quota - ?", quota))
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected != 1 {
+		return errors.New("wallet debit failed: missing user or balance limit")
+	}
+	return nil
 }
 
 func DeltaUpdateUserQuota(id int, delta int) (err error) {
