@@ -25,5 +25,18 @@ export function parseAppSearch(searchString: string): Record<string, unknown> {
     const values = new URLSearchParams(searchString).getAll('q')
     if (values.length === 1) search.q = values[0]
   }
+  // Asset and workspace IDs are signed-int64 decimal strings. Router JSON parsing
+  // would turn small IDs into numbers and round large IDs before validation.
+  for (const field of ['workspace_id', 'dataset_id', 'version_id']) {
+    if (!Object.hasOwn(search, field)) continue
+    const values = new URLSearchParams(searchString).getAll(field)
+    if (values.length === 1) {
+      const raw = values[0]
+      // The default stringifier JSON-quotes numeric-looking strings. Remove
+      // exactly that wrapper without parsing the decimal through a JS number.
+      const quotedDecimal = /^"([1-9][0-9]*)"$/.exec(raw)
+      search[field] = quotedDecimal?.[1] ?? raw
+    } else delete search[field]
+  }
   return search
 }
