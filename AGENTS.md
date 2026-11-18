@@ -39,6 +39,19 @@ This is an AI API gateway/proxy built with Go. It aggregates 40+ upstream AI pro
 
 ## Rules
 
+### Current AIVale accounts and billing (2026-11-17)
+
+- All new consumption uses the initiating user's personal wallet and existing usage prices. Subscriptions, packages and shared team wallets no longer fund new requests; preserve historical records and late settlement compatibility.
+- Role 100 is the platform operator and alone has global administration and unrestricted quota adjustment. Role 10 is an organization administrator: manage only descendants in `parent_user_id`/`account_hierarchy_edges`, including subordinate administrators. Never infer account ownership from invitation or team membership.
+- Organization allocations atomically debit the operator's personal wallet and credit a descendant; recoveries debit the descendant's available wallet balance and credit the operator. Allocation requires an enabled target; recovery also permits disabled, non-deleted descendants. Require an idempotent request ID, current ownership checks, SQL balance enforcement and a durable transfer receipt; Redis/batch state must not authorize spending. Never expose an upstream operator's wallet balance to a subordinate.
+- Upgrade via additive schema migration and unique wallet-conversion receipts. Preserve subscription/order history; convert valid current unused finite quota without outstanding reset-cycle entitlements and team wallet balances to the recorded personal recipient. Unvalued or invalid records, including paid future reset-cycle entitlements without immutable purchase snapshots, require explicit root reconciliation. Drain old workers and flush legacy quota batches before starting the new version; do not run old and new billing writers together.
+
+### Current AIVale database environment (2026-11-15)
+
+- The user designated the remote MySQL application database `new-api`. Application updates are incremental on that database. Automated acceptance runs only in newly owned local isolated databases; never create remote test databases or run fixtures against the application database. Preserve previous local demonstration databases as historical data, without importing them over remote records.
+- Remote deployment must be incremental. Never restore the local database over a remote database, truncate existing tables, or overwrite conflicting records. Apply additive schema changes and explicit, idempotent data imports with identity mapping and conflict reporting; keep existing remote data authoritative.
+- Obtain the private configuration path and designated target database names before connecting remotely. Do not print credentials, target production data for tests, or infer permission to reset shared databases. Historical results remain historical evidence and do not establish current or remote acceptance; preserve engine compatibility without claiming checks that were not performed.
+
 ### AIVale repository hygiene
 
 - Follow [the project documentation index](docs/project/README.md): 01–06 define AIVale product boundaries, Agent execution, adapters/jobs, architecture, data and security conventions; 07–09 define testing, Git commits and repository hygiene. Read the applicable topics before implementation; planned capabilities are not implemented merely because they appear in these documents.
