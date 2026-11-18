@@ -198,6 +198,7 @@ export function transformApiKeyToFormDefaults(
     auto_groups: autoGroups,
     cross_group_retry: !!apiKey.cross_group_retry,
     tokenCount: 1,
-    scope: ((apiKey as { team_id?: number }).team_id ?? 0) > 0 ? 'team' : 'personal',
+    scope:
+      ((apiKey as { team_id?: number }).team_id ?? 0) > 0 ? 'team' : 'personal',
   }
 }
