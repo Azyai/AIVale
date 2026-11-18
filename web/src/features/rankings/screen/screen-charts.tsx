@@ -16,10 +16,10 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { useEffect, useMemo, useRef, type ReactNode } from 'react'
-import { useTranslation } from 'react-i18next'
 import * as echarts from 'echarts'
 import type { EChartsOption } from 'echarts'
+import { useEffect, useMemo, useRef, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 
 import { formatTokens } from '../lib/format'
 import type {
@@ -32,6 +32,7 @@ import type {
   VendorRanking,
 } from '../types'
 import { useEChart } from './use-echart'
+import { CHINA_MAP_KEY } from './use-region-geo'
 import type { ScreenChartTheme } from './use-screen-theme'
 
 /** Apply alpha to a normalized `#rrggbb` / `rgba(...)` color. */
@@ -44,7 +45,10 @@ function withAlpha(color: string, alpha: number): string {
   }
   const m = color.match(/^rgba?\(([^)]+)\)$/i)
   if (m) {
-    const parts = m[1].split(/[,\s/]+/).filter(Boolean).map(Number)
+    const parts = m[1]
+      .split(/[,\s/]+/)
+      .filter(Boolean)
+      .map(Number)
     if (parts.length >= 3 && parts.slice(0, 3).every(Number.isFinite)) {
       return `rgba(${parts[0]}, ${parts[1]}, ${parts[2]}, ${alpha})`
     }
@@ -310,7 +314,11 @@ export function VendorShareChart(props: {
           roseType: 'radius',
           radius: ['18%', '64%'],
           center: ['50%', '46%'],
-          label: { color: props.theme.textMain, fontSize: 11, formatter: '{d}%' },
+          label: {
+            color: props.theme.textMain,
+            fontSize: 11,
+            formatter: '{d}%',
+          },
           labelLine: {
             lineStyle: { color: withAlpha(props.theme.textSub, 0.4) },
           },
@@ -367,7 +375,7 @@ export function TokenTrendChart(props: {
     if (!historyKey) return undefined
     const parsed = JSON.parse(historyKey) as [
       Array<[string, string, number]>,
-      string[]
+      string[],
     ]
     return {
       points: parsed[0].map(([label, model, tokens]) => ({
@@ -567,13 +575,31 @@ export function ConcentrationGauges(props: {
     })
     const option: EChartsOption = {
       series: [
-        gauge('25%', props.theme.up, props.modelTop10, t('Top 10 Model Concentration')),
-        gauge('50%', props.theme.accent, props.userTop10, t('Top 10 User Concentration')),
+        gauge(
+          '25%',
+          props.theme.up,
+          props.modelTop10,
+          t('Top 10 Model Concentration')
+        ),
+        gauge(
+          '50%',
+          props.theme.accent,
+          props.userTop10,
+          t('Top 10 User Concentration')
+        ),
         gauge('75%', props.theme.warn, props.topVendor, t('Top Vendor Share')),
       ],
     }
     setOption(option)
-  }, [empty, props.modelTop10, props.userTop10, props.topVendor, props.theme, setOption, t])
+  }, [
+    empty,
+    props.modelTop10,
+    props.userTop10,
+    props.topVendor,
+    props.theme,
+    setOption,
+    t,
+  ])
 
   if (!props.loading && empty) return <NoData />
   return <div ref={setContainer} className='bsc-chart' />
@@ -707,8 +733,9 @@ export function RegionMapChart(props: {
           scaleLimit: { min: 1, max: 14 },
           zoom,
           center,
-          layoutCenter: ['50%', '52%'],
-          layoutSize: '116%',
+          layoutCenter:
+            mapKey === CHINA_MAP_KEY ? ['50%', '52%'] : ['50%', '50%'],
+          layoutSize: mapKey === CHINA_MAP_KEY ? '116%' : '85%',
           label: {
             show: true,
             color: withAlpha(props.theme.textSub, 0.95),
@@ -722,7 +749,9 @@ export function RegionMapChart(props: {
             // landmark island waits for. Read through a ref so a zoom change
             // never replays setOption (that would reset the roam).
             formatter: (p) =>
-              p.value || zoomRef.current >= MAP_LABEL_ZOOM ? String(p.name) : '',
+              p.value || zoomRef.current >= MAP_LABEL_ZOOM
+                ? String(p.name)
+                : '',
           },
           // At full zoom every city is named; drop the ones that would sit on
           // top of each other rather than letting them collide.
