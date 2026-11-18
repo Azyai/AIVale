@@ -50,9 +50,24 @@ export function buildQuotaAuditOperation(
   t: Translate
 ) {
   const unknownMode = action === 'generic' && params.action === 'add_quota'
-  const operation = unknownMode
-    ? { label: 'Adjust user quota', named: 'Adjust quota for user “{{name}}”' }
-    : QUOTA_OPERATIONS[action]
+  const isTransfer = params.is_transfer === true
+  const isReclaim =
+    isTransfer &&
+    (params.mode === 'subtract' || action === 'user.quota_subtract')
+  let operation = QUOTA_OPERATIONS[action]
+  if (isTransfer) {
+    operation = {
+      label: isReclaim ? 'Reclaim funds' : 'Allocate funds',
+      named: isReclaim
+        ? 'Reclaim funds from user “{{name}}”'
+        : 'Allocate funds to user “{{name}}”',
+    }
+  } else if (unknownMode) {
+    operation = {
+      label: 'Adjust user quota',
+      named: 'Adjust quota for user “{{name}}”',
+    }
+  }
   if (!operation) return null
   const name =
     typeof params.target_username === 'string'
@@ -106,6 +121,31 @@ export function buildQuotaAuditOperation(
       { label: t('Quota before adjustment'), value: before },
       { label: t('Quota after adjustment'), value: after }
     )
+    if (isTransfer) {
+      fields.push(
+        {
+          label: t('Operator account ID'),
+          value: String(params.source_user_id ?? t('Not recorded')),
+        },
+        {
+          label: t('Transfer ID'),
+          value: String(params.transfer_id ?? t('Not recorded')),
+          copyable: true,
+        }
+      )
+      if (params.source_from !== undefined && params.source_to !== undefined) {
+        fields.push(
+          {
+            label: t('Operator balance before'),
+            value: quotaText(params.source_from, t),
+          },
+          {
+            label: t('Operator balance after'),
+            value: quotaText(params.source_to, t),
+          }
+        )
+      }
+    }
   } else {
     const reasons: Record<string, string> = {
       invalid_parameters: t('Invalid adjustment parameters'),
@@ -113,6 +153,12 @@ export function buildQuotaAuditOperation(
       target_not_found: t('Target user not found'),
       quota_limit_exceeded: t('Wallet quota limit exceeded'),
       database_error: t('Quota update failed'),
+      idempotency_conflict: t(
+        'The request ID belongs to a different allocation.'
+      ),
+      invalid_transfer: t(
+        'The transfer request or available balance is invalid.'
+      ),
     }
     const reason =
       typeof params.failure_reason === 'string'
