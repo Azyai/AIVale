@@ -39,7 +39,13 @@ const COMPUTE_CHIPS = [
 const CORE_MODULES = [
   { title: '统一网关', lines: ['鉴权 · 限流', '协议转换'] },
   { title: '智能调度', lines: ['负载均衡 · 故障切换', '渠道权重'] },
-  { title: '计量计费', lines: ['Token 计量 · 团队钱包', '订阅套餐'] },
+  {
+    title: '计量计费',
+    lines: [
+      'Usage metering · Personal wallets',
+      'Hierarchical fund allocation',
+    ],
+  },
   { title: '运营洞察', lines: ['数据看板 · 排行榜', '账单对账'] },
 ] as const
 
