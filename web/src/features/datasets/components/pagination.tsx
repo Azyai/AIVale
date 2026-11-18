@@ -1,0 +1,41 @@
+/*
+Copyright (C) 2023-2026 QuantumNous
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as
+published by the Free Software Foundation, either version 3 of the
+License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+For commercial licensing, please contact support@quantumnous.com
+*/
+import { DataTablePagination, useDataTable } from '@/components/data-table'
+
+export function DatasetPagination(props: {
+  page: number
+  pageSize: number
+  total: number
+  onChange: (page: number, pageSize: number) => void
+  compact?: boolean
+}) {
+  const { table } = useDataTable({
+    data: [],
+    columns: [],
+    totalCount: props.total,
+    manualPagination: true,
+    pagination: { pageIndex: props.page - 1, pageSize: props.pageSize },
+    onPaginationChange: (updater) => {
+      const current = { pageIndex: props.page - 1, pageSize: props.pageSize }
+      const next = typeof updater === 'function' ? updater(current) : updater
+      props.onChange(next.pageIndex + 1, next.pageSize)
+    },
+  })
+  return <DataTablePagination table={table} compact={props.compact} />
+}
