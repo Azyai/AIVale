@@ -2,12 +2,12 @@ package controller
 
 import (
 	"fmt"
+	"net/http"
 	"strconv"
 	"strings"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/model"
-	"github.com/QuantumNous/new-api/setting/operation_setting"
 	"github.com/QuantumNous/new-api/setting/ratio_setting"
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -27,6 +27,67 @@ type SubscriptionBalancePayRequest struct {
 	PlanId int `json:"plan_id"`
 	// Seats applies to team plans only; personal plans ignore it.
 	Seats int `json:"seats"`
+}
+
+// SubscriptionRetired rejects old clients before an order or entitlement exists.
+func SubscriptionRetired(c *gin.Context) {
+	c.JSON(http.StatusGone, gin.H{"success": false, "message": model.ErrSubscriptionsRetired.Error()})
+}
+
+func GetWalletTransitions(c *gin.Context) {
+	var receipts []model.WalletTransitionReceipt
+	if err := model.DB.Where("user_id = ? OR recipient_user_id = ?", c.GetInt("id"), c.GetInt("id")).Order("id desc").Find(&receipts).Error; err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	if receipts == nil {
+		receipts = []model.WalletTransitionReceipt{}
+	}
+	common.ApiSuccess(c, receipts)
+}
+
+func AdminListWalletTransitions(c *gin.Context) {
+	page, err := strconv.Atoi(c.DefaultQuery("page", "1"))
+	if err != nil || page < 1 || page > 100000 {
+		common.ApiErrorMsg(c, "无效页码")
+		return
+	}
+	var rows []model.WalletTransitionReceipt
+	query := model.DB.Model(&model.WalletTransitionReceipt{})
+	if status := c.Query("status"); status != "" {
+		if status != "review" && status != "converted" {
+			common.ApiErrorMsg(c, "无效状态")
+			return
+		}
+		query = query.Where("status = ?", status)
+	}
+	var total int64
+	if err := query.Count(&total).Error; err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	if err := query.Order("id desc").Offset((page - 1) * 50).Limit(50).Find(&rows).Error; err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	common.ApiSuccess(c, gin.H{"items": rows, "total": total, "page": page, "page_size": 50})
+}
+
+func AdminResolveWalletTransition(c *gin.Context) {
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	var req struct {
+		Amount          *int64 `json:"amount"`
+		RecipientUserID int    `json:"recipient_user_id"`
+	}
+	if err != nil || id <= 0 || c.ShouldBindJSON(&req) != nil || req.Amount == nil {
+		common.ApiErrorMsg(c, "参数错误")
+		return
+	}
+	if err := model.ResolveWalletTransition(c.GetInt("id"), id, *req.Amount, req.RecipientUserID); err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	common.ApiSuccess(c, nil)
 }
 
 // resolveSubscriptionPurchase normalizes the seat count for a plan purchase
@@ -96,24 +157,7 @@ func checkSubscriptionUpgradeAllowed(userId int, plan *model.SubscriptionPlan) s
 // ---- User APIs ----
 
 func GetSubscriptionPlans(c *gin.Context) {
-	if !operation_setting.IsPaymentComplianceConfirmed() {
-		common.ApiSuccess(c, []SubscriptionPlanDTO{})
-		return
-	}
-
-	var plans []model.SubscriptionPlan
-	if err := model.DB.Where("enabled = ?", true).Order("sort_order desc, id desc").Find(&plans).Error; err != nil {
-		common.ApiError(c, err)
-		return
-	}
-	result := make([]SubscriptionPlanDTO, 0, len(plans))
-	for _, p := range plans {
-		p.NormalizeDefaults()
-		result = append(result, SubscriptionPlanDTO{
-			Plan: p,
-		})
-	}
-	common.ApiSuccess(c, result)
+	common.ApiSuccess(c, []SubscriptionPlanDTO{})
 }
 
 // PublicPlanDTO exposes sanitized plan fields for the marketing homepage.
@@ -139,38 +183,7 @@ type PublicPlanDTO struct {
 
 // GetPublicSubscriptionPlans serves the pricing cards on the public homepage.
 func GetPublicSubscriptionPlans(c *gin.Context) {
-	if !operation_setting.IsPaymentComplianceConfirmed() {
-		common.ApiSuccess(c, []PublicPlanDTO{})
-		return
-	}
-
-	var plans []model.SubscriptionPlan
-	if err := model.DB.Where("enabled = ?", true).Order("sort_order desc, id desc").Find(&plans).Error; err != nil {
-		common.ApiError(c, err)
-		return
-	}
-	result := make([]PublicPlanDTO, 0, len(plans))
-	for _, p := range plans {
-		result = append(result, PublicPlanDTO{
-			Id:               p.Id,
-			Title:            p.Title,
-			Subtitle:         p.Subtitle,
-			Tier:             p.Tier,
-			PlanType:         model.NormalizePlanType(p.PlanType),
-			IsHot:            p.IsHot,
-			PriceAmount:      p.PriceAmount,
-			Currency:         p.Currency,
-			DurationUnit:     p.DurationUnit,
-			DurationValue:    p.DurationValue,
-			TotalAmount:      p.TotalAmount,
-			QuotaResetPeriod: model.NormalizeResetPeriod(p.QuotaResetPeriod),
-			TeamMinSeats:     p.TeamMinSeats,
-			TeamMaxSeats:     p.TeamMaxSeats,
-			SortOrder:        p.SortOrder,
-			UpgradeGroup:     p.UpgradeGroup,
-		})
-	}
-	common.ApiSuccess(c, result)
+	common.ApiSuccess(c, []PublicPlanDTO{})
 }
 
 func GetSubscriptionSelf(c *gin.Context) {
@@ -190,7 +203,13 @@ func GetSubscriptionSelf(c *gin.Context) {
 		activeSubscriptions = []model.SubscriptionSummary{}
 	}
 
+	var receipts []model.WalletTransitionReceipt
+	if err := model.DB.Where("user_id = ?", userId).Order("id desc").Find(&receipts).Error; err != nil {
+		common.ApiError(c, err)
+		return
+	}
 	common.ApiSuccess(c, gin.H{
+		"wallet_transitions": receipts,
 		"billing_preference": pref,
 		"subscriptions":      activeSubscriptions, // all active subscriptions
 		"all_subscriptions":  allSubscriptions,    // all subscriptions including expired
