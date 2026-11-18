@@ -51,7 +51,7 @@ func verifyCreemSignature(payload string, signature string, secret string) bool 
 type CreemPayRequest struct {
 	ProductId     string `json:"product_id"`
 	PaymentMethod string `json:"payment_method"`
-	// TeamId targets the caller's team wallet instead of the personal wallet.
+	// TeamId is a retired request field; new purchases require zero.
 	TeamId int `json:"team_id,omitempty"`
 }
 

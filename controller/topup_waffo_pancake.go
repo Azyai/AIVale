@@ -20,7 +20,7 @@ import (
 
 type WaffoPancakePayRequest struct {
 	Amount int64 `json:"amount"`
-	// TeamId targets the caller's team wallet instead of the personal wallet.
+	// TeamId is a retired request field; new purchases require zero.
 	TeamId int `json:"team_id,omitempty"`
 }
 

@@ -127,7 +127,7 @@ func GetTopUpInfo(c *gin.Context) {
 type EpayRequest struct {
 	Amount        int64  `json:"amount"`
 	PaymentMethod string `json:"payment_method"`
-	// TeamId targets the caller's team wallet instead of the personal wallet.
+	// TeamId is a retired request field; new purchases require zero.
 	TeamId int `json:"team_id"`
 }
 
@@ -269,23 +269,13 @@ func rejectInvalidTopUpQuota(c *gin.Context, userId int, amount int64) bool {
 	return false
 }
 
-// resolveTopUpTarget validates an optional team wallet target. Only the team
-// owner may credit the team wallet; returns the effective team id (0 = personal).
-func resolveTopUpTarget(userId int, teamId int) (int, string) {
-	if teamId <= 0 {
-		return 0, ""
+// New purchases fund only the caller's personal wallet. Historical team orders
+// retain their original TeamId and callback reconciliation path.
+func resolveTopUpTarget(_ int, teamId int) (int, string) {
+	if teamId != 0 {
+		return 0, "钱包充值参数错误：仅支持个人钱包充值，请移除 team_id"
 	}
-	team, member, err := model.GetUserTeam(userId)
-	if err != nil || team == nil || member == nil {
-		return 0, "您当前不在任何团队中"
-	}
-	if team.Id != teamId {
-		return 0, "只能为您的团队充值"
-	}
-	if member.Role != model.TeamRoleOwner {
-		return 0, "只有团队所有者可以为团队钱包充值"
-	}
-	return team.Id, ""
+	return 0, ""
 }
 
 // rejectTopUpTargetError renders a top-up target validation failure.
@@ -293,7 +283,7 @@ func rejectTopUpTargetError(c *gin.Context, msg string) bool {
 	if msg == "" {
 		return false
 	}
-	c.JSON(http.StatusOK, gin.H{"message": "error", "data": msg})
+	c.JSON(http.StatusBadRequest, gin.H{"success": false, "code": "WALLET_TOPUP_TARGET_INVALID", "message": msg, "data": msg})
 	return true
 }
 
@@ -313,7 +303,6 @@ func RequestEpay(c *gin.Context) {
 	if rejectTopUpTargetError(c, targetMsg) {
 		return
 	}
-	// The personal wallet ceiling does not apply to team wallet top-ups.
 	if teamId == 0 && rejectInvalidTopUpQuota(c, id, req.Amount) {
 		return
 	}
@@ -335,7 +324,7 @@ func RequestEpay(c *gin.Context) {
 	}
 
 	callBackAddress := service.GetCallbackAddress()
-	returnUrl, _ := url.Parse(paymentReturnPath("/usage-logs"))
+	returnUrl, _ := url.Parse(paymentReturnPath("/usage-logs", c))
 	notifyUrl, _ := url.Parse(callBackAddress + "/api/user/epay/notify")
 	tradeNo := fmt.Sprintf("%s%d", common.GetRandomString(6), time.Now().Unix())
 	tradeNo = fmt.Sprintf("USR%dNO%s", id, tradeNo)
