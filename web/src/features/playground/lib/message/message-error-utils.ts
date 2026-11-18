@@ -16,6 +16,8 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { ROLE } from '@/lib/roles'
+
 import { MESSAGE_STATUS } from '../../constants'
 import type { Message } from '../../types'
 import { getMessageContent } from './message-utils'
@@ -33,7 +35,7 @@ type MessageErrorState = {
 }
 
 export function isAdminRole(role?: number | null): boolean {
-  return role != null && role >= 10
+  return role === ROLE.SUPER_ADMIN
 }
 
 export function isErrorMessage(message: Message): boolean {

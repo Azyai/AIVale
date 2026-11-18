@@ -53,7 +53,7 @@ interface NotificationTabProps {
 
 export function NotificationTab({ profile, onUpdate }: NotificationTabProps) {
   const { t } = useTranslation()
-  const isAdmin = (profile?.role ?? 0) >= ROLE.ADMIN
+  const isPlatformAdmin = profile?.role === ROLE.SUPER_ADMIN
   const [loading, setLoading] = useState(false)
   const [settings, setSettings] = useState(() => normalizeUserSettings())
 
@@ -292,8 +292,8 @@ export function NotificationTab({ profile, onUpdate }: NotificationTabProps) {
           </p>
         </div>
 
-        {/* Receive Upstream Model Update Notifications (admin only) */}
-        {isAdmin && (
+        {/* Receive Upstream Model Update Notifications (platform admin only) */}
+        {isPlatformAdmin && (
           <div className='flex items-start justify-between gap-3 rounded-lg border p-3 sm:items-center sm:p-4'>
             <div className='space-y-0.5'>
               <Label htmlFor='upstreamModelUpdateNotify'>
