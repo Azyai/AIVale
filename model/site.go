@@ -8,6 +8,8 @@ import (
 	"net/mail"
 	"net/url"
 	"path"
+	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -16,13 +18,20 @@ import (
 	"github.com/QuantumNous/new-api/relaykit/dto"
 	"golang.org/x/net/idna"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+	"gorm.io/gorm/logger"
 )
 
 const (
 	SiteStatusEnabled  = "enabled"
 	SiteStatusDisabled = "disabled"
 	siteMaxRevision    = 1<<53 - 1
+	siteMaxImageBytes  = 2 << 20
+	siteAssetPrefix    = "/api/site-assets/"
+	mainSiteBrandRevisionKey = "SiteBrandRevision"
 )
+
+var siteAssetKinds = [...]string{"logo", "favicon", "login_media"}
 
 var (
 	ErrSiteInvalid          = errors.New("invalid site configuration")
@@ -68,6 +77,25 @@ type SiteAudit struct {
 
 func (SiteAudit) TableName() string { return "site_audits" }
 
+// SiteBrandAsset 保存站点当前引用的 PNG；主站为 0，版本来自同事务提交的品牌修订。
+// 三元主键隔离站点、用途和版本。size 使 []byte 在 MySQL 使用 MEDIUMBLOB，
+// PostgreSQL 使用 BYTEA，SQLite 使用 BLOB；每图的 2 MiB 上限由写入口执行。
+// 替换或移除某个用途时只回收该站该用途的旧字节，历史路径仍保留在审计里。
+type SiteBrandAsset struct {
+	SiteID  int    `json:"-" gorm:"primaryKey;autoIncrement:false;not null"`
+	Kind    string `json:"-" gorm:"primaryKey;type:varchar(16);not null"`
+	Version int64  `json:"-" gorm:"primaryKey;autoIncrement:false;type:bigint;not null"`
+	PNG     []byte `json:"-" gorm:"size:2097152;not null"`
+}
+
+func (SiteBrandAsset) TableName() string { return "site_brand_assets" }
+
+// MainSiteBrand 使用现有 Logo 选项，不在 sites 中插入主站；无修订选项时版本为 0。
+type MainSiteBrand struct {
+	Logo     string `json:"logo"`
+	Revision int64  `json:"revision"`
+}
+
 // Brand fields are inert presentation data; no arbitrary HTML, script, CSS,
 // credentials, global options or permission/navigation grants are accepted.
 type SiteBrand struct {
@@ -82,6 +110,75 @@ type SiteBrand struct {
 	LoginMedia       string            `json:"login_media"`
 	LoginTags        string            `json:"login_tags"`
 	ThemeDefaults    map[string]string `json:"theme_defaults,omitempty"`
+}
+
+// assetField is only called with a purpose from the server's closed list.
+func (brand *SiteBrand) assetField(kind string) *string {
+	switch kind {
+	case "logo":
+		return &brand.Logo
+	case "favicon":
+		return &brand.Favicon
+	case "login_media":
+		return &brand.LoginMedia
+	default:
+		return nil
+	}
+}
+
+func siteAssetPath(kind string, version int64) string {
+	return siteAssetPrefix + kind + "/" + strconv.FormatInt(version, 10)
+}
+
+// IsManagedSiteAssetURL identifies reserved references, not just canonical output
+// URLs. A host, escaping, query string, or browser-normalized dot segment must
+// not let an ordinary URL field mint an asset reference.
+func IsManagedSiteAssetURL(value string) bool {
+	value = strings.TrimSpace(strings.NewReplacer("\\", "/", "\t", "", "\r", "", "\n", "").Replace(value))
+	if i := strings.IndexAny(value, "?#"); i >= 0 {
+		value = value[:i]
+	}
+	if u, err := url.Parse(value); err == nil && u.Opaque == "" && (!u.IsAbs() || u.Host != "") {
+		value = u.EscapedPath()
+	}
+	for range 3 { // account for escaping at the browser, reverse proxy and router
+		next, err := url.PathUnescape(value)
+		if err != nil || next == value {
+			break
+		}
+		value = next
+	}
+	clean := path.Clean("/" + strings.ReplaceAll(value, "\\", "/"))
+	return strings.Contains(strings.ToLower(clean)+"/", siteAssetPrefix)
+}
+
+func validateSiteBrandReferences(before, after SiteBrand) error {
+	for _, kind := range siteAssetKinds {
+		old, next := *before.assetField(kind), *after.assetField(kind)
+		if next != old && IsManagedSiteAssetURL(next) {
+			return ErrSiteInvalid
+		}
+	}
+	return nil
+}
+
+// replaceSiteAsset runs under the owner's write fence. An untouched slot keeps
+// its original version even across many unrelated brand/metadata revisions.
+func replaceSiteAsset(tx *gorm.DB, siteID int, kind string, revision int64, old, next string, png []byte) (string, error) {
+	if png == nil && (next == old || !IsManagedSiteAssetURL(old)) {
+		return next, nil
+	}
+	if png != nil {
+		asset := SiteBrandAsset{SiteID: siteID, Kind: kind, Version: revision, PNG: png}
+		if err := tx.Session(&gorm.Session{Logger: logger.Discard}).Create(&asset).Error; err != nil {
+			return "", err
+		}
+		next = siteAssetPath(kind, revision)
+	}
+	// Historical bytes are not public. Keep just the current version per slot
+	// (at most three 2 MiB images per subsite, one on the main site).
+	err := tx.Where("site_id = ? AND kind = ? AND version < ?", siteID, kind, revision).Delete(&SiteBrandAsset{}).Error
+	return next, err
 }
 
 type SiteView struct {
@@ -248,7 +345,7 @@ func CreateSite(actorID, actorSiteID int, input SiteCreateInput) (*Site, error) 
 	if input.Name == "" || !utf8.ValidString(input.Name) || utf8.RuneCountInString(input.Name) > 128 || strings.IndexFunc(input.Name, unicode.IsControl) >= 0 ||
 		input.AdminUsername == "" || !utf8.ValidString(input.AdminUsername) || utf8.RuneCountInString(input.AdminUsername) > UserNameMaxLength || strings.IndexFunc(input.AdminUsername, unicode.IsControl) >= 0 ||
 		!utf8.ValidString(input.AdminDisplayName) || utf8.RuneCountInString(input.AdminDisplayName) > 20 || strings.IndexFunc(input.AdminDisplayName, unicode.IsControl) >= 0 ||
-		ValidateSiteBrand(input.Brand) != nil {
+		ValidateSiteBrand(input.Brand) != nil || validateSiteBrandReferences(SiteBrand{}, input.Brand) != nil {
 		return nil, ErrSiteInvalid
 	}
 	if err := common.ValidateNewAccountPassword(input.AdminPassword); err != nil {
@@ -349,10 +446,11 @@ type SiteUpdateInput struct {
 	Name             *string    `json:"name,omitempty"`
 	Status           *string    `json:"status,omitempty"`
 	Brand            *SiteBrand `json:"brand,omitempty"`
+	Images           map[string][]byte `json:"-"` // trusted decoder output only; never bound from JSON
 }
 
 func UpdateSite(actorID, actorSiteID, siteID int, input SiteUpdateInput) (*Site, error) {
-	if actorID <= 0 || siteID <= 0 || input.ExpectedRevision <= 0 || (input.Name == nil && input.Status == nil && input.Brand == nil) {
+	if actorID <= 0 || siteID <= 0 || input.ExpectedRevision <= 0 || (input.Name == nil && input.Status == nil && input.Brand == nil && len(input.Images) == 0) {
 		return nil, ErrSiteInvalid
 	}
 	if input.Name != nil {
@@ -367,6 +465,11 @@ func UpdateSite(actorID, actorSiteID, siteID int, input SiteUpdateInput) (*Site,
 	}
 	if input.Brand != nil && ValidateSiteBrand(*input.Brand) != nil {
 		return nil, ErrSiteInvalid
+	}
+	for kind, png := range input.Images {
+		if !slices.Contains(siteAssetKinds[:], kind) || len(png) == 0 || len(png) > siteMaxImageBytes {
+			return nil, ErrSiteInvalid
+		}
 	}
 	var site Site
 	err := DB.Transaction(func(tx *gorm.DB) error {
@@ -400,8 +503,22 @@ func UpdateSite(actorID, actorSiteID, siteID int, input SiteUpdateInput) (*Site,
 		if input.Status != nil {
 			site.Status = *input.Status
 		}
-		if input.Brand != nil {
-			encoded, err := common.Marshal(input.Brand)
+		if input.Brand != nil || len(input.Images) > 0 {
+			brand := before.Brand
+			if input.Brand != nil {
+				brand = *input.Brand
+				if err := validateSiteBrandReferences(before.Brand, brand); err != nil {
+					return err
+				}
+			}
+			for _, kind := range siteAssetKinds {
+				ref := brand.assetField(kind)
+				*ref, err = replaceSiteAsset(tx, site.ID, kind, site.Revision+1, *before.Brand.assetField(kind), *ref, input.Images[kind])
+				if err != nil {
+					return err
+				}
+			}
+			encoded, err := common.Marshal(brand)
 			if err != nil {
 				return err
 			}
@@ -438,6 +555,181 @@ func UpdateSite(actorID, actorSiteID, siteID int, input SiteUpdateInput) (*Site,
 			Action: action, BeforeJSON: string(beforeJSON), AfterJSON: string(afterJSON), CreatedAt: site.UpdatedAt}).Error
 	})
 	return &site, err
+}
+
+// GetCurrentSiteAsset resolves only the exact path in the matching brand slot.
+// Read the reference, enabled status and bytes in one DB statement: even on
+// READ COMMITTED a concurrent change cannot mix two revisions or two sites.
+func GetCurrentSiteAsset(siteID int, kind string, version int64) ([]byte, error) {
+	if siteID < 0 || version <= 0 || version > siteMaxRevision || !slices.Contains(siteAssetKinds[:], kind) || (siteID == 0 && kind != "logo") {
+		return nil, gorm.ErrRecordNotFound
+	}
+	var row struct {
+		PNG       []byte
+		Kind      string
+		Logo      string
+		Status    string
+		BrandJSON string
+	}
+	query := DB.Model(&SiteBrandAsset{}).Where("site_brand_assets.site_id = ? AND site_brand_assets.kind = ? AND site_brand_assets.version = ?", siteID, kind, version)
+	if siteID == 0 {
+		// A managed main-site upload always writes its Logo option in the same
+		// transaction. A missing option must not publish orphaned bytes via cache.
+		logo := DB.Model(&Option{}).Select("value").Where(&Option{Key: "Logo"})
+		query = query.Select("site_brand_assets.png, site_brand_assets.kind, (?) AS logo", logo)
+	} else {
+		query = query.Select("site_brand_assets.png, site_brand_assets.kind, sites.status, sites.brand_json").
+			Joins("JOIN sites ON sites.id = site_brand_assets.site_id").Where("sites.status = ?", SiteStatusEnabled)
+	}
+	if err := query.Take(&row).Error; err != nil {
+		return nil, err
+	}
+	ref := row.Logo
+	if siteID != 0 {
+		if row.Status != SiteStatusEnabled {
+			return nil, gorm.ErrRecordNotFound
+		}
+		brand, err := (&Site{BrandJSON: row.BrandJSON}).GetBrand()
+		if err != nil {
+			return nil, err
+		}
+		ref = *brand.assetField(kind)
+	}
+	if row.Kind != kind || ref != siteAssetPath(kind, version) || len(row.PNG) == 0 || len(row.PNG) > siteMaxImageBytes {
+		return nil, gorm.ErrRecordNotFound
+	}
+	return row.PNG, nil
+}
+
+func GetMainSiteBrand() (MainSiteBrand, error) {
+	return readMainSiteBrand(DB)
+}
+
+func readMainSiteBrand(db *gorm.DB) (MainSiteBrand, error) {
+	var options []Option
+	if err := db.Where(map[string]any{"key": []string{"Logo", mainSiteBrandRevisionKey}}).Find(&options).Error; err != nil {
+		return MainSiteBrand{}, err
+	}
+	common.OptionMapRWMutex.RLock()
+	brand := MainSiteBrand{Logo: common.Logo}
+	common.OptionMapRWMutex.RUnlock()
+	for _, opt := range options {
+		switch opt.Key {
+		case "Logo":
+			brand.Logo = opt.Value // an explicitly empty option overrides the default
+		case mainSiteBrandRevisionKey:
+			n, err := strconv.ParseInt(opt.Value, 10, 64)
+			if err != nil || n < 0 || n > siteMaxRevision || strconv.FormatInt(n, 10) != opt.Value {
+				return MainSiteBrand{}, ErrSiteInvalid
+			}
+			brand.Revision = n
+		default:
+			// Some collations can match a noncanonical option key.
+			return MainSiteBrand{}, ErrSiteInvalid
+		}
+	}
+	return brand, nil
+}
+
+func (brand MainSiteBrand) auditJSON() (string, error) {
+	// Legacy Logo options can be arbitrary data URLs or signed external links.
+	// Retain a comparable reference, not a copy of their bytes or credentials.
+	snapshot := struct {
+		Revision   int64  `json:"revision"`
+		LogoSHA256 string `json:"logo_sha256,omitempty"`
+	}{Revision: brand.Revision}
+	if brand.Logo != "" {
+		snapshot.LogoSHA256 = fmt.Sprintf("%x", sha256.Sum256([]byte(brand.Logo)))
+	}
+	data, err := common.Marshal(snapshot)
+	return string(data), err
+}
+
+// UpdateMainSiteLogo accepts the unchanged current Logo or an explicit empty
+// value. Only trusted PNG bytes may introduce a new managed URL.
+func UpdateMainSiteLogo(actorID int, expectedRevision int64, previousOrEmpty string, png []byte) (MainSiteBrand, error) {
+	if actorID <= 0 {
+		return MainSiteBrand{}, ErrSiteForbidden
+	}
+	if expectedRevision < 0 || expectedRevision > siteMaxRevision || (png != nil && (len(png) == 0 || len(png) > siteMaxImageBytes)) {
+		return MainSiteBrand{}, ErrSiteInvalid
+	}
+	var after MainSiteBrand
+	err := DB.Session(&gorm.Session{Logger: logger.Discard}).Transaction(func(tx *gorm.DB) error {
+		if err := lockAccountHierarchy(tx); err != nil {
+			return err
+		}
+		var actor User
+		err := lockForUpdate(tx).Select("id", "site_id", "role", "status").First(&actor, actorID).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return ErrSiteForbidden
+		}
+		if err != nil {
+			return err
+		}
+		if actor.SiteID != 0 || actor.Role != common.RoleRootUser || actor.Status != common.UserStatusEnabled {
+			return ErrSiteForbidden
+		}
+		before, err := readMainSiteBrand(lockForUpdate(tx))
+		if err != nil {
+			return err
+		}
+		if before.Revision != expectedRevision || expectedRevision == siteMaxRevision {
+			return ErrSiteRevisionConflict
+		}
+		if previousOrEmpty != "" && previousOrEmpty != before.Logo {
+			return ErrSiteInvalid
+		}
+		after.Revision = before.Revision + 1
+		if before.Revision == 0 {
+			if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&Option{Key: mainSiteBrandRevisionKey, Value: "0"}).Error; err != nil {
+				return err
+			}
+		}
+		changed := tx.Model(&Option{}).Where(&Option{Key: mainSiteBrandRevisionKey, Value: strconv.FormatInt(expectedRevision, 10)}).
+			UpdateColumn("value", strconv.FormatInt(after.Revision, 10))
+		if changed.Error != nil {
+			return changed.Error
+		}
+		if changed.RowsAffected != 1 {
+			return ErrSiteRevisionConflict
+		}
+		after.Logo, err = replaceSiteAsset(tx, 0, "logo", after.Revision, before.Logo, previousOrEmpty, png)
+		if err != nil {
+			return err
+		}
+		if err := tx.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "key"}}, DoUpdates: clause.AssignmentColumns([]string{"value"})}).
+			Create(&Option{Key: "Logo", Value: after.Logo}).Error; err != nil {
+			return err
+		}
+		beforeJSON, err := before.auditJSON()
+		if err != nil {
+			return err
+		}
+		afterJSON, err := after.auditJSON()
+		if err != nil {
+			return err
+		}
+		return tx.Create(&SiteAudit{SiteID: 0, Revision: after.Revision, ActorUserID: actorID, ActorSiteID: 0,
+			Action: "site.brand.update", BeforeJSON: beforeJSON, AfterJSON: afterJSON, CreatedAt: common.GetTimestamp()}).Error
+	})
+	if err != nil {
+		return MainSiteBrand{}, err
+	}
+	// Publish both option values together, only after COMMIT. A late publisher
+	// cannot overwrite a newer successful edit from this process.
+	common.OptionMapRWMutex.Lock()
+	defer common.OptionMapRWMutex.Unlock()
+	cachedRevision, _ := strconv.ParseInt(common.OptionMap[mainSiteBrandRevisionKey], 10, 64)
+	if cachedRevision <= after.Revision {
+		if common.OptionMap == nil {
+			common.OptionMap = make(map[string]string)
+		}
+		common.Logo = after.Logo
+		common.OptionMap["Logo"] = after.Logo
+		common.OptionMap[mainSiteBrandRevisionKey] = strconv.FormatInt(after.Revision, 10)
+	}
+	return after, nil
 }
 
 func ListSites(actorID, actorSiteID int, page *common.PageInfo) ([]Site, int64, error) {

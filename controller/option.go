@@ -201,6 +201,16 @@ func UpdateOption(c *gin.Context) {
 		option.Value = fmt.Sprintf("%v", option.Value)
 	}
 	switch option.Key {
+	case "Logo", "SiteBrandRevision":
+		// The brand endpoint checks the version and commits the published image
+		// together with its reference. A generic setting must not bypass it.
+		writeSiteError(c, model.ErrSiteInvalid)
+		return
+	case "LoginPanelMedia":
+		if model.IsManagedSiteAssetURL(option.Value.(string)) {
+			writeSiteError(c, model.ErrSiteInvalid)
+			return
+		}
 	case "QuotaForInviter", "QuotaForInvitee":
 		if isPositiveOptionValue(option.Value.(string)) && !operation_setting.IsPaymentComplianceConfirmed() {
 			common.ApiErrorI18n(c, i18n.MsgPaymentComplianceRequired)

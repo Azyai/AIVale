@@ -67,6 +67,9 @@ func SetWebRouter(router *gin.Engine, assets WebAssets, pluginDispatcher gin.Han
 				page = strings.ReplaceAll(page, `name="title" content="京西智库"`, `name="title" content="`+html.EscapeString(name)+`"`)
 				favicon := brand.Favicon
 				if favicon == "" {
+					favicon = brand.Logo
+				}
+				if favicon == "" {
 					favicon = "/site-logo.svg"
 				}
 				icon := `<link rel="icon" href="` + html.EscapeString(favicon) + `">`

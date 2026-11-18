@@ -404,6 +404,7 @@ func migrateDB() error {
 		&UserQuotaTransfer{},
 		&Site{},
 		&SiteAudit{},
+		&SiteBrandAsset{},
 		&Team{},
 		&TeamMember{},
 		&AgentWorkspace{},

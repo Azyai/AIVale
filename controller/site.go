@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"slices"
 	"strconv"
 
 	"github.com/QuantumNous/new-api/common"
@@ -21,46 +22,49 @@ func decodeSiteRequest(c *gin.Context, target any, allowed ...string) bool {
 		writeSiteError(c, model.ErrSiteInvalid)
 		return false
 	}
-	fields, err := common.UnmarshalJSONObjectStrict(data)
-	if err != nil {
-		writeSiteError(c, model.ErrSiteInvalid)
-		return false
-	}
-	known := make(map[string]bool, len(allowed))
-	for _, field := range allowed {
-		known[field] = true
-	}
-	for field := range fields {
-		if !known[field] {
-			writeSiteError(c, model.ErrSiteInvalid)
-			return false
-		}
-	}
-	if raw, exists := fields["brand"]; exists {
-		brand, err := common.UnmarshalJSONObjectStrict(raw)
-		if err != nil {
-			writeSiteError(c, model.ErrSiteInvalid)
-			return false
-		}
-		for field := range brand {
-			switch field {
-			case "system_name", "logo", "favicon", "home_title", "home_description", "footer_text", "login_title", "login_description", "login_media", "login_tags", "theme_defaults":
-			default:
-				writeSiteError(c, model.ErrSiteInvalid)
-				return false
-			}
-		}
-	}
-	if err := common.Unmarshal(data, target); err != nil {
-		writeSiteError(c, model.ErrSiteInvalid)
+	if err := decodeSitePayload(data, target, allowed); err != nil {
+		writeSiteError(c, err)
 		return false
 	}
 	return true
 }
 
+func decodeSitePayload(data []byte, target any, allowed []string) error {
+	fields, err := common.UnmarshalJSONObjectStrict(data)
+	if err != nil {
+		return model.ErrSiteInvalid
+	}
+	for field := range fields {
+		if !slices.Contains(allowed, field) {
+			return model.ErrSiteInvalid
+		}
+	}
+	if raw, exists := fields["brand"]; exists {
+		brand, err := common.UnmarshalJSONObjectStrict(raw)
+		if err != nil {
+			return model.ErrSiteInvalid
+		}
+		for field := range brand {
+			switch field {
+			case "system_name", "logo", "favicon", "home_title", "home_description", "footer_text", "login_title", "login_description", "login_media", "login_tags", "theme_defaults":
+			default:
+				return model.ErrSiteInvalid
+			}
+		}
+	}
+	if err := common.Unmarshal(data, target); err != nil {
+		return model.ErrSiteInvalid
+	}
+	return nil
+}
+
 func writeSiteError(c *gin.Context, err error) {
 	status, code, message := http.StatusInternalServerError, "SITE_INTERNAL_ERROR", "Unable to process site configuration"
 	switch {
+	case errors.Is(err, errBrandImageTooLarge):
+		status, code, message = http.StatusRequestEntityTooLarge, "SITE_IMAGE_TOO_LARGE", "The image must fit within 2 MiB before and after processing"
+	case errors.Is(err, errBrandImageInvalid):
+		status, code, message = http.StatusBadRequest, "SITE_INVALID_IMAGE", "Choose a PNG or JPEG up to 4096 pixels per side and 4 megapixels in total"
 	case errors.Is(err, model.ErrSiteInvalid), errors.Is(err, common.ErrAccountPasswordLength), errors.Is(err, common.ErrPasswordLegacyLimit):
 		status, code, message = http.StatusBadRequest, "SITE_INVALID", err.Error()
 	case errors.Is(err, model.ErrSiteForbidden):
@@ -167,9 +171,15 @@ func UpdateSite(c *gin.Context) {
 		return
 	}
 	var input model.SiteUpdateInput
-	if !decodeSiteRequest(c, &input, "expected_revision", "name", "status", "brand") {
+	images, ok := decodeBrandUpdate(c, &input, []string{"logo", "favicon", "login_media"}, "expected_revision", "name", "status", "brand")
+	if !ok {
 		return
 	}
+	if len(images) > 0 && input.Brand == nil {
+		writeSiteError(c, model.ErrSiteInvalid)
+		return
+	}
+	input.Images = images
 	site, err := model.UpdateSite(c.GetInt("id"), requestSiteID, siteID, input)
 	if err != nil {
 		writeSiteError(c, err)
@@ -222,14 +232,18 @@ func UpdateSelfSiteBrand(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if siteID == 0 {
+	current, _ := c.Get("site")
+	ownerSite, _ := current.(*model.Site)
+	if siteID == 0 || ownerSite == nil || ownerSite.ID != siteID || ownerSite.AdminUserID != c.GetInt("id") || c.GetInt("role") != common.RoleAdminUser {
 		writeSiteError(c, model.ErrSiteForbidden)
 		return
 	}
 	var input model.SiteUpdateInput
-	if !decodeSiteRequest(c, &input, "expected_revision", "brand") {
+	images, ok := decodeBrandUpdate(c, &input, []string{"logo", "favicon", "login_media"}, "expected_revision", "brand")
+	if !ok {
 		return
 	}
+	input.Images = images
 	if input.Brand == nil {
 		writeSiteError(c, model.ErrSiteInvalid)
 		return
