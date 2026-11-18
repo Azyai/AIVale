@@ -3,6 +3,7 @@ package dto
 // AgentWorkspaceSummary is the explicit public metadata projection. Tenant,
 // actor IDs, execution budgets and policy JSON are deliberately not part of it.
 type AgentWorkspaceSummary struct {
+	Personal             bool     `json:"personal,omitempty"`
 	ID                   string   `json:"id"`
 	Slug                 string   `json:"slug"`
 	Name                 string   `json:"name"`
