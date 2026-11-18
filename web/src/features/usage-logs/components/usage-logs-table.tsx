@@ -27,15 +27,10 @@ import {
   DataTableRow,
   useDataTable,
 } from '@/components/data-table'
-import {
-  getAdminPlans,
-  getSelfSubscriptionFull,
-} from '@/features/subscriptions/api'
 import { useMediaQuery } from '@/hooks'
 import { useTableUrlState } from '@/hooks/use-table-url-state'
 import { createServerError } from '@/lib/server-error-message'
 import { cn } from '@/lib/utils'
-import { useAuthStore } from '@/stores/auth-store'
 
 import {
   DEFAULT_LOGS_DATA,
@@ -97,30 +92,6 @@ export function UsageLogsTable({ logCategory }: UsageLogsTableProps) {
   } = useLogsViewScope()
   const isMobile = useMediaQuery('(max-width: 640px)')
   const searchParams = route.useSearch()
-  const userId = useAuthStore((state) => state.auth.user?.id)
-  const { data: showBillingSource = false } = useQuery({
-    queryKey: ['usage-log-billing-source', isAdmin, userId],
-    enabled: logCategory === 'common' && userId != null,
-    queryFn: async () => {
-      if (isAdmin) {
-        const plansResult = await getAdminPlans()
-        return shouldShowBillingSource({
-          isAdmin,
-          plans: plansResult.success ? plansResult.data : undefined,
-          subscriptions: undefined,
-        })
-      }
-
-      const selfResult = await getSelfSubscriptionFull()
-      return shouldShowBillingSource({
-        isAdmin,
-        plans: undefined,
-        subscriptions: selfResult.success
-          ? selfResult.data?.subscriptions
-          : undefined,
-      })
-    },
-  })
 
   const {
     columnFilters,
@@ -203,7 +174,7 @@ export function UsageLogsTable({ logCategory }: UsageLogsTableProps) {
     logCategory,
     isAdmin,
     isRoot,
-    showBillingSource
+    shouldShowBillingSource(logs)
   )
   const isLoadingData = isLoading || (isFetching && !data)
 
