@@ -119,7 +119,7 @@ func (workspace *lifecycleWorkspace) Archive(expectedRevision int64) (applicatio
 }
 
 func (workspace *lifecycleWorkspace) ArchiveDependenciesAvailable() (bool, error) {
-	return model.AgentWorkspaceArchiveDependenciesAvailable(workspace.tx)
+	return model.AgentDefinitionArchiveDependenciesAvailable(workspace.tx, workspace.facts, workspace.current)
 }
 
 func (workspace *lifecycleWorkspace) AuditLifecycle(action application.LifecycleAction, versionID, previous, revision int64, previousStatus, status, reasonHash, requestID string) error {

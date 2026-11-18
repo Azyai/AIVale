@@ -47,15 +47,19 @@ func (workspace *editorWorkspace) ModelOptions(ctx context.Context, query string
 	if err != nil {
 		return nil, 0, err
 	}
-	available, err := agent.AgentEditorModelsAvailable(ctx, workspace.tx, workspace.facts, names, groups)
+	available, err := agent.AgentEditorModelOptions(ctx, workspace.tx, workspace.facts, names, groups)
 	if err != nil {
 		return nil, 0, err
 	}
 	items := make([]application.ModelOption, 0, len(names))
 	for _, name := range names {
-		option := application.ModelOption{Model: name, Available: available[name]}
+		details := available[name]
+		option := application.ModelOption{Model: name, Available: details.Available, Description: details.Description}
 		if !option.Available {
-			reason := "unavailable"
+			reason := details.Reason
+			if reason == "" {
+				reason = "route_unavailable"
+			}
 			option.UnavailableReason = &reason
 		}
 		items = append(items, option)
