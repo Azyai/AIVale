@@ -148,14 +148,94 @@ const ICONS: Record<IconName, ReactElement> = {
 
 /* Node cards — coordinates verbatim from the deck. */
 const NODES: NodeDef[] = [
-  { id: 'client', x: 120, y: 180, w: 188, h: 78, kind: 'main', icon: 'client', title: '终端应用', sub: '对话 / 代码 / Agent' },
-  { id: 'gateway', x: 352, y: 180, w: 188, h: 78, kind: 'main', icon: 'shield', title: '统一网关', sub: '鉴权 · 限流 · 协议' },
-  { id: 'router', x: 584, y: 180, w: 188, h: 78, kind: 'main', icon: 'route', title: '智能调度', sub: '负载均衡 · 熔断切换' },
-  { id: 'chA', x: 812, y: 96, w: 200, h: 64, kind: 'ch', icon: 'chip', title: 'CH-01 · 千问 125B', sub: '主力对话 · 权重 40%' },
-  { id: 'chB', x: 812, y: 180, w: 200, h: 64, kind: 'ch', icon: 'chip', title: 'CH-02 · Qwen3.8-Flash', sub: '轻量高速 · 权重 35%' },
-  { id: 'chC', x: 812, y: 264, w: 200, h: 64, kind: 'ch', icon: 'chip', title: 'CH-03 · MiniMax H3', sub: '文生图 · 权重 25%' },
-  { id: 'bill', x: 1012, y: 180, w: 176, h: 78, kind: 'main', icon: 'coin', title: '计量计费', sub: '计量·扣费·账单' },
-  { id: 'data', x: 600, y: 344, w: 560, h: 64, kind: 'bar', icon: 'bars', title: '数据洞察', sub: '数据看板 · 排行榜 · 对账 · 订阅账单' },
+  {
+    id: 'client',
+    x: 120,
+    y: 180,
+    w: 188,
+    h: 78,
+    kind: 'main',
+    icon: 'client',
+    title: '终端应用',
+    sub: '对话 / 代码 / Agent',
+  },
+  {
+    id: 'gateway',
+    x: 352,
+    y: 180,
+    w: 188,
+    h: 78,
+    kind: 'main',
+    icon: 'shield',
+    title: '统一网关',
+    sub: '鉴权 · 限流 · 协议',
+  },
+  {
+    id: 'router',
+    x: 584,
+    y: 180,
+    w: 188,
+    h: 78,
+    kind: 'main',
+    icon: 'route',
+    title: '智能调度',
+    sub: '负载均衡 · 熔断切换',
+  },
+  {
+    id: 'chA',
+    x: 812,
+    y: 96,
+    w: 200,
+    h: 64,
+    kind: 'ch',
+    icon: 'chip',
+    title: 'CH-01 · 千问 125B',
+    sub: '主力对话 · 权重 40%',
+  },
+  {
+    id: 'chB',
+    x: 812,
+    y: 180,
+    w: 200,
+    h: 64,
+    kind: 'ch',
+    icon: 'chip',
+    title: 'CH-02 · Qwen3.8-Flash',
+    sub: '轻量高速 · 权重 35%',
+  },
+  {
+    id: 'chC',
+    x: 812,
+    y: 264,
+    w: 200,
+    h: 64,
+    kind: 'ch',
+    icon: 'chip',
+    title: 'CH-03 · MiniMax H3',
+    sub: '文生图 · 权重 25%',
+  },
+  {
+    id: 'bill',
+    x: 1012,
+    y: 180,
+    w: 176,
+    h: 78,
+    kind: 'main',
+    icon: 'coin',
+    title: '计量计费',
+    sub: '计量·扣费·账单',
+  },
+  {
+    id: 'data',
+    x: 600,
+    y: 344,
+    w: 560,
+    h: 64,
+    kind: 'bar',
+    icon: 'bars',
+    title: '数据洞察',
+    sub: 'Usage dashboard · Rankings · Reconciliation · Usage bills',
+  },
 ]
 
 /* Wires — d values verbatim from the deck. */
@@ -168,8 +248,18 @@ const PATHS: PathDef[] = [
   { id: 'p4a', d: 'M 912 96 C 934 96 902 180 924 180', c: 'a' },
   { id: 'p4b', d: 'M 912 180 H 924', c: 'a' },
   { id: 'p4c', d: 'M 912 264 C 934 264 902 180 924 180', c: 'a' },
-  { id: 'pArc', d: 'M 907 102 C 700 -28 340 -28 122 140', c: 'c', label: { text: '流式响应 · 回到应用', x: 505, y: 26 } },
-  { id: 'p5', d: 'M 1012 219 C 1012 288 946 344 884 344', c: 'a', label: { text: '异步落账', x: 1016, y: 288 } },
+  {
+    id: 'pArc',
+    d: 'M 907 102 C 700 -28 340 -28 122 140',
+    c: 'c',
+    label: { text: '流式响应 · 回到应用', x: 505, y: 26 },
+  },
+  {
+    id: 'p5',
+    d: 'M 1012 219 C 1012 288 946 344 884 344',
+    c: 'a',
+    label: { text: '异步落账', x: 1016, y: 288 },
+  },
 ]
 
 /* The demo plays these two scripts back to back, forever, once the section
@@ -202,7 +292,8 @@ export function TokenFlowTheater() {
   const { t } = useTranslation()
 
   /* ---------- React state ---------- */
-  const [nodeState, setNodeState] = useState<Record<NodeId, NodeState>>(INIT_NODES)
+  const [nodeState, setNodeState] =
+    useState<Record<NodeId, NodeState>>(INIT_NODES)
   const [flowOn, setFlowOn] = useState<Record<string, boolean>>({})
   const [lines, setLines] = useState<LogLine[]>([])
   const [hot, setHot] = useState<{ lat: boolean }>({ lat: false })
@@ -570,10 +661,12 @@ export function TokenFlowTheater() {
     if (el) el.scrollTop = el.scrollHeight
   }, [lines])
 
-  const pathRef = (id: string) => (el: SVGPathElement | null): void => {
-    if (el) pathEls.current.set(id, el)
-    else pathEls.current.delete(id)
-  }
+  const pathRef =
+    (id: string) =>
+    (el: SVGPathElement | null): void => {
+      if (el) pathEls.current.set(id, el)
+      else pathEls.current.delete(id)
+    }
 
   return (
     <section ref={rootRef} className='tf tf-stage-font px-[5%] py-12 md:py-16'>
@@ -596,7 +689,12 @@ export function TokenFlowTheater() {
                 {/* base wires + static labels */}
                 <g>
                   {PATHS.map((p) => (
-                    <path key={p.id} d={p.d} className='wire' ref={pathRef(p.id)} />
+                    <path
+                      key={p.id}
+                      d={p.d}
+                      className='wire'
+                      ref={pathRef(p.id)}
+                    />
                   ))}
                   {PATHS.map((p) =>
                     p.label ? (
@@ -618,7 +716,11 @@ export function TokenFlowTheater() {
                     <path
                       key={p.id}
                       d={p.d}
-                      className={flowOn[p.id] ? `flowline fl-${p.c} on` : `flowline fl-${p.c}`}
+                      className={
+                        flowOn[p.id]
+                          ? `flowline fl-${p.c} on`
+                          : `flowline fl-${p.c}`
+                      }
                     />
                   ))}
                 </g>
@@ -646,18 +748,34 @@ export function TokenFlowTheater() {
                           />
                           {n.kind === 'ch' ? (
                             <>
-                              <circle cx={-n.w / 2 + 18} cy={0} r={3.5} className='chdot' />
-                              <text x={-n.w / 2 + 34} y={-5} className='ttl ch-ttl'>
+                              <circle
+                                cx={-n.w / 2 + 18}
+                                cy={0}
+                                r={3.5}
+                                className='chdot'
+                              />
+                              <text
+                                x={-n.w / 2 + 34}
+                                y={-5}
+                                className='ttl ch-ttl'
+                              >
                                 {n.title}
                               </text>
-                              <text x={-n.w / 2 + 34} y={16} className='sub ch-sub'>
+                              <text
+                                x={-n.w / 2 + 34}
+                                y={16}
+                                className='sub ch-sub'
+                              >
                                 {t(n.sub)}
                               </text>
                             </>
                           ) : (
                             <>
                               <circle cx={-n.w / 2 + 36} cy={0} r={21} />
-                              <g className='ic' transform={`translate(${-n.w / 2 + 24},-12)`}>
+                              <g
+                                className='ic'
+                                transform={`translate(${-n.w / 2 + 24},-12)`}
+                              >
                                 {ICONS[n.icon]}
                               </g>
                               <text x={-n.w / 2 + 66} y={-4} className='ttl'>

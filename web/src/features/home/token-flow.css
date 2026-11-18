@@ -40,8 +40,9 @@ For commercial licensing, please contact support@quantumnous.com
   --tf-glass: rgba(136, 148, 196, 0.09);
   --tf-ink2: rgba(120, 130, 170, 0.95);
   --tf-ink3: rgba(112, 122, 160, 0.9);
-  --tf-mono: ui-monospace, 'Cascadia Mono', Consolas, 'JetBrains Mono',
-    'SFMono-Regular', Menlo, monospace;
+  --tf-mono:
+    ui-monospace, 'Cascadia Mono', Consolas, 'JetBrains Mono', 'SFMono-Regular',
+    Menlo, monospace;
 }
 
 /* ---------------------------------------------------------------
