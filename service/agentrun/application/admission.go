@@ -87,7 +87,7 @@ func admitRun(ctx context.Context, workspaceID, agentID int64, input RunAdmissio
 		return RunAdmissionResult{}, agenttypes.NewError(agenttypes.InternalError, nil)
 	}
 	if workspaceID < 0 || agentID <= 0 || input.VersionID < 0 || input.FundingTokenID < 0 || input.DraftRevision < 0 ||
-		(mode == "debug" && (workspaceID <= 0 || input.VersionID != 0 || input.DraftRevision <= 0 || input.FundingTokenID <= 0)) ||
+		(mode == "debug" && (workspaceID <= 0 || input.VersionID != 0 || input.DraftRevision <= 0)) ||
 		(mode == "production" && input.DraftRevision != 0) {
 		return RunAdmissionResult{}, agenttypes.NewInvalidArgument("request", "Resource references are invalid")
 	}

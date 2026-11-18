@@ -170,7 +170,7 @@ func PrepareModelCall(ctx context.Context, request ModelBudgetRequest, source Ca
 	if snapshot.CallState != "new" || snapshot.UsageState != "pending" && snapshot.UsageState != "partial" {
 		return BudgetPreparation{}, agenttypes.NewError(agenttypes.InvalidState, nil)
 	}
-	if snapshot.FundingSource != "team_wallet" && snapshot.FundingSource != "subscription" {
+	if snapshot.FundingSource != "wallet" && snapshot.FundingSource != "team_wallet" && snapshot.FundingSource != "subscription" {
 		return BudgetPreparation{}, agenttypes.NewError(agenttypes.FundingUnavailable, nil)
 	}
 	if snapshot.Model == "" || len(snapshot.Model) > 256 || strings.TrimSpace(snapshot.Model) != snapshot.Model || !utf8.ValidString(snapshot.Model) || strings.ContainsFunc(snapshot.Model, unicode.IsControl) || !budgetDigestValid(snapshot.ConfigHash) {

@@ -20,8 +20,10 @@ type ModelBrokerRepository interface {
 }
 
 type ModelBrokerQuote struct {
-	PricingHash     string `json:"-"`
-	UpperBoundQuota int64  `json:"-"`
+	PricingHash         string `json:"-"`
+	UpperBoundQuota     int64  `json:"-"`
+	MaxInputTokens      uint64 `json:"-"`
+	MaxCompletionTokens uint64 `json:"-"`
 }
 
 type ModelBrokerRelayRequest struct {
@@ -40,7 +42,7 @@ type ModelBrokerRelayResult struct {
 }
 
 type ModelBrokerGateway interface {
-	Quote(context.Context, agenttypes.ModelCallIdentity, string) (ModelBrokerQuote, error)
+	QuoteRequest(context.Context, agenttypes.ModelCallIdentity, string, []byte) (ModelBrokerQuote, error)
 	Relay(context.Context, ModelBrokerRelayRequest) (ModelBrokerRelayResult, error)
 }
 
@@ -117,7 +119,9 @@ func (broker *ModelBroker) Prepare(ctx context.Context, fingerprint string, requ
 	if err := agenttypes.ValidateModelCallIdentity(identity); err != nil {
 		return empty, err
 	}
-	quote, err := broker.gateway.Quote(ctx, identity, facts.ModelName)
+	// Pass the exact canonical bytes whose digest is already bound to the call.
+	// A gateway must not obtain a price for a different or mutable request.
+	quote, err := broker.gateway.QuoteRequest(ctx, identity, facts.ModelName, append([]byte(nil), body...))
 	if err != nil {
 		return empty, budgetDependencyError(err)
 	}
