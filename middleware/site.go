@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 
@@ -74,6 +75,9 @@ func RequestSiteOrigin(c *gin.Context) string {
 	if !ok || site.ID != GetRequestSiteID(c) {
 		return ""
 	}
+	if origin := siteOriginOverride(site.Domain); origin != "" {
+		return origin
+	}
 	origin := "https://" + site.Domain
 	if !strings.HasSuffix(site.Domain, ".localhost") {
 		return origin
@@ -97,6 +101,29 @@ func RequestSiteOrigin(c *gin.Context) string {
 		return scheme + net.JoinHostPort(site.Domain, port)
 	}
 	return scheme + site.Domain
+}
+
+// siteOriginOverride resolves a registered site domain to its deployment-owned
+// public origin. A site that is only reachable through a reverse-proxy entry
+// whose address differs from the registered domain (for example an IP:port
+// entry before the domain is filed) must declare that entry explicitly in
+// SITE_ORIGIN_OVERRIDES; the browser-visible origin is never inferred from the
+// proxied request. Entries are comma-separated domain=origin pairs.
+func siteOriginOverride(domain string) string {
+	raw := os.Getenv("SITE_ORIGIN_OVERRIDES")
+	if raw == "" {
+		return ""
+	}
+	for entry := range strings.SplitSeq(raw, ",") {
+		key, value, found := strings.Cut(entry, "=")
+		if !found {
+			continue
+		}
+		if strings.EqualFold(strings.TrimSpace(key), domain) {
+			return strings.TrimRight(strings.TrimSpace(value), "/")
+		}
+	}
+	return ""
 }
 
 func RequireMainSite() gin.HandlerFunc {
