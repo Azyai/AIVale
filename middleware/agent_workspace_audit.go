@@ -37,6 +37,24 @@ func AgentWorkspaceRejectedAudit() gin.HandlerFunc {
 			action, method, route = "token_grant.renew.rejected", http.MethodPost, "/api/agent-platform/workspaces/:workspace_id/token-grants/:grant_id/renew"
 		case "POST /api/agent-platform/workspaces/:workspace_id/agents":
 			action, method, route = "agent.create.rejected", http.MethodPost, "/api/agent-platform/workspaces/:workspace_id/agents"
+		case "POST /api/agent-platform/workspaces/:workspace_id/credentials":
+			action, method, route = "credential.create.rejected", http.MethodPost, "/api/agent-platform/workspaces/:workspace_id/credentials"
+		case "POST /api/agent-platform/workspaces/:workspace_id/mcp-connections":
+			action, method, route = "mcp.create.rejected", http.MethodPost, c.FullPath()
+		case "PATCH /api/agent-platform/workspaces/:workspace_id/mcp-connections/:connection_id":
+			action, method, route = "mcp.update.rejected", http.MethodPatch, c.FullPath()
+		case "POST /api/agent-platform/workspaces/:workspace_id/mcp-connections/:connection_id/test":
+			action, method, route = "mcp.test.rejected", http.MethodPost, c.FullPath()
+		case "POST /api/agent-platform/workspaces/:workspace_id/mcp-connections/:connection_id/discover":
+			action, method, route = "mcp.discover.rejected", http.MethodPost, c.FullPath()
+		case "POST /api/agent-platform/workspaces/:workspace_id/mcp-connections/:connection_id/disable":
+			action, method, route = "mcp.disable.rejected", http.MethodPost, c.FullPath()
+		case "PATCH /api/agent-platform/workspaces/:workspace_id/credentials/:credential_id":
+			action, method, route = "credential.update.rejected", http.MethodPatch, "/api/agent-platform/workspaces/:workspace_id/credentials/:credential_id"
+		case "POST /api/agent-platform/workspaces/:workspace_id/credentials/:credential_id/rotate":
+			action, method, route = "credential.rotate.rejected", http.MethodPost, "/api/agent-platform/workspaces/:workspace_id/credentials/:credential_id/rotate"
+		case "POST /api/agent-platform/workspaces/:workspace_id/credentials/:credential_id/revoke":
+			action, method, route = "credential.revoke.rejected", http.MethodPost, "/api/agent-platform/workspaces/:workspace_id/credentials/:credential_id/revoke"
 		case "PUT /api/agent-platform/workspaces/:workspace_id/agents/:agent_id/draft":
 			action, method, route = "agent.draft.update.rejected", http.MethodPut, "/api/agent-platform/workspaces/:workspace_id/agents/:agent_id/draft"
 		case "POST /api/agent-platform/workspaces/:workspace_id/agents/:agent_id/publish":
@@ -70,6 +88,12 @@ func AgentWorkspaceRejectedAudit() gin.HandlerFunc {
 		}
 		if agentID, err := agentapi.ParseID(c.Param("agent_id")); err == nil {
 			params["attempted_agent_id"] = strconv.FormatInt(agentID, 10)
+		}
+		if credentialID, err := agentapi.ParseID(c.Param("credential_id")); err == nil {
+			params["attempted_credential_id"] = strconv.FormatInt(credentialID, 10)
+		}
+		if connectionID, err := agentapi.ParseID(c.Param("connection_id")); err == nil {
+			params["attempted_connection_id"] = strconv.FormatInt(connectionID, 10)
 		}
 		entry := model.AuditLog{
 			AuthMethod: "unknown", Category: model.AuditCategorySecurity,
