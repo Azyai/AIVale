@@ -1,0 +1,67 @@
+[
+  {
+    "schema": "WorkspacePage",
+    "response": {
+      "success": true,
+      "code": "OK",
+      "message": "",
+      "request_id": "studio-catalog-example",
+      "data": {
+        "items": [
+          {
+            "id": "1",
+            "name": "Personal projects",
+            "personal": true,
+            "status": "active"
+          }
+        ],
+        "total": 1,
+        "page": 1,
+        "page_size": 20
+      }
+    }
+  },
+  {
+    "schema": "WorkflowPage",
+    "response": {
+      "success": true,
+      "code": "OK",
+      "message": "",
+      "request_id": "studio-catalog-example",
+      "data": {
+        "items": [
+          {
+            "id": "11",
+            "workspace_id": "1",
+            "workspace_name": "Personal projects",
+            "personal": true,
+            "name": "Research brief",
+            "description": "Research and summarize",
+            "revision": 1,
+            "published_version_id": null,
+            "updated_at": 1700000000000
+          }
+        ],
+        "total": 1,
+        "page": 1,
+        "page_size": 20
+      }
+    }
+  },
+  {
+    "schema": "MemberCandidates",
+    "response": {
+      "success": true,
+      "code": "OK",
+      "message": "",
+      "request_id": "studio-catalog-example",
+      "data": [
+        {
+          "user_id": "8",
+          "username": "anna",
+          "display_name": "Anna"
+        }
+      ]
+    }
+  }
+]

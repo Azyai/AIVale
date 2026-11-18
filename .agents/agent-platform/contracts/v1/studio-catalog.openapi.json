@@ -1,0 +1,233 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "AIVale Studio catalog",
+    "version": "1.0.0",
+    "description": "Read-only navigation projections. Explicit Bearer management session; PAT and model keys rejected. No automatic provisioning or billing. Catalog counts apply current personal ownership, team membership and workspace grants. Workflow order: updated_at DESC, id DESC; workspace order: id DESC. Searches are literal, case-sensitive substrings. No graph, prompts, credentials or execution results in catalog responses."
+  },
+  "paths": {
+    "/api/agent-platform/workspace-directory": {
+      "get": {
+        "summary": "List authorized personal and team workspaces",
+        "security": [
+          {
+            "managementSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000000,
+              "default": 1
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "schema": {
+              "enum": [
+                "",
+                "personal",
+                "team"
+              ]
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[0-1][0-9]{17}|92[0-1][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[0-1][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-6]|9223372036854775807)$",
+              "maxLength": 19,
+              "description": "Canonical positive signed-int64 decimal string, maximum 9223372036854775807."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "No-store metadata; count and pagination are scoped before query. IDs do not grant access.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "studio-catalog.schema.json#/$defs/WorkspacePage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid or repeated query fields"
+          },
+          "401": {
+            "description": "Current management session required"
+          }
+        }
+      }
+    },
+    "/api/agent-platform/workflow-catalog": {
+      "get": {
+        "summary": "List workflow summaries across authorized workspaces",
+        "security": [
+          {
+            "managementSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000000,
+              "default": 1
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "schema": {
+              "enum": [
+                "",
+                "personal",
+                "team"
+              ]
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[0-1][0-9]{17}|92[0-1][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[0-1][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-6]|9223372036854775807)$",
+              "maxLength": 19,
+              "description": "Canonical positive signed-int64 decimal string, maximum 9223372036854775807."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "No-store metadata; count and pagination are scoped before query. IDs do not grant access.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "studio-catalog.schema.json#/$defs/WorkflowPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid or repeated query fields"
+          },
+          "401": {
+            "description": "Current management session required"
+          }
+        }
+      }
+    },
+    "/api/agent-platform/workspaces/{workspace_id}/member-candidates": {
+      "get": {
+        "summary": "Search eligible existing team members by literal username substring",
+        "description": "Requires live member:manage in a team workspace. At most 20 eligible, enabled non-owner team members. Does not join a billing team or change any grant; use the existing revision-checked member PUT after explicit selection.",
+        "security": [
+          {
+            "managementSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[0-1][0-9]{17}|92[0-1][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[0-1][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-6]|9223372036854775807)$",
+              "maxLength": 19,
+              "description": "Canonical positive signed-int64 decimal string, maximum 9223372036854775807."
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "No-store minimal username projection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "studio-catalog.schema.json#/$defs/MemberCandidates"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query"
+          },
+          "401": {
+            "description": "Current management session required"
+          },
+          "403": {
+            "description": "Member management unavailable"
+          },
+          "404": {
+            "description": "Workspace not visible"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "managementSession": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    }
+  }
+}
