@@ -22,7 +22,6 @@ import type {
   ApiResponse,
   TeamMemberInfo,
   TeamSelfData,
-  TeamSubscriptionInfo,
   JoinTeamRequest,
   UpdateTeamNameRequest,
 } from './types'
@@ -55,9 +54,7 @@ export async function leaveTeam(): Promise<ApiResponse> {
   return res.data
 }
 
-export async function removeTeamMember(
-  userId: number
-): Promise<ApiResponse> {
+export async function removeTeamMember(userId: number): Promise<ApiResponse> {
   const res = await api.delete(`/api/team/self/members/${userId}`)
   return res.data
 }
@@ -82,16 +79,6 @@ export async function adminListTeams(params?: {
   return res.data
 }
 
-export async function adminUpdateTeamQuota(
-  teamId: number,
-  delta: number
-): Promise<ApiResponse<{ quota: number }>> {
-  const res = await api.put(`/api/team/admin/teams/${teamId}/quota`, {
-    delta,
-  })
-  return res.data
-}
-
 export async function adminGetTeamDetail(
   teamId: number
 ): Promise<ApiResponse<AdminTeamDetail>> {
@@ -108,15 +95,13 @@ export interface AdminTeamSummary {
   created_at: number
   member_count: number
   token_count: number
-  active_sub_count: number
 }
 
 export interface AdminTeamDetail {
   team: AdminTeamSummary & { OwnerUserId: number }
   members: TeamMemberInfo[]
-  subscriptions: TeamSubscriptionInfo[]
   tokens: { id: number; name: string; user_id: number; status: number }[]
 }
 
 // Re-exported types used by admin views
-export type { TeamMemberInfo, TeamSubscriptionInfo }
+export type { TeamMemberInfo }

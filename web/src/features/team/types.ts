@@ -41,20 +41,6 @@ export interface TeamMemberInfo {
   display_name: string
 }
 
-export interface TeamSubscriptionInfo {
-  id: number
-  user_id: number
-  plan_id: number
-  team_id: number
-  seats?: number
-  amount_total: number
-  amount_used: number
-  start_time: number
-  end_time: number
-  status: string
-  next_reset_time?: number
-}
-
 export interface TeamSelfData {
   team: TeamInfo
   role: 'owner' | 'member'
@@ -62,7 +48,6 @@ export interface TeamSelfData {
   invite_code: string
   members: TeamMemberInfo[]
   token_count: number
-  subscriptions: TeamSubscriptionInfo[]
 }
 
 export interface JoinTeamRequest {
