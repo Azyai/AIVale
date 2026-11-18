@@ -21,7 +21,8 @@ func SetApiRouter(router *gin.Engine) {
 	apiRouter.Use(func(c *gin.Context) {
 		// SSE flushes must reach the client immediately; gzip would retain a
 		// separate compression buffer and defeat bounded event delivery.
-		if c.Request.Method == http.MethodGet && c.FullPath() == "/api/agent-platform/workspaces/:workspace_id/runs/:run_id/events" {
+		if (c.Request.Method == http.MethodGet && c.FullPath() == "/api/agent-platform/workspaces/:workspace_id/runs/:run_id/events") ||
+			(c.Request.Method == http.MethodPost && c.FullPath() == "/api/agent-platform/workspaces/:workspace_id/knowledge-bases/:knowledge_base_id/chat/completions") {
 			c.Next()
 			return
 		}
@@ -30,11 +31,20 @@ func SetApiRouter(router *gin.Engine) {
 	apiRouter.Use(middleware.AccessTokenAudit())
 	apiRouter.Use(middleware.BodyStorageCleanup()) // 清理请求体存储
 	apiRouter.Use(middleware.GlobalAPIRateLimit())
+	sites := apiRouter.Group("/sites", middleware.DisableCache(), middleware.RequireMainSite(), middleware.RootAuth(), middleware.RequireSiteSession())
+	sites.GET("", controller.GetSites)
+	sites.POST("", middleware.CriticalRateLimit(), controller.CreateSite)
+	sites.PATCH("/:id", middleware.CriticalRateLimit(), controller.UpdateSite)
+	site := apiRouter.Group("/site", middleware.DisableCache(), middleware.UserAuth(), middleware.RequireSiteSession())
+	site.GET("/self", controller.GetSelfSite)
+	site.PATCH("/self/brand", middleware.CriticalRateLimit(), controller.UpdateSelfSiteBrand)
 	SetAgentRouter(apiRouter)
+	SetBusinessRouter(apiRouter)
+	SetDatasetRouter(apiRouter)
 	anonymousRequestBodyLimit := middleware.AnonymousRequestBodyLimit()
 	{
 		apiRouter.GET("/setup", controller.GetSetup)
-		apiRouter.POST("/setup", anonymousRequestBodyLimit, controller.PostSetup)
+		apiRouter.POST("/setup", middleware.RequireMainSite(), anonymousRequestBodyLimit, controller.PostSetup)
 		apiRouter.GET("/status", controller.GetStatus)
 		apiRouter.GET("/uptime/status", controller.GetUptimeKumaStatus)
 		apiRouter.GET("/models", middleware.UserAuth(), controller.DashboardListModels)
@@ -87,7 +97,7 @@ func SetApiRouter(router *gin.Engine) {
 
 		userRoute := apiRouter.Group("/user")
 		{
-			userRoute.POST("/auth/refresh", middleware.SessionCookieOriginGuard(), middleware.CriticalRateLimit(), middleware.DisableCache(), controller.RefreshAuth)
+			userRoute.POST("/auth/refresh", middleware.SessionCookieOriginGuard(), middleware.SessionRefreshRateLimit(), middleware.DisableCache(), controller.RefreshAuth)
 			userRoute.POST("/auth/logout", middleware.SessionCookieOriginGuard(), middleware.CriticalRateLimit(), middleware.DisableCache(), controller.AuthLogout)
 			userRoute.POST("/register", middleware.CriticalRateLimit(), anonymousRequestBodyLimit, middleware.TurnstileCheck(), controller.Register)
 			userRoute.GET("/login/encryption-key", middleware.DisableCache(), controller.GetPasswordEncryptionKey)
@@ -111,6 +121,8 @@ func SetApiRouter(router *gin.Engine) {
 				selfRoute.POST("/sessions/revoke-others", middleware.DisableCache(), controller.RevokeOtherLoginSessions)
 				selfRoute.GET("/self/groups", controller.GetUserGroups)
 				selfRoute.GET("/self", controller.GetSelf)
+				selfRoute.GET("/self/wallet-transitions", controller.GetWalletTransitions)
+				selfRoute.GET("/self/quota-transfers", controller.GetSelfQuotaTransfers)
 				selfRoute.GET("/models", controller.GetUserModels)
 				selfRoute.PUT("/self", middleware.CriticalRateLimit(), middleware.DisableCache(), controller.UpdateSelf)
 				selfRoute.DELETE("/self", middleware.DisableCache(), controller.DeleteSelf)
@@ -164,57 +176,65 @@ func SetApiRouter(router *gin.Engine) {
 			}
 
 			adminRoute := userRoute.Group("/")
-			adminRoute.Use(middleware.AdminAuth())
+			adminRoute.Use(middleware.AccountManagementAuth())
 			{
 				adminRoute.GET("/", controller.GetAllUsers)
-				adminRoute.GET("/topup", controller.GetAllTopUps)
-				adminRoute.POST("/topup/complete", controller.AdminCompleteTopUp)
+				adminRoute.GET("/quota-transfers", controller.GetQuotaTransfers)
+				adminRoute.GET("/topup", middleware.RootAuth(), controller.GetAllTopUps)
+				adminRoute.POST("/topup/complete", middleware.RootAuth(), controller.AdminCompleteTopUp)
 				adminRoute.GET("/search", controller.SearchUsers)
-				adminRoute.GET("/:id/oauth/bindings", controller.GetUserOAuthBindingsByAdmin)
-				adminRoute.DELETE("/:id/oauth/bindings/:provider_id", controller.UnbindCustomOAuthByAdmin)
-				adminRoute.DELETE("/:id/bindings/:binding_type", controller.AdminClearUserBinding)
+				adminRoute.GET("/:id/oauth/bindings", middleware.RootAuth(), controller.GetUserOAuthBindingsByAdmin)
+				adminRoute.DELETE("/:id/oauth/bindings/:provider_id", middleware.RootAuth(), controller.UnbindCustomOAuthByAdmin)
+				adminRoute.DELETE("/:id/bindings/:binding_type", middleware.RootAuth(), controller.AdminClearUserBinding)
 				adminRoute.GET("/:id", controller.GetUser)
 				adminRoute.POST("/", controller.CreateUser)
 				adminRoute.POST("/manage", controller.ManageUser)
 				adminRoute.PUT("/", controller.UpdateUser)
 				adminRoute.DELETE("/:id", controller.DeleteUser)
-				adminRoute.DELETE("/:id/reset_passkey", controller.AdminResetPasskey)
+				adminRoute.DELETE("/:id/reset_passkey", middleware.RootAuth(), controller.AdminResetPasskey)
 
 				// Admin 2FA routes
-				adminRoute.GET("/2fa/stats", controller.Admin2FAStats)
-				adminRoute.DELETE("/:id/2fa", controller.AdminDisable2FA)
+				adminRoute.GET("/2fa/stats", middleware.RootAuth(), controller.Admin2FAStats)
+				adminRoute.DELETE("/:id/2fa", middleware.RootAuth(), controller.AdminDisable2FA)
 			}
 		}
 
-		// Subscription billing (plans, purchase, admin management)
+		walletTransitionRoute := apiRouter.Group("/wallet-transitions")
+		walletTransitionRoute.Use(middleware.RootAuth())
+		{
+			walletTransitionRoute.GET("", controller.AdminListWalletTransitions)
+			walletTransitionRoute.POST("/:id/resolve", middleware.CriticalRateLimit(), controller.AdminResolveWalletTransition)
+		}
+
+		// Historical subscription records and retired purchase endpoints.
 		subscriptionRoute := apiRouter.Group("/subscription")
 		subscriptionRoute.Use(middleware.UserAuth())
 		{
 			subscriptionRoute.GET("/plans", controller.GetSubscriptionPlans)
 			subscriptionRoute.GET("/self", controller.GetSubscriptionSelf)
-			subscriptionRoute.PUT("/self/preference", controller.UpdateSubscriptionPreference)
-			subscriptionRoute.POST("/balance/pay", middleware.CriticalRateLimit(), controller.SubscriptionRequestBalancePay)
-			subscriptionRoute.POST("/epay/pay", middleware.CriticalRateLimit(), controller.SubscriptionRequestEpay)
-			subscriptionRoute.POST("/stripe/pay", middleware.CriticalRateLimit(), controller.SubscriptionRequestStripePay)
-			subscriptionRoute.POST("/creem/pay", middleware.CriticalRateLimit(), controller.SubscriptionRequestCreemPay)
-			subscriptionRoute.POST("/waffo-pancake/pay", middleware.CriticalRateLimit(), controller.SubscriptionRequestWaffoPancakePay)
+			subscriptionRoute.PUT("/self/preference", controller.SubscriptionRetired)
+			subscriptionRoute.POST("/balance/pay", middleware.CriticalRateLimit(), controller.SubscriptionRetired)
+			subscriptionRoute.POST("/epay/pay", middleware.CriticalRateLimit(), controller.SubscriptionRetired)
+			subscriptionRoute.POST("/stripe/pay", middleware.CriticalRateLimit(), controller.SubscriptionRetired)
+			subscriptionRoute.POST("/creem/pay", middleware.CriticalRateLimit(), controller.SubscriptionRetired)
+			subscriptionRoute.POST("/waffo-pancake/pay", middleware.CriticalRateLimit(), controller.SubscriptionRetired)
 		}
 		subscriptionAdminRoute := apiRouter.Group("/subscription/admin")
 		subscriptionAdminRoute.Use(middleware.AdminAuth())
 		{
 			subscriptionAdminRoute.GET("/plans", controller.AdminListSubscriptionPlans)
-			subscriptionAdminRoute.POST("/plans", controller.AdminCreateSubscriptionPlan)
-			subscriptionAdminRoute.PUT("/plans/:id", controller.AdminUpdateSubscriptionPlan)
-			subscriptionAdminRoute.PATCH("/plans/:id", controller.AdminUpdateSubscriptionPlanStatus)
-			subscriptionAdminRoute.POST("/bind", controller.AdminBindSubscription)
-			subscriptionAdminRoute.POST("/plans/:id/subscriptions/reset", controller.AdminResetPlanSubscriptions)
+			subscriptionAdminRoute.POST("/plans", controller.SubscriptionRetired)
+			subscriptionAdminRoute.PUT("/plans/:id", controller.SubscriptionRetired)
+			subscriptionAdminRoute.PATCH("/plans/:id", controller.SubscriptionRetired)
+			subscriptionAdminRoute.POST("/bind", controller.SubscriptionRetired)
+			subscriptionAdminRoute.POST("/plans/:id/subscriptions/reset", controller.SubscriptionRetired)
 
 			// User subscription management (admin)
 			subscriptionAdminRoute.GET("/users/:id/subscriptions", controller.AdminListUserSubscriptions)
-			subscriptionAdminRoute.POST("/users/:id/subscriptions", controller.AdminCreateUserSubscription)
-			subscriptionAdminRoute.POST("/users/:id/subscriptions/reset", controller.AdminResetUserSubscriptionsByPlan)
-			subscriptionAdminRoute.POST("/user_subscriptions/:id/invalidate", controller.AdminInvalidateUserSubscription)
-			subscriptionAdminRoute.DELETE("/user_subscriptions/:id", controller.AdminDeleteUserSubscription)
+			subscriptionAdminRoute.POST("/users/:id/subscriptions", controller.SubscriptionRetired)
+			subscriptionAdminRoute.POST("/users/:id/subscriptions/reset", controller.SubscriptionRetired)
+			subscriptionAdminRoute.POST("/user_subscriptions/:id/invalidate", controller.SubscriptionRetired)
+			subscriptionAdminRoute.DELETE("/user_subscriptions/:id", controller.SubscriptionRetired)
 		}
 
 		// Subscription payment callbacks (no auth)
@@ -261,8 +281,8 @@ func SetApiRouter(router *gin.Engine) {
 			optionRoute.GET("/waffo-pancake/catalog", controller.ListWaffoPancakeCatalog)
 			optionRoute.POST("/waffo-pancake/pair", controller.CreateWaffoPancakePair)
 			optionRoute.POST("/waffo-pancake/save", controller.SaveWaffoPancake)
-			optionRoute.POST("/waffo-pancake/subscription-product", controller.CreateWaffoPancakeSubscriptionProduct)
-			optionRoute.GET("/waffo-pancake/subscription-product-options", controller.ListWaffoPancakeSubscriptionProductOptions)
+			optionRoute.POST("/waffo-pancake/subscription-product", controller.SubscriptionRetired)
+			optionRoute.GET("/waffo-pancake/subscription-product-options", controller.SubscriptionRetired)
 		}
 
 		// Custom OAuth provider management (root only)
