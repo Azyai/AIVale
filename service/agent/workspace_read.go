@@ -14,6 +14,7 @@ import (
 
 // WorkspaceView 是当前可见工作区的内部投影；公开字段转换由DTO负责。
 type WorkspaceView struct {
+	Personal             bool              `json:"-"`
 	ID                   int64             `json:"-"`
 	TeamID               int64             `json:"-"`
 	Slug                 string            `json:"-"`
@@ -177,9 +178,19 @@ func WorkspaceEffectivePermissions(role, status string) []WorkspaceAction {
 
 // workspaceReadProjection 从已授权投影生成当前真正可直接调用的动作摘要，不读额外资源。
 func workspaceReadProjection(record model.AgentWorkspaceReadRecord) WorkspaceView {
-	return WorkspaceView{
-		ID: record.ID, TeamID: record.TeamID, Slug: record.Slug, Name: record.Name, Description: record.Description,
-		Status: record.Status, CreatedAt: record.CreatedAt, UpdatedAt: record.UpdatedAt, Revision: record.Revision,
-		Role: record.Role, EffectivePermissions: WorkspaceEffectivePermissions(record.Role, record.Status),
+	permissions := WorkspaceEffectivePermissions(record.Role, record.Status)
+	personal := record.TeamID == 0 && record.OwnerUserID != nil
+	if personal {
+		permissions = PersonalWorkspaceEffectivePermissions(record.Role, record.Status)
 	}
+	return WorkspaceView{
+		Personal: personal,
+		ID:       record.ID, TeamID: record.TeamID, Slug: record.Slug, Name: record.Name, Description: record.Description,
+		Status: record.Status, CreatedAt: record.CreatedAt, UpdatedAt: record.UpdatedAt, Revision: record.Revision,
+		Role: record.Role, EffectivePermissions: permissions,
+	}
+}
+
+func PersonalWorkspaceEffectivePermissions(role, status string) []WorkspaceAction {
+	return slices.DeleteFunc(WorkspaceEffectivePermissions(role, status), func(action WorkspaceAction) bool { return !personalWorkspaceAction(action) })
 }

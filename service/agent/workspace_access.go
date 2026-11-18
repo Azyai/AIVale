@@ -200,12 +200,15 @@ func AuthorizeWorkspace(ctx context.Context, db *gorm.DB, identity model.AuthSes
 	if err := ctx.Err(); err != nil {
 		return nil, agenttypes.NewError(agenttypes.InternalError, err)
 	}
-	if record.UserID <= 0 || record.TeamID <= 0 || record.TeamOwnerUserID <= 0 || record.WorkspaceID != workspaceID || record.WorkspaceArchivedAt != nil ||
+	personal := record.TeamID == 0 && record.OwnerUserID != nil && *record.OwnerUserID == record.UserID
+	if record.UserID <= 0 || (!personal && (record.TeamID <= 0 || record.TeamOwnerUserID <= 0 || record.OwnerUserID != nil)) || record.WorkspaceID != workspaceID || record.WorkspaceArchivedAt != nil ||
 		(record.WorkspaceStatus != model.AgentWorkspaceStatusActive && record.WorkspaceStatus != model.AgentWorkspaceStatusSuspended) {
 		return nil, agenttypes.NewError(agenttypes.ResourceNotFound, nil)
 	}
 	role := record.WorkspaceMemberRole
-	if record.TeamOwnerUserID == record.UserID {
+	if personal {
+		role = model.AgentWorkspaceRoleAdmin
+	} else if record.TeamOwnerUserID == record.UserID {
 		if record.TeamMemberRole != model.TeamRoleOwner {
 			return nil, agenttypes.NewError(agenttypes.ResourceNotFound, nil)
 		}
@@ -217,7 +220,7 @@ func AuthorizeWorkspace(ctx context.Context, db *gorm.DB, identity model.AuthSes
 		return nil, agenttypes.NewError(agenttypes.ResourceNotFound, nil)
 	}
 	permission := WorkspacePermissionForRole(role, action)
-	if !workspaceActionPermitted(role, record.WorkspaceStatus, action) {
+	if !workspaceActionPermitted(role, record.WorkspaceStatus, action) || personal && !personalWorkspaceAction(action) {
 		return nil, agenttypes.NewError(agenttypes.PermissionDenied, nil)
 	}
 	return &WorkspaceAccess{
@@ -226,6 +229,16 @@ func AuthorizeWorkspace(ctx context.Context, db *gorm.DB, identity model.AuthSes
 		modelGroup: record.AgentModelGroup, defaultCostQuota: record.DefaultRunBudgetQuota,
 		maxCostQuota: record.MaxRunBudgetQuota, maxRunSeconds: record.MaxRunSeconds,
 	}, nil
+}
+
+// Personal spaces have no membership/grant management or implicit Team powers.
+func personalWorkspaceAction(action WorkspaceAction) bool {
+	switch action {
+	case WorkspaceRead, AgentRead, AgentWrite, AgentPublish, RunCreate, RunRead, RunContent, RunCancel, UsageRead:
+		return true
+	default:
+		return false
+	}
 }
 
 // validateWorkspaceSessionInput 固定各管理读/授权入口的基础连接和受信会话前置条件。

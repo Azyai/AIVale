@@ -8,6 +8,12 @@ import (
 // AuthorizeLockedRunCancellation intersects current locked workspace facts
 // with immutable Run ownership. Read visibility alone never grants cancellation.
 func AuthorizeLockedRunCancellation(facts *model.AgentWorkspaceWriteFacts, run *model.AgentRun) error {
+	if facts.PersonalOwner() && run != nil && run.TeamID == 0 && run.WorkspaceID == facts.Workspace.ID && run.CreatedBy == facts.UserID {
+		if facts.Workspace.ArchivedAt != nil || facts.Workspace.Status != model.AgentWorkspaceStatusActive && facts.Workspace.Status != model.AgentWorkspaceStatusSuspended {
+			return agenttypes.NewError(agenttypes.ResourceNotFound, nil)
+		}
+		return nil
+	}
 	if facts == nil || run == nil || facts.UserID <= 0 || facts.TeamID <= 0 || facts.Workspace == nil ||
 		facts.TeamOwnerUserID <= 0 || facts.Workspace.TeamID != facts.TeamID || run.TeamID != facts.TeamID || run.WorkspaceID != facts.Workspace.ID ||
 		facts.Workspace.ArchivedAt != nil || facts.Workspace.Status != model.AgentWorkspaceStatusActive && facts.Workspace.Status != model.AgentWorkspaceStatusSuspended {
