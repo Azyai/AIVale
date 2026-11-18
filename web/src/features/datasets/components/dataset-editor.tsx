@@ -195,7 +195,6 @@ export function DatasetEditor(props: {
               id={`${formId}-name`}
               {...form.register('name')}
               disabled={disabled}
-              maxLength={128}
               aria-invalid={Boolean(form.formState.errors.name)}
             />
             <FieldError>

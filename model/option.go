@@ -298,8 +298,10 @@ func validatePricingFeaturedModels(value string) error {
 
 // DefaultThemeDefaultsJSON is the seeded site-wide theme configuration used
 // until the admin customizes it. Field values mirror the enum defaults of the
-// frontend theme providers (web/src/lib/theme-customization.ts).
-const DefaultThemeDefaultsJSON = `{"mode":"system","preset":"default","font":"default","radius":"default","scale":"default","contentLayout":"full"}`
+// frontend theme providers (web/src/lib/theme-customization.ts). The visitor
+// light/dark default is fixed to dark platform-wide, so the retired `mode`
+// field is no longer seeded; legacy stored values are still tolerated below.
+const DefaultThemeDefaultsJSON = `{"preset":"default","font":"default","radius":"default","scale":"default","contentLayout":"full"}`
 
 // themeDefaultsAllowedValues mirrors the option enums accepted by the
 // frontend theme system. Keep both lists in sync when adding a preset.

@@ -20,17 +20,14 @@ import { Radio as RadioPrimitive } from '@base-ui/react/radio'
 import { RadioGroup as Radio } from '@base-ui/react/radio-group'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { CircleCheck } from 'lucide-react'
-import { useEffect, useMemo, type SVGProps } from 'react'
+import { useEffect, useMemo } from 'react'
 import { useForm, type UseFormReturn } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import * as z from 'zod'
 
-import { IconThemeDark } from '@/assets/custom/icon-theme-dark'
-import { IconThemeLight } from '@/assets/custom/icon-theme-light'
-import { IconThemeSystem } from '@/assets/custom/icon-theme-system'
 import { Form } from '@/components/ui/form'
 import {
-  DEFAULT_SITE_THEME,
+  DEFAULT_THEME_CUSTOMIZATION,
   serializeSiteThemeDefaults,
   THEME_PRESETS,
   type SiteThemeDefaults,
@@ -51,7 +48,6 @@ const PRESET_VALUES = THEME_PRESETS.map((preset) => preset.value) as [
 ]
 
 const themeDefaultsSchema = z.object({
-  mode: z.enum(['dark', 'light', 'system']),
   preset: z.enum(PRESET_VALUES),
   font: z.enum(['default', 'sans', 'serif']),
   radius: z.enum(['default', 'none', 'sm', 'md', 'lg', 'xl']),
@@ -77,7 +73,6 @@ export function ThemeDefaultsSection({
 
   const formDefaults = useMemo<ThemeDefaultsFormValues>(
     () => ({
-      mode: config.mode,
       preset: config.preset,
       font: config.font,
       radius: config.radius,
@@ -109,14 +104,19 @@ export function ThemeDefaultsSection({
   }
 
   const resetToDefault = () => {
-    form.reset(DEFAULT_SITE_THEME)
+    form.reset(DEFAULT_THEME_CUSTOMIZATION, { keepDefaultValues: true })
   }
 
   return (
     <SettingsSection title={t('Theme Settings')}>
       <p className='text-muted-foreground mb-2 text-sm'>
         {t(
-          'Set the default theme for the whole site. Visitors without a personal light/dark preference will see it.'
+          'Set the default appearance for the whole site. Visitors without a personal preference will see it.'
+        )}
+      </p>
+      <p className='text-muted-foreground mb-2 text-sm'>
+        {t(
+          'Dark mode is the site default for new visitors. They can choose light mode or follow their device in personal settings; this default cannot be changed per site.'
         )}
       </p>
       <Form {...form}>
@@ -128,7 +128,6 @@ export function ThemeDefaultsSection({
             isSaving={updateOption.isPending}
             isSaveDisabled={!form.formState.isDirty}
           />
-          <ModeConfig form={form} />
           <PresetConfig form={form} />
           <FontConfig form={form} />
           <RadiusConfig form={form} />
@@ -156,74 +155,6 @@ function setFormValue(
   form.setValue(name, value as ThemeDefaultsFormValues[typeof name], {
     shouldDirty: true,
   })
-}
-
-function ModeConfig({ form }: { form: FormReturn }) {
-  const { t } = useTranslation()
-  return (
-    <div>
-      <GroupTitle title={t('Theme')} />
-      <Radio
-        value={form.watch('mode')}
-        onValueChange={(value) => setFormValue(form, 'mode', value)}
-        className='grid w-full max-w-md grid-cols-3 gap-4'
-        aria-label={t('Select theme preference')}
-      >
-        {[
-          { value: 'system', label: t('System'), icon: IconThemeSystem },
-          { value: 'light', label: t('Light'), icon: IconThemeLight },
-          { value: 'dark', label: t('Dark'), icon: IconThemeDark },
-        ].map((item) => (
-          <IconRadioItem key={item.value} item={item} isTheme />
-        ))}
-      </Radio>
-    </div>
-  )
-}
-
-function IconRadioItem(props: {
-  item: {
-    value: string
-    label: string
-    icon: (props: SVGProps<SVGSVGElement>) => React.ReactElement
-  }
-  isTheme?: boolean
-}) {
-  const isTheme = props.isTheme ?? false
-  return (
-    <Item
-      value={props.item.value}
-      className={cn('group outline-none', 'transition duration-200 ease-in')}
-      aria-label={props.item.label}
-    >
-      <div
-        className={cn(
-          'ring-border relative rounded-md ring-[1px]',
-          'group-data-checked:ring-primary group-data-checked:shadow-2xl',
-          'group-focus-visible:ring-2'
-        )}
-        role='img'
-        aria-label={`${props.item.label} option preview`}
-      >
-        <CircleCheck
-          className={cn(
-            'fill-primary size-6 stroke-white',
-            'group-data-unchecked:hidden',
-            'absolute top-0 right-0 translate-x-1/2 -translate-y-1/2'
-          )}
-          aria-hidden='true'
-        />
-        <props.item.icon
-          className={cn(
-            !isTheme &&
-              'stroke-primary fill-primary group-data-unchecked:stroke-muted-foreground group-data-unchecked:fill-muted-foreground'
-          )}
-          aria-hidden='true'
-        />
-      </div>
-      <div className='mt-1 text-xs'>{props.item.label}</div>
-    </Item>
-  )
 }
 
 function PresetConfig({ form }: { form: FormReturn }) {

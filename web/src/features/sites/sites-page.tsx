@@ -199,6 +199,7 @@ export function SitesPage() {
           <CreateSiteDialog
             onClose={() => setCreating(false)}
             onCreated={(site) => {
+              setPage(1)
               setEditing(site)
               void client.invalidateQueries({ queryKey: ['sites'] })
             }}
@@ -230,13 +231,14 @@ export function SitesPage() {
                 if (!latest) throw new Error(t('Site not found'))
                 return latest
               }}
-              onSave={(values, revision) =>
+              onSave={(values, revision, files) =>
                 updateSite(editing.id, {
                   expected_revision: revision,
                   ...values,
-                })
+                }, files)
               }
-              onSaved={() => {
+              onSaved={(saved) => {
+                setEditing(saved)
                 void client.invalidateQueries({ queryKey: ['sites'] })
               }}
             />

@@ -26,17 +26,18 @@ import {
 } from 'react'
 
 import {
-  hasThemePreference,
   readThemePreference,
   THEME_STORAGE_KEYS,
   writeThemePreference,
 } from '@/lib/theme-storage'
-import { useSystemConfigStore } from '@/stores/system-config-store'
 
 type Theme = 'dark' | 'light' | 'system'
 type ResolvedTheme = Exclude<Theme, 'system'>
 
-const DEFAULT_THEME = 'system'
+// New visitors on every site start in dark mode. Only a valid personal
+// preference (light/dark/system) overrides it; the retired site-wide `mode`
+// default no longer drives the visitor experience.
+const DEFAULT_THEME = 'dark'
 const THEMES = new Set<Theme>(['dark', 'light', 'system'])
 
 type ThemeProviderProps = {
@@ -55,7 +56,7 @@ type ThemeProviderState = {
 
 const initialState: ThemeProviderState = {
   defaultTheme: DEFAULT_THEME,
-  resolvedTheme: 'light',
+  resolvedTheme: 'dark',
   theme: DEFAULT_THEME,
   setTheme: () => null,
   resetTheme: () => null,
@@ -80,12 +81,7 @@ export function ThemeProvider({
   storageKey = THEME_STORAGE_KEYS.mode,
   ...props
 }: ThemeProviderProps) {
-  // Site-wide mode default from 系统设置 → 站点与品牌 → 主题设置; acts as the
-  // fallback for visitors without a personal light/dark preference.
-  const siteDefaultTheme = useSystemConfigStore(
-    (s) => s.config.themeDefaults?.mode ?? DEFAULT_THEME
-  )
-  const effectiveDefaultTheme = defaultTheme ?? siteDefaultTheme
+  const effectiveDefaultTheme = defaultTheme ?? DEFAULT_THEME
   const [theme, _setTheme] = useState<Theme>(() =>
     readThemePreference(storageKey, THEMES, effectiveDefaultTheme)
   )
@@ -101,23 +97,25 @@ export function ThemeProvider({
       const nextResolvedTheme = theme === 'system' ? getSystemTheme() : theme
       root.classList.remove('light', 'dark')
       root.classList.add(nextResolvedTheme)
+      root.style.colorScheme = nextResolvedTheme
+      const meta = window.document.querySelector('meta[name="theme-color"]')
+      if (meta) {
+        meta.setAttribute(
+          'content',
+          nextResolvedTheme === 'dark' ? '#05060e' : '#f6f7fb'
+        )
+      }
       setResolvedTheme(nextResolvedTheme)
     }
 
     applyTheme()
 
+    // Only follow the OS while the personal choice is `system`; a pinned
+    // light/dark preference must not flip when the device theme changes.
+    if (theme !== 'system') return
     mediaQuery.addEventListener('change', applyTheme)
-
     return () => mediaQuery.removeEventListener('change', applyTheme)
   }, [theme])
-
-  // Follow site-wide default changes (admin saves in system settings) unless
-  // the visitor has a personal preference or the default was pinned via props.
-  useEffect(() => {
-    if (defaultTheme !== undefined) return
-    if (hasThemePreference(storageKey)) return
-    _setTheme(siteDefaultTheme)
-  }, [defaultTheme, siteDefaultTheme, storageKey])
 
   const setTheme = useCallback(
     (theme: Theme) => {

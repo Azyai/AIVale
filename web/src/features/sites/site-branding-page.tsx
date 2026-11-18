@@ -38,23 +38,18 @@ export function SiteBrandingPage() {
     content = <ErrorState onRetry={() => void query.refetch()} />
   } else if (canManageBrand && query.data) {
     content = (
-      <>
-        <p className='text-muted-foreground text-sm break-all'>
-          {query.data.domain}
-        </p>
         <SiteBrandForm
           key={query.data.id}
           site={query.data}
           onReload={getCurrentSite}
-          onSave={(values, revision) =>
-            updateCurrentSiteBrand(revision, values.brand)
+          onSave={(values, revision, files) =>
+            updateCurrentSiteBrand(revision, values.brand, files)
           }
           onSaved={() => {
             void client.invalidateQueries({ queryKey: ['current-site'] })
             void client.invalidateQueries({ queryKey: STATUS_QUERY_KEY })
           }}
         />
-      </>
     )
   }
   return (

@@ -29,6 +29,7 @@ import { Button } from '@/components/ui/button'
 import {
   Form,
   FormControl,
+  FormDescription,
   FormField,
   FormItem,
   FormLabel,
@@ -193,6 +194,8 @@ export function CreateSiteDialog({
                             }
                           />
                         </FormControl>
+                        {name === 'name' && <FormDescription>{t('Used by the platform to identify this site. You can set a different public display name after creation.')}</FormDescription>}
+                        {name === 'domain' && <FormDescription>{t('Enter only the domain, for example ai.example.com. Configure its DNS and HTTPS before opening it to users.')}</FormDescription>}
                         <FormMessage />
                       </FormItem>
                     )}
@@ -202,7 +205,7 @@ export function CreateSiteDialog({
             </fieldset>
             <p className='text-muted-foreground text-sm'>
               {t(
-                'Enter only the domain, for example ai.example.com. Configure its DNS and HTTPS before opening it to users.'
+                'After you create the site, its brand editor opens so you can add a logo and other images.'
               )}
             </p>
           </form>

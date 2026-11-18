@@ -16,10 +16,15 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { z } from 'zod'
+
 import { api } from '@/lib/api'
 import { requireServerSuccess } from '@/lib/server-error-message'
 
+import { brandImageKinds } from './types'
 import type {
+  BrandImageFiles,
+  BrandImageKind,
   CreateSitePayload,
   Site,
   SiteBrand,
@@ -53,23 +58,57 @@ export async function createSite(
   return response.data.data
 }
 
+function brandRequestBody(payload: object, files?: BrandImageFiles) {
+  if (!files || !brandImageKinds.some((kind) => files[kind])) return payload
+  const body = new FormData()
+  body.set('payload', JSON.stringify(payload))
+  for (const kind of brandImageKinds) {
+    const file = files[kind]
+    if (file) body.set(kind, file)
+  }
+  return body
+}
+
 export async function updateSite(
   id: number,
-  payload: UpdateSitePayload
+  payload: UpdateSitePayload,
+  files?: BrandImageFiles
 ): Promise<Site> {
-  const response = await api.patch(`/api/sites/${id}`, payload)
+  const response = await api.patch(`/api/sites/${id}`, brandRequestBody(payload, files))
   requireServerSuccess(response.data)
   return response.data.data
 }
 
 export async function updateCurrentSiteBrand(
   expected_revision: number,
-  brand: SiteBrand
+  brand: SiteBrand,
+  files?: BrandImageFiles
 ): Promise<Site> {
-  const response = await api.patch('/api/site/self/brand', {
-    expected_revision,
-    brand,
-  })
+  const response = await api.patch('/api/site/self/brand', brandRequestBody({ expected_revision, brand }, files))
   requireServerSuccess(response.data)
   return response.data.data
+}
+
+const mainBrandSchema = z.object({ logo: z.string(), revision: z.number().int().nonnegative() })
+export type MainSiteBrand = z.infer<typeof mainBrandSchema>
+
+export async function getMainSiteBrand(signal: AbortSignal): Promise<MainSiteBrand> {
+  const response = await api.get('/api/site/main/brand', { signal, disableDuplicate: true })
+  requireServerSuccess(response.data)
+  return mainBrandSchema.parse(response.data.data)
+}
+
+export async function updateMainSiteBrand(base: MainSiteBrand, file: File | null): Promise<MainSiteBrand> {
+  const payload = { expected_revision: base.revision, logo: file ? base.logo : '' }
+  const response = await api.patch('/api/site/main/brand', brandRequestBody(payload, file ? { logo: file } : undefined))
+  requireServerSuccess(response.data)
+  return mainBrandSchema.parse(response.data.data)
+}
+
+export async function getManagedBrandImage(id: number, kind: BrandImageKind, version: string, signal: AbortSignal): Promise<Blob> {
+  const response = await api.get<Blob>(`/api/sites/${id}/assets/${kind}/${encodeURIComponent(version)}`, {
+    responseType: 'blob', signal, disableDuplicate: true,
+  })
+  if (!['image/png', 'image/jpeg'].includes(response.data.type)) throw new Error('Invalid image response')
+  return response.data
 }

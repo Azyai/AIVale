@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="dark" style="color-scheme: dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -14,9 +14,39 @@
       content="Unified AI API gateway and admin dashboard."
     />
 
-    <meta name="theme-color" content="#fff" />
+    <meta name="theme-color" content="#05060e" />
     <!--umami-->
     <!--Google Analytics-->
+    <script>
+      // Resolve the visitor theme before first paint to avoid a light flash.
+      // New visitors default to dark; only a valid personal preference wins.
+      ;(function () {
+        var resolved = 'dark'
+        try {
+          var stored = localStorage.getItem('newapi:theme:v1:mode')
+          var mode =
+            stored === 'light' || stored === 'system' || stored === 'dark'
+              ? stored
+              : 'dark'
+          resolved =
+            mode === 'system'
+              ? window.matchMedia('(prefers-color-scheme: dark)').matches
+                ? 'dark'
+                : 'light'
+              : mode
+        } catch (e) {
+          resolved = 'dark'
+        }
+        var root = document.documentElement
+        root.classList.remove('light', 'dark')
+        root.classList.add(resolved)
+        root.style.colorScheme = resolved
+        var meta = document.querySelector('meta[name="theme-color"]')
+        if (meta) {
+          meta.setAttribute('content', resolved === 'dark' ? '#05060e' : '#f6f7fb')
+        }
+      })()
+    </script>
   </head>
 
   <body>

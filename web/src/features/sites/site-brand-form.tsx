@@ -24,142 +24,75 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
 import { Button } from '@/components/ui/button'
-import {
-  Form,
-  FormControl,
-  FormField,
-  FormItem,
-  FormLabel,
-  FormMessage,
-} from '@/components/ui/form'
+import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { FormNavigationGuard } from '@/features/system-settings/components/form-navigation-guard'
 import { SettingsFormGrid } from '@/features/system-settings/components/settings-form-layout'
 import { handleServerError } from '@/lib/handle-server-error'
-import { THEME_PRESETS } from '@/lib/theme-customization'
 
-import {
-  siteBrandFormSchema,
-  siteBrandFormValues,
-  type SiteBrandFormValues,
-} from './schema'
-import type { Site } from './types'
+import { BrandImageField } from './brand-image-field'
+import { siteBrandFormSchema, siteBrandFormValues, type SiteBrandFormValues } from './schema'
+import { SiteThemeFields } from './site-theme-fields'
+import { brandImageKinds, type BrandImageDraft, type BrandImageFiles, type BrandImageKind, type Site } from './types'
 
 const textFields = [
-  ['system_name', 'Site display name', false],
-  ['logo', 'Logo URL', false],
-  ['favicon', 'Favicon URL', false],
   ['home_title', 'Home title', false],
   ['home_description', 'Home description', true],
   ['login_title', 'Login title', false],
   ['login_description', 'Login description', true],
-  ['login_media', 'Login image or video URL', false],
   ['login_tags', 'Login tags, one per line', true],
   ['footer_text', 'Footer text', true],
 ] as const
 
-const themeFields = [
-  [
-    'mode',
-    'Theme mode',
-    [
-      ['system', 'System'],
-      ['light', 'Light'],
-      ['dark', 'Dark'],
-    ],
-  ],
-  [
-    'preset',
-    'Theme preset',
-    THEME_PRESETS.map((preset) => [preset.value, preset.name] as const),
-  ],
-  [
-    'font',
-    'Font',
-    [
-      ['default', 'Default'],
-      ['sans', 'Sans serif'],
-      ['serif', 'Serif'],
-    ],
-  ],
-  [
-    'radius',
-    'Border radius',
-    [
-      ['default', 'Default'],
-      ['none', 'None'],
-      ['sm', 'Small'],
-      ['md', 'Medium'],
-      ['lg', 'Large'],
-      ['xl', 'Extra large'],
-    ],
-  ],
-  [
-    'scale',
-    'Interface scale',
-    [
-      ['default', 'Default'],
-      ['sm', 'Small'],
-      ['lg', 'Large'],
-      ['xl', 'Extra large'],
-    ],
-  ],
-  [
-    'contentLayout',
-    'Content layout',
-    [
-      ['full', 'Full width'],
-      ['centered', 'Centered'],
-    ],
-  ],
-] as const
-
-export function SiteBrandForm({
-  site,
-  editName = false,
-  onSave,
-  onSaved,
-  onReload,
-  onDirtyChange,
-  onBusyChange,
-}: {
+type SiteBrandFormProps = {
   site: Site
   editName?: boolean
-  onSave: (values: SiteBrandFormValues, revision: number) => Promise<Site>
+  onSave: (values: SiteBrandFormValues, revision: number, files: BrandImageFiles) => Promise<Site>
   onSaved: (site: Site) => void
   onReload: () => Promise<Site>
   onDirtyChange?: (dirty: boolean) => void
   onBusyChange?: (busy: boolean) => void
-}) {
+}
+
+export function SiteBrandForm(props: SiteBrandFormProps) {
   const { t } = useTranslation()
-  const [revision, setRevision] = useState(site.revision)
+  const [base, setBase] = useState(props.site)
+  const [drafts, setDrafts] = useState<Partial<Record<BrandImageKind, BrandImageDraft>>>({})
+  const [checking, setChecking] = useState(false)
   const [conflict, setConflict] = useState(false)
   const [reloading, setReloading] = useState(false)
   const form = useForm<SiteBrandFormValues>({
     resolver: zodResolver(siteBrandFormSchema),
-    defaultValues: siteBrandFormValues(site.name, site.brand),
+    defaultValues: siteBrandFormValues(base.name, base.brand),
   })
-  useEffect(() => {
-    onDirtyChange?.(form.formState.isDirty)
-  }, [form.formState.isDirty, onDirtyChange])
-  useEffect(() => {
-    onBusyChange?.(form.formState.isSubmitting)
-  }, [form.formState.isSubmitting, onBusyChange])
+  const { isDirty, isSubmitting, dirtyFields } = form.formState
+  const dirty = isDirty || brandImageKinds.some((kind) => drafts[kind] !== undefined)
+  const busy = isSubmitting || reloading || checking
+  const { onDirtyChange, onBusyChange } = props
+  useEffect(() => { onDirtyChange?.(dirty) }, [dirty, onDirtyChange])
+  useEffect(() => { onBusyChange?.(busy) }, [busy, onBusyChange])
 
   async function reload() {
     setReloading(true)
     try {
-      const latest = await onReload()
-      setRevision(latest.revision)
+      const latest = await props.onReload()
+      setBase(latest)
+      const current = form.getValues()
       form.reset(siteBrandFormValues(latest.name, latest.brand))
+      // Rebase only the user's edits, not stale values for untouched fields or images.
+      if (dirtyFields.name) form.setValue('name', current.name, { shouldDirty: true })
+      for (const key of ['system_name', ...textFields.map(([name]) => name)] as const) {
+        if (dirtyFields.brand?.[key]) form.setValue(`brand.${key}`, current.brand[key], { shouldDirty: true })
+      }
+      const theme = { ...latest.brand.theme_defaults }
+      for (const axis of ['preset', 'font', 'radius', 'scale', 'contentLayout'] as const) {
+        if (current.brand.theme_defaults?.[axis] === base.brand.theme_defaults?.[axis]) continue
+        const value = current.brand.theme_defaults?.[axis]
+        if (value) Object.assign(theme, { [axis]: value })
+        else delete theme[axis]
+      }
+      if (dirtyFields.brand?.theme_defaults) form.setValue('brand.theme_defaults', theme, { shouldDirty: true })
       setConflict(false)
     } catch (error) {
       handleServerError(error)
@@ -169,159 +102,67 @@ export function SiteBrandForm({
   }
 
   async function submit(values: SiteBrandFormValues) {
+    if (checking || reloading || conflict || !dirty) return
+    const brand = { ...values.brand }
+    if (!Object.keys(brand.theme_defaults ?? {}).length) delete brand.theme_defaults
+    const files: BrandImageFiles = {}
+    for (const kind of brandImageKinds) {
+      const draft = drafts[kind]
+      brand[kind] = draft === null ? '' : base.brand[kind]
+      if (draft) files[kind] = draft
+    }
     try {
-      const saved = await onSave(values, revision)
-      setRevision(saved.revision)
+      const saved = await props.onSave({ ...values, brand }, base.revision, files)
+      setBase(saved)
+      setDrafts({})
       form.reset(siteBrandFormValues(saved.name, saved.brand))
-      onSaved(saved)
+      props.onSaved(saved)
       toast.success(t('Site branding saved'))
     } catch (error) {
-      if (isAxiosError(error) && error.response?.status === 409) {
-        setConflict(true)
-      }
+      if (isAxiosError(error) && error.response?.status === 409) setConflict(true)
       handleServerError(error, t('Unable to save site branding'))
     }
   }
 
+  const labels = { logo: t('Logo'), favicon: t('Browser icon'), login_media: t('Login panel media') }
   return (
     <Form {...form}>
-      <FormNavigationGuard when={form.formState.isDirty} />
-      <form className='space-y-8' onSubmit={form.handleSubmit(submit)}>
-        <p className='text-muted-foreground max-w-3xl text-sm leading-relaxed'>
-          {t(
-            'Branding applies only to this domain. Models, usage prices and available menus are managed by the main platform.'
-          )}
-        </p>
-        {conflict && (
-          <div
-            role='alert'
-            className='bg-muted space-y-3 rounded-lg p-4 text-sm'
-          >
-            <p>
-              {t(
-                'This site was changed elsewhere. Copy any edits you want to keep, then reload the latest version before saving.'
-              )}
-            </p>
-            <Button
-              type='button'
-              variant='outline'
-              disabled={reloading}
-              onClick={() => void reload()}
-            >
-              {t('Reload latest branding')}
-            </Button>
-          </div>
-        )}
-        <fieldset
-          disabled={form.formState.isSubmitting}
-          className='min-w-0 space-y-8'
-        >
+      <FormNavigationGuard when={dirty} />
+      <form className='space-y-6' onSubmit={form.handleSubmit(submit)}>
+        <header className='space-y-1.5'>
+          <h3 className='text-base font-semibold break-words'>{t('Branding for {{name}}', {name: base.name})}</h3>
+          <p className='text-muted-foreground text-sm break-all'>{t('Site domain')}: {base.domain}</p>
+          <p className='text-muted-foreground max-w-prose text-sm'>{t('Branding applies only to this domain. Models, usage prices and available menus are managed by the main platform.')}</p>
+        </header>
+        {conflict && <div role='alert' className='bg-muted space-y-3 rounded-lg p-4 text-sm'>
+          <p>{t('This site was changed elsewhere. Reload the published version and review your edits before saving again. Your selected files will be kept.')}</p>
+          <Button type='button' variant='outline' disabled={busy} onClick={() => void reload()}>{t('Reload latest branding')}</Button>
+        </div>}
+        <fieldset disabled={busy} className='min-w-0 space-y-6'>
           <SettingsFormGrid>
-            {editName && (
-              <FormField
-                control={form.control}
-                name='name'
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>{t('Site name')}</FormLabel>
-                    <FormControl>
-                      <Input {...field} maxLength={128} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-            )}
-            {textFields.map(([name, label, multiline]) => (
-              <FormField
-                key={name}
-                control={form.control}
-                name={`brand.${name}`}
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>{t(label)}</FormLabel>
-                    <FormControl>
-                      {multiline ? (
-                        <Textarea {...field} rows={3} />
-                      ) : (
-                        <Input {...field} />
-                      )}
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-            ))}
+            {props.editName && <FormField control={form.control} name='name' render={({field}) => <FormItem>
+              <FormLabel>{t('Site name')}</FormLabel><FormControl><Input {...field} maxLength={128} /></FormControl>
+              <FormDescription>{t('Used by the platform to identify this site.')}</FormDescription><FormMessage />
+            </FormItem>} />}
+            <FormField control={form.control} name='brand.system_name' render={({field}) => <FormItem>
+              <FormLabel>{t('Site display name')}</FormLabel><FormControl><Input {...field} maxLength={80} /></FormControl>
+              <FormDescription>{t('The name visitors see on this domain.')}</FormDescription><FormMessage />
+            </FormItem>} />
           </SettingsFormGrid>
-          <p className='text-muted-foreground text-sm'>
-            {t(
-              'Images use HTTPS URLs or absolute site paths. Footer content is plain text.'
-            )}
-          </p>
-          <section
-            className='space-y-5 border-t pt-6'
-            aria-label={t('Theme defaults')}
-          >
-            <h3 className='text-base font-semibold'>{t('Theme defaults')}</h3>
-            <SettingsFormGrid>
-              {themeFields.map(([name, label, options]) => (
-                <FormField
-                  key={name}
-                  control={form.control}
-                  name={`brand.theme_defaults.${name}`}
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>{t(label)}</FormLabel>
-                      <Select
-                        value={field.value}
-                        onValueChange={field.onChange}
-                      >
-                        <FormControl>
-                          <SelectTrigger className='w-full'>
-                            <SelectValue>
-                              {t(
-                                options.find(
-                                  ([value]) => value === field.value
-                                )?.[1] ?? field.value
-                              )}
-                            </SelectValue>
-                          </SelectTrigger>
-                        </FormControl>
-                        <SelectContent>
-                          {options.map(([value, text]) => (
-                            <SelectItem key={value} value={value}>
-                              {t(text)}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-              ))}
-            </SettingsFormGrid>
-          </section>
+          <SettingsFormGrid className='border-y py-6'>
+            {brandImageKinds.map((kind) => <BrandImageField key={kind} kind={kind} label={labels[kind]} published={base.brand[kind]} draft={drafts[kind]} managedSite={props.editName ? base : undefined} disabled={busy} onCheckingChange={setChecking} onChange={(draft) => setDrafts((previous) => ({ ...previous, [kind]: draft }))} />)}
+          </SettingsFormGrid>
+          <SettingsFormGrid>
+            {textFields.map(([name, label, multiline]) => <FormField key={name} control={form.control} name={`brand.${name}`} render={({field}) => <FormItem>
+              <FormLabel>{t(label)}</FormLabel><FormControl>{multiline ? <Textarea {...field} rows={3} /> : <Input {...field} />}</FormControl><FormMessage />
+            </FormItem>} />)}
+          </SettingsFormGrid>
+          <SiteThemeFields disabled={busy} />
         </fieldset>
         <div className='flex flex-wrap justify-end gap-3 border-t pt-5'>
-          <Button
-            type='button'
-            variant='outline'
-            disabled={form.formState.isSubmitting || !form.formState.isDirty}
-            onClick={() => form.reset()}
-          >
-            {t('Reset')}
-          </Button>
-          <Button
-            type='submit'
-            disabled={
-              form.formState.isSubmitting ||
-              !form.formState.isDirty ||
-              conflict ||
-              reloading
-            }
-          >
-            {form.formState.isSubmitting ? t('Saving...') : t('Save changes')}
+          <Button type='button' variant='outline' disabled={busy || !dirty} onClick={() => { setDrafts({}); form.reset() }}>{t('Reset')}</Button>
+          <Button type='submit' className='h-auto min-h-8 max-w-full py-1.5 whitespace-normal [overflow-wrap:anywhere]' disabled={busy || !dirty || conflict}>
+            {isSubmitting ? t('Saving...') : t('Save branding for {{name}} ({{domain}})', { name: base.name, domain: base.domain })}
           </Button>
         </div>
       </form>

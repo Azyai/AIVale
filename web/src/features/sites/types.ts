@@ -18,6 +18,12 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import type { SiteThemeDefaults } from '@/lib/theme-customization'
 
+export const brandImageKinds = ['logo', 'favicon', 'login_media'] as const
+export type BrandImageKind = (typeof brandImageKinds)[number]
+export type BrandImageFiles = Partial<Record<BrandImageKind, File>>
+// undefined keeps the published asset, null unbinds it, a File replaces it on save.
+export type BrandImageDraft = File | null | undefined
+
 export interface SiteBrand {
   system_name: string
   logo: string
@@ -29,7 +35,7 @@ export interface SiteBrand {
   login_description: string
   login_media: string
   login_tags: string
-  theme_defaults?: SiteThemeDefaults
+  theme_defaults?: Partial<SiteThemeDefaults>
 }
 
 export interface Site {
