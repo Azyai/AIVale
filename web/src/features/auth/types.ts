@@ -92,6 +92,12 @@ export interface SystemStatus {
   message?: string
   data?: {
     version?: string
+    site_id?: number
+    site_revision?: number
+    home_title?: string
+    home_description?: string
+    footer_text?: string
+    favicon?: string
     system_name?: string
     logo?: string
     login_panel_title?: string
@@ -144,6 +150,12 @@ export interface SystemStatus {
   }
   // Allow direct access to common properties
   version?: string
+  site_id?: number
+  site_revision?: number
+  home_title?: string
+  home_description?: string
+  footer_text?: string
+  favicon?: string
   system_name?: string
   logo?: string
   login_panel_title?: string

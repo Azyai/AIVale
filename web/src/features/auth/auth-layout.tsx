@@ -22,7 +22,11 @@ import { useTranslation } from 'react-i18next'
 import { BrandLockup } from '@/components/layout/components/header-logo'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useSystemConfig } from '@/hooks/use-system-config'
-import { DEFAULT_LOGO, SHOW_SYSTEM_LOGO } from '@/lib/constants'
+import {
+  DEFAULT_LOGO,
+  DEFAULT_SYSTEM_NAME,
+  SHOW_SYSTEM_LOGO,
+} from '@/lib/constants'
 
 type AuthLayoutProps = {
   children: React.ReactNode
@@ -43,6 +47,7 @@ export function AuthLayout({ children }: AuthLayoutProps) {
   const { t } = useTranslation()
   const {
     systemName,
+    siteId,
     logo,
     loading,
     loginPanelTitle,
@@ -59,7 +64,10 @@ export function AuthLayout({ children }: AuthLayoutProps) {
     .map((tag) => tag.trim())
     .filter(Boolean)
 
-  const usesBrandLockup = logo.split('?')[0] === DEFAULT_LOGO
+  const usesBrandLockup =
+    !siteId &&
+    systemName === DEFAULT_SYSTEM_NAME &&
+    logo.split('?')[0] === DEFAULT_LOGO
   const brandMark = (
     <Link
       to='/'
@@ -75,7 +83,7 @@ export function AuthLayout({ children }: AuthLayoutProps) {
                 <Skeleton className='absolute inset-0 rounded-full' />
               ) : (
                 <img
-                  src={logo}
+                  src={logo || undefined}
                   alt={t('Logo')}
                   className='h-8 w-8 object-contain'
                 />
