@@ -18,7 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation } from '@tanstack/react-query'
-import { useBlocker } from '@tanstack/react-router'
+import { Link, useBlocker } from '@tanstack/react-router'
 import { useEffect, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
@@ -49,7 +49,6 @@ import {
 } from '../form'
 import type { AgentDraft, AgentValidationReport } from '../schemas'
 import { AgentEditorFields } from './editor-fields'
-import { PublicationDialog } from './publication-dialog'
 
 export function AgentEditorForm(props: {
   workspaceId: string
@@ -147,6 +146,10 @@ export function AgentEditorForm(props: {
       const names: Record<string, keyof AgentEditorValues> = {
         instructions: 'instructions',
         'config.instructions': 'instructions',
+        instruction_skills: 'instructionSkills',
+        'config.instruction_skills': 'instructionSkills',
+        knowledge_base_ids: 'knowledgeBaseIds',
+        'config.knowledge_base_ids': 'knowledgeBaseIds',
         'model_policy.model': 'model',
         'config.model_policy.model': 'model',
         'model_policy.max_output_tokens': 'maxOutputTokens',
@@ -264,7 +267,9 @@ export function AgentEditorForm(props: {
               {props.name}
             </h2>
             <p className='text-muted-foreground mt-1 text-sm'>
-              {t('Configure the saved draft before publishing.')}
+              {t(
+                'Edit instructions and model settings here. Open the Agent to use its published version.'
+              )}
             </p>
           </div>
           <Badge variant='secondary'>
@@ -379,6 +384,8 @@ export function AgentEditorForm(props: {
         )}
         <AgentEditorFields
           form={form}
+          agentId={props.agentId}
+          draftRevision={base.revision}
           workspaceId={props.workspaceId}
           session={props.session}
           verified={props.verified}
@@ -392,29 +399,30 @@ export function AgentEditorForm(props: {
             aria-live='polite'
             className='text-muted-foreground text-sm'
           >
-            {saved ? t('Draft saved') : null}
+            {saved
+              ? t('Agent saved. Publish it from the Agent page when ready.')
+              : null}
             {!saved && form.formState.isDirty ? t('Unsaved changes') : null}
             {!saved && !form.formState.isDirty ? t('Saved draft') : null}
           </p>
           <div className='flex flex-wrap gap-2'>
-            <PublicationDialog
-              workspaceId={props.workspaceId}
-              agentId={props.agentId}
-              session={props.session}
-              draftRevision={base.revision}
-              verified={props.verified && props.canPublish === true}
-              disabled={
-                busy ||
-                form.formState.isDirty ||
-                conflict ||
-                failure === 'unknown' ||
-                !base.config ||
-                props.agentStatus !== 'active'
-              }
-              onAccessLost={props.onAccessLost}
-              onPublished={() => props.onSaved()}
-              onRevisionConflict={() => setFailure('conflict')}
-            />
+            {saved && (
+              <Button
+                type='button'
+                variant='outline'
+                render={
+                  <Link
+                    to='/agent-platform/w/$workspace_id/agents/$agent_id'
+                    params={{
+                      workspace_id: props.workspaceId,
+                      agent_id: props.agentId,
+                    }}
+                  />
+                }
+              >
+                {t('Open Agent')}
+              </Button>
+            )}
             <Button
               type='button'
               variant='outline'
@@ -439,7 +447,7 @@ export function AgentEditorForm(props: {
                 !form.formState.isDirty
               }
             >
-              {mutation.isPending ? t('Saving...') : t('Save draft')}
+              {mutation.isPending ? t('Saving...') : t('Save Agent')}
             </Button>
           </div>
         </div>

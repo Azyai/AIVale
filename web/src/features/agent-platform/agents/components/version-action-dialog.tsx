@@ -55,7 +55,7 @@ const labels = {
   activate: 'Set current version',
   disable: 'Disable Agent',
   enable: 'Enable Agent',
-  archive: 'Archive Agent',
+  archive: 'Delete Agent',
 } as const
 type PreparedAction = {
   workspaceId: string
@@ -87,7 +87,9 @@ export function AgentVersionActionDialog(props: {
   const [confirm, setConfirm] = useState(false)
   const [preparing, setPreparing] = useState(false)
   const [snapshot, setSnapshot] = useState<PreparedAction>()
-  const [failure, setFailure] = useState<'conflict' | 'unknown' | 'error'>()
+  const [failure, setFailure] = useState<
+    'conflict' | 'unknown' | 'error' | 'in-use'
+  >()
   const [done, setDone] = useState(false)
   const pendingIntent = useRef<PreparedAction | null>(null)
   const verified = useRef(props.verified)
@@ -99,6 +101,7 @@ export function AgentVersionActionDialog(props: {
       .refine(
         (value) =>
           activeAction === 'restore' ||
+          (activeAction === 'archive' && value.trim() === '') ||
           (value.trim() !== '' && isAgentText(value, 1024))
       ),
   })
@@ -176,6 +179,10 @@ export function AgentVersionActionDialog(props: {
       ) {
         setOpen(false)
         props.onAccessLost()
+        return
+      }
+      if (error.code === 'AG_RESOURCE_IN_USE') {
+        setFailure('in-use')
         return
       }
       if (error.status === 409) {
@@ -260,8 +267,12 @@ export function AgentVersionActionDialog(props: {
   }
   const review = form.handleSubmit((values) => {
     if (!snapshot || busy || !verified.current || failure) return
-    pendingIntent.current = { ...snapshot, reason: values.reason.trim() }
-    setConfirm(true)
+    pendingIntent.current = {
+      ...snapshot,
+      reason: values.reason.trim() || 'Deleted by user from Agent Studio',
+    }
+    if (activeAction === 'archive') void commit()
+    else setConfirm(true)
   })
   async function commit() {
     const prepared = pendingIntent.current
@@ -301,9 +312,19 @@ export function AgentVersionActionDialog(props: {
         'Choose the version for future runs. The draft and disabled status are preserved.'
       )
     }
+    if (activeAction === 'archive') {
+      return t(
+        'Deleting this Agent archives it and prevents new runs. Existing versions and run history are preserved.'
+      )
+    }
     return t('Review the current Agent state before changing its lifecycle.')
   }
   function failureTitle() {
+    if (failure === 'in-use') {
+      return t(
+        'This Agent is still used by an active task or workflow. Stop the task or remove the workflow reference before deleting it.'
+      )
+    }
     if (failure === 'conflict') return t('The Agent changed before this action')
     if (failure === 'unknown') return t('The action result is unknown')
     return t('Unable to prepare or complete this action')
@@ -362,7 +383,7 @@ export function AgentVersionActionDialog(props: {
             onSubmit={(event) => void review(event)}
             className='mt-4 space-y-4'
           >
-            {snapshot && (
+            {snapshot && activeAction !== 'archive' && (
               <p className='text-muted-foreground text-sm'>
                 {activeAction === 'restore'
                   ? t('Current draft revision: {{revision}}', {
@@ -379,18 +400,22 @@ export function AgentVersionActionDialog(props: {
                 <span className='font-mono'>{activeVersionId}</span>
               </p>
             )}
-            {snapshot && activeAction !== 'restore' && (
-              <p className='text-sm'>
-                {t('Current version ID')}:{' '}
-                <span className='font-mono'>
-                  {snapshot.currentVersionId ?? t('Not published')}
-                </span>
-              </p>
-            )}
+            {snapshot &&
+              activeAction !== 'restore' &&
+              activeAction !== 'archive' && (
+                <p className='text-sm'>
+                  {t('Current version ID')}:{' '}
+                  <span className='font-mono'>
+                    {snapshot.currentVersionId ?? t('Not published')}
+                  </span>
+                </p>
+              )}
             {activeAction !== 'restore' && (
               <Field data-invalid={Boolean(form.formState.errors.reason)}>
                 <FieldLabel htmlFor={`agent-action-reason-${activeAction}`}>
-                  {t('Reason')}
+                  {t(
+                    activeAction === 'archive' ? 'Reason (optional)' : 'Reason'
+                  )}
                 </FieldLabel>
                 <Textarea
                   id={`agent-action-reason-${activeAction}`}
@@ -420,7 +445,9 @@ export function AgentVersionActionDialog(props: {
                   !snapshot || busy || Boolean(failure) || !props.verified
                 }
               >
-                {t('Review action')}
+                {t(
+                  activeAction === 'archive' ? 'Delete Agent' : 'Review action'
+                )}
               </Button>
             </div>
           </form>
