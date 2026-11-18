@@ -41,6 +41,7 @@ var (
 type AuthIdentity = model.AuthSessionIdentity
 
 type authClaims struct {
+	SiteID          int      `json:"site_id"`
 	TokenUse        string   `json:"token_use"`
 	SessionID       string   `json:"sid"`
 	UserAuthVersion int64    `json:"uv"`
@@ -58,12 +59,13 @@ func authSigningKey(purpose string) []byte {
 }
 
 func IssueAccessToken(identity AuthIdentity) (string, int64, error) {
-	if identity.UserID <= 0 || identity.SessionID == "" || identity.UserAuthVersion <= 0 || identity.SessionVersion <= 0 {
+	if identity.SiteID < 0 || identity.UserID <= 0 || identity.SessionID == "" || identity.UserAuthVersion <= 0 || identity.SessionVersion <= 0 {
 		return "", 0, ErrAuthTokenInvalid
 	}
 	now := time.Now()
 	expiresAt := now.Add(AccessTokenTTL)
 	claims := authClaims{
+		SiteID:          identity.SiteID,
 		TokenUse:        accessTokenUse,
 		SessionID:       identity.SessionID,
 		UserAuthVersion: identity.UserAuthVersion,
@@ -88,10 +90,11 @@ func ParseAccessToken(raw string) (AuthIdentity, error) {
 		return AuthIdentity{}, err
 	}
 	userID, err := strconv.Atoi(claims.Subject)
-	if err != nil || userID <= 0 || claims.SessionID == "" || claims.UserAuthVersion <= 0 || claims.SessionVersion <= 0 {
+	if err != nil || claims.SiteID < 0 || userID <= 0 || claims.SessionID == "" || claims.UserAuthVersion <= 0 || claims.SessionVersion <= 0 {
 		return AuthIdentity{}, ErrAuthTokenInvalid
 	}
 	return AuthIdentity{
+		SiteID:          claims.SiteID,
 		UserID:          userID,
 		SessionID:       claims.SessionID,
 		UserAuthVersion: claims.UserAuthVersion,
@@ -150,6 +153,7 @@ func IssueSecurityProof(identity AuthIdentity, method string, binding Verificati
 		return "", 0, err
 	}
 	claims := authClaims{
+		SiteID:          identity.SiteID,
 		TokenUse:        securityProofTokenUse,
 		SessionID:       identity.SessionID,
 		UserAuthVersion: identity.UserAuthVersion,
@@ -177,7 +181,7 @@ func verifySecurityProof(raw string, identity AuthIdentity, binding Verification
 		return nil, err
 	}
 	userID, err := strconv.Atoi(claims.Subject)
-	if err != nil || userID != identity.UserID || claims.SessionID != identity.SessionID || claims.UserAuthVersion != identity.UserAuthVersion || claims.SessionVersion != identity.SessionVersion {
+	if err != nil || userID != identity.UserID || claims.SessionID != identity.SessionID || claims.UserAuthVersion != identity.UserAuthVersion || claims.SessionVersion != identity.SessionVersion || claims.SiteID != identity.SiteID {
 		return nil, ErrAuthTokenInvalid
 	}
 	if len(claims.Scopes) != 1 || claims.Scopes[0] != binding.Scope {

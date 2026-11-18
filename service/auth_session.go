@@ -102,12 +102,20 @@ func createLoginSession(userID int, expectedAuthVersion int64, loginMethod, ip, 
 }
 
 func newLoginSession(userID int, authVersion int64, loginMethod, ip, userAgent string) (*model.UserSession, string, error) {
+	user, err := model.GetUserCache(userID)
+	if err != nil {
+		return nil, "", err
+	}
+	if err := model.CheckSiteEnabled(model.DB, user.SiteID); err != nil || (user.SiteID != 0 && user.Role == common.RoleRootUser) {
+		return nil, "", ErrLoginSessionRevoked
+	}
 	refreshSecret, err := common.GenerateRandomCharsKey(64)
 	if err != nil {
 		return nil, "", err
 	}
 	now := time.Now().Unix()
 	session := &model.UserSession{
+		SiteID:          user.SiteID,
 		SID:             uuid.NewString(),
 		UserID:          userID,
 		Version:         1,
@@ -128,6 +136,9 @@ func newLoginSession(userID int, authVersion int64, loginMethod, ip, userAgent s
 }
 
 func ValidateLoginSession(identity AuthIdentity) (*model.UserSession, *model.UserBase, error) {
+	if err := model.CheckSiteEnabled(model.DB, identity.SiteID); err != nil {
+		return nil, nil, ErrLoginSessionRevoked
+	}
 	session, err := model.GetUserSessionCached(identity.SessionID)
 	if err != nil {
 		if errors.Is(err, model.ErrUserSessionInactive) {
@@ -136,14 +147,14 @@ func ValidateLoginSession(identity AuthIdentity) (*model.UserSession, *model.Use
 		return nil, nil, err
 	}
 	now := time.Now().Unix()
-	if session.UserID != identity.UserID || session.Status != model.UserSessionStatusActive || session.RevokedAt != 0 || session.ExpiresAt <= now || session.Version != identity.SessionVersion || session.UserAuthVersion != identity.UserAuthVersion {
+	if session.UserID != identity.UserID || session.Status != model.UserSessionStatusActive || session.RevokedAt != 0 || session.ExpiresAt <= now || session.Version != identity.SessionVersion || session.UserAuthVersion != identity.UserAuthVersion || session.SiteID != identity.SiteID {
 		return nil, nil, ErrLoginSessionRevoked
 	}
 	user, err := model.GetUserCache(identity.UserID)
 	if err != nil {
 		return nil, nil, err
 	}
-	if user.Status != common.UserStatusEnabled || user.AuthVersion != identity.UserAuthVersion {
+	if user.Status != common.UserStatusEnabled || user.AuthVersion != identity.UserAuthVersion || user.SiteID != identity.SiteID {
 		return nil, nil, ErrLoginSessionRevoked
 	}
 	return session, user, nil
@@ -170,6 +181,7 @@ func ValidateSessionReference(userID int, sid string) (AuthIdentity, error) {
 		return AuthIdentity{}, err
 	}
 	identity := AuthIdentity{
+		SiteID:          session.SiteID,
 		UserID:          userID,
 		SessionID:       sid,
 		UserAuthVersion: session.UserAuthVersion,
@@ -231,7 +243,7 @@ func advanceCurrentSessionToVersion(identity AuthIdentity, nextUserAuthVersion i
 	return issueAuthBundle(session, "", true)
 }
 
-func RefreshLoginSession(rawRefreshToken, expectedSID, ip, userAgent string) (*AuthBundle, *model.User, error) {
+func RefreshLoginSession(rawRefreshToken, expectedSID, ip, userAgent string, requestSiteIDs ...int) (*AuthBundle, *model.User, error) {
 	sid, secret, ok := splitRefreshToken(rawRefreshToken)
 	if !ok {
 		return nil, nil, ErrRefreshTokenInvalid
@@ -249,6 +261,12 @@ func RefreshLoginSession(rawRefreshToken, expectedSID, ip, userAgent string) (*A
 	if session.Status != model.UserSessionStatusActive || session.RevokedAt != 0 || session.ExpiresAt <= time.Now().Unix() {
 		return nil, nil, ErrLoginSessionRevoked
 	}
+	if len(requestSiteIDs) > 0 && session.SiteID != requestSiteIDs[0] {
+		return nil, nil, ErrLoginSessionMismatch
+	}
+	if err := model.CheckSiteEnabled(model.DB, session.SiteID); err != nil {
+		return nil, nil, ErrLoginSessionRevoked
+	}
 	userCache, err := model.GetUserCache(session.UserID)
 	if err != nil {
 		return nil, nil, err
@@ -258,7 +276,7 @@ func RefreshLoginSession(rawRefreshToken, expectedSID, ip, userAgent string) (*A
 		return nil, nil, err
 	}
 	if userCache.Status != common.UserStatusEnabled || userCache.AuthVersion != session.UserAuthVersion ||
-		currentUser.Status != common.UserStatusEnabled || currentUser.AuthVersion != session.UserAuthVersion {
+		currentUser.Status != common.UserStatusEnabled || currentUser.AuthVersion != session.UserAuthVersion || userCache.SiteID != session.SiteID || currentUser.SiteID != session.SiteID {
 		_, _ = model.RevokeUserSession(session.UserID, session.SID, "user_security_changed")
 		return nil, nil, ErrLoginSessionRevoked
 	}
@@ -293,13 +311,22 @@ func RefreshLoginSession(rawRefreshToken, expectedSID, ip, userAgent string) (*A
 	return bundle, currentUser, nil
 }
 
-func RevokeByRefreshToken(rawRefreshToken, expectedSID, reason string) error {
+func RevokeByRefreshToken(rawRefreshToken, expectedSID, reason string, requestSiteIDs ...int) error {
 	sid, secret, ok := splitRefreshToken(rawRefreshToken)
 	if !ok {
 		return nil
 	}
 	if expectedSID = strings.TrimSpace(expectedSID); expectedSID != "" && expectedSID != sid {
 		return ErrLoginSessionMismatch
+	}
+	if len(requestSiteIDs) > 0 {
+		session, err := model.GetUserSessionCached(sid)
+		if err != nil {
+			return err
+		}
+		if session.SiteID != requestSiteIDs[0] {
+			return ErrLoginSessionMismatch
+		}
 	}
 	_, err := model.RevokeUserSessionByRefreshHash(sid, hashRefreshSecret(secret), reason)
 	return err
@@ -402,6 +429,7 @@ func clearSessionHintCookie(c *gin.Context) {
 
 func issueAuthBundle(session *model.UserSession, rawRefreshToken string, current bool) (*AuthBundle, error) {
 	identity := AuthIdentity{
+		SiteID:          session.SiteID,
 		UserID:          session.UserID,
 		SessionID:       session.SID,
 		UserAuthVersion: session.UserAuthVersion,
