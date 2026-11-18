@@ -29,6 +29,7 @@ export function RunActivity(props: {
   events: RunEvent[]
   trimmed: boolean
   cursorReset: boolean
+  description?: boolean
 }) {
   const { t, i18n } = useTranslation()
   const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
@@ -38,6 +39,7 @@ export function RunActivity(props: {
     'run.started': t('Run started'),
     'run.succeeded': t('Run completed'),
     'run.failed': t('Run failed'),
+    'run.cancelling': t('Cancellation requested'),
     'run.cancelled': t('Run cancelled'),
     'run.timed_out': t('Run timed out'),
     'step.started': t('Model step started'),
@@ -62,11 +64,13 @@ export function RunActivity(props: {
   return (
     <section className='min-w-0 border-t pt-6' aria-label={t('Run activity')}>
       <h3 className='font-semibold'>{t('Run activity')}</h3>
-      <p className='text-muted-foreground mt-1 text-sm'>
-        {t(
-          'Status events and model steps. Output appears above after completion.'
-        )}
-      </p>
+      {props.description !== false && (
+        <p className='text-muted-foreground mt-1 text-sm'>
+          {t(
+            'Status events and model steps. Output appears above after completion.'
+          )}
+        </p>
+      )}
       {(props.cursorReset || props.trimmed) && (
         <p role='status' className='text-muted-foreground mt-3 text-sm'>
           {props.cursorReset

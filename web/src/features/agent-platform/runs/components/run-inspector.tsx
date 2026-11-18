@@ -37,6 +37,8 @@ import { useWorkspaceDateFormat } from '../../hooks/use-workspace-date-format'
 import type { WorkspaceWriteSession } from '../../lib/workspace-write-transport'
 import { isTerminalRun, useRunObservation } from '../hooks/use-run-observation'
 import { RunActivity } from './run-activity'
+import { AgentRunAnswer } from './run-answer'
+import { RunCancellation } from './run-cancellation'
 import { RunStatusBadge } from './run-status'
 
 export function RunInspector(props: {
@@ -44,6 +46,7 @@ export function RunInspector(props: {
   runId: string
   session: WorkspaceWriteSession
   compact?: boolean
+  presentation?: 'app'
   onAccessLost?: () => void
 }) {
   return (
@@ -64,22 +67,43 @@ function RunInspectorSession(props: {
   runId: string
   session: WorkspaceWriteSession
   compact?: boolean
+  presentation?: 'app'
   onAccessLost?: () => void
 }) {
-  const { t, i18n } = useTranslation()
-  const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
-  useSystemConfigStore((state) => state.config.currency)
-  const date = useWorkspaceDateFormat()
   const observation = useRunObservation(
     props.workspaceId,
     props.runId,
     props.session
   )
-  const run = observation.run
   const onAccessLost = props.onAccessLost
   useEffect(() => {
     if (observation.unavailable) onAccessLost?.()
   }, [observation.unavailable, onAccessLost])
+  return (
+    <>
+      <RunCancellation
+        workspaceId={props.workspaceId}
+        runId={props.runId}
+        session={props.session}
+        run={observation.run}
+        onRefresh={observation.refresh}
+      />
+      <RunInspectorContent {...props} observation={observation} />
+    </>
+  )
+}
+
+function RunInspectorContent(props: {
+  workspaceId: string
+  observation: ReturnType<typeof useRunObservation>
+  presentation?: 'app'
+}) {
+  const { t, i18n } = useTranslation()
+  const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
+  useSystemConfigStore((state) => state.config.currency)
+  const date = useWorkspaceDateFormat()
+  const observation = props.observation
+  const run = observation.run
   if (observation.unavailable) {
     return (
       <EmptyState
@@ -160,6 +184,17 @@ function RunInspectorSession(props: {
     reconnecting: t('Reconnecting to activity...'),
     ended: t('Activity is up to date'),
     stopped: t('Activity connection paused'),
+  }
+  if (props.presentation === 'app') {
+    return (
+      <AgentRunAnswer
+        run={run}
+        observation={observation}
+        confirmedCost={confirmedCost}
+        usageLabel={usageLabels[run.usage_state]}
+        noOutput={noOutput}
+      />
+    )
   }
   return (
     <article className='min-w-0' aria-label={t('Run details')}>
