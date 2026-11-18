@@ -24,6 +24,7 @@ import {
   DEFAULT_LOGO_VERSION,
   DEFAULT_SYSTEM_NAME,
 } from '@/lib/constants'
+import { documentSiteId } from '@/lib/site-identity'
 import { parseSiteThemeDefaults } from '@/lib/theme-customization'
 import {
   useSystemConfigStore,
@@ -36,10 +37,9 @@ import {
 /**
  * Single source of truth for `/api/status`.
  *
- * `/api/status` is entirely global on the backend: every field is read from
- * in-memory option maps under a read lock, with no user context and no auth
- * middleware on the route. That makes it safe to share one cache entry across
- * every consumer — branding, nav module gates, and the setup guard.
+ * `/api/status` is scoped to the current request domain. Each application
+ * document has one site identity and shares this entry across branding,
+ * navigation and guards. Browser storage is isolated by origin.
  *
  * Anything that needs status must go through `statusQueryOptions` so React
  * Query can dedupe. Calling `getStatus()` directly re-introduces the duplicate
@@ -62,8 +62,11 @@ function toNumber(value: unknown, fallback: number): number {
   return fallback
 }
 
-function resolveLogoUrl(configuredLogo: string | undefined): string {
-  const logo = configuredLogo || DEFAULT_LOGO
+function resolveLogoUrl(
+  configuredLogo: string | undefined,
+  siteId: number
+): string {
+  const logo = configuredLogo || (siteId > 0 ? '/site-logo.svg' : DEFAULT_LOGO)
   return logo.split('?')[0] === DEFAULT_LOGO
     ? `${DEFAULT_LOGO}?v=${DEFAULT_LOGO_VERSION}`
     : logo
@@ -103,10 +106,18 @@ export function mapStatusDataToConfig(
     ),
   }
 
+  const siteId = toNumber(data.site_id, 0)
   return {
+    siteId,
+    siteRevision: toNumber(data.site_revision, 0),
+    favicon: data.favicon as string | undefined,
+    homeTitle: data.home_title as string | undefined,
+    homeDescription: data.home_description as string | undefined,
+    footerText: data.footer_text as string | undefined,
     systemName: (data.system_name as string | undefined) || DEFAULT_SYSTEM_NAME,
-    logo: resolveLogoUrl(data.logo as string | undefined),
-    footerHtml: data.footer_html as string | undefined,
+    logo: resolveLogoUrl(data.logo as string | undefined, siteId),
+    footerHtml:
+      siteId > 0 ? undefined : (data.footer_html as string | undefined),
     demoSiteEnabled: data.demo_site_enabled as boolean | undefined,
     displayTokenStatEnabled: data.display_token_stat_enabled as
       | boolean
@@ -126,7 +137,13 @@ export function readCachedStatus(): StatusData | null {
   try {
     if (typeof window === 'undefined') return null
     const raw = window.localStorage.getItem(STATUS_STORAGE_KEY)
-    return raw ? (JSON.parse(raw) as StatusData) : null
+    if (!raw) return null
+    const cached = JSON.parse(raw) as StatusData
+    const siteId = documentSiteId()
+    if (siteId !== undefined && Number(cached.site_id ?? 0) !== siteId) {
+      return null
+    }
+    return cached
   } catch {
     return null
   }

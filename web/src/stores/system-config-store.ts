@@ -20,6 +20,7 @@ import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 
 import { DEFAULT_SYSTEM_NAME, DEFAULT_LOGO } from '@/lib/constants'
+import { documentSiteId } from '@/lib/site-identity'
 import {
   DEFAULT_SITE_THEME,
   type SiteThemeDefaults,
@@ -43,6 +44,12 @@ export interface CurrencyConfig {
 }
 
 export interface SystemConfig {
+  siteId?: number
+  siteRevision?: number
+  favicon?: string
+  homeTitle?: string
+  homeDescription?: string
+  footerText?: string
   systemName: string
   logo: string
   footerHtml?: string
@@ -79,6 +86,8 @@ interface SystemConfigState {
   setLoading: (loading: boolean) => void
 }
 
+const initialSiteId = documentSiteId() ?? 0
+
 /**
  * System configuration store with automatic persistence
  * Manages system name, logo, footer HTML and loading states
@@ -87,8 +96,10 @@ export const useSystemConfigStore = create<SystemConfigState>()(
   persist(
     (set) => ({
       config: {
-        systemName: DEFAULT_SYSTEM_NAME,
-        logo: DEFAULT_LOGO,
+        siteId: initialSiteId,
+        siteRevision: 0,
+        systemName: initialSiteId > 0 ? document.title : DEFAULT_SYSTEM_NAME,
+        logo: initialSiteId > 0 ? '' : DEFAULT_LOGO,
         currency: { ...DEFAULT_CURRENCY_CONFIG },
         themeDefaults: { ...DEFAULT_SITE_THEME },
       },
@@ -101,7 +112,7 @@ export const useSystemConfigStore = create<SystemConfigState>()(
             ...newConfig,
             currency: {
               ...state.config.currency,
-              ...(newConfig.currency ?? {}),
+              ...newConfig.currency,
             },
           },
         })),
@@ -110,6 +121,21 @@ export const useSystemConfigStore = create<SystemConfigState>()(
     }),
     {
       name: 'system-config-storage',
+      merge: (persisted, current) => {
+        const saved = persisted as Partial<SystemConfigState> | undefined
+        const siteId = documentSiteId()
+        if (
+          !saved?.config ||
+          (siteId !== undefined && (saved.config.siteId ?? 0) !== siteId)
+        ) {
+          return current
+        }
+        return {
+          ...current,
+          ...saved,
+          config: { ...current.config, ...saved.config },
+        }
+      },
       partialize: (state) => ({
         config: state.config,
         loadedLogoUrl: state.loadedLogoUrl,
