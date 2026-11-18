@@ -40,7 +40,8 @@ type DefinitionQuery struct {
 }
 
 type DefinitionReadAccess struct {
-	TeamID int64
+	TeamID   int64
+	Personal bool
 }
 
 // DefinitionReadAuthorizer binds a trusted editor or viewer session and checks
@@ -133,7 +134,7 @@ func authorizeDefinitionRead(ctx context.Context, workspaceID int64, authorize D
 	if err != nil {
 		return DefinitionReadAccess{}, err
 	}
-	if access.TeamID <= 0 {
+	if access.TeamID < 0 || (access.TeamID == 0) != access.Personal {
 		return DefinitionReadAccess{}, agenttypes.NewError(agenttypes.InternalError, nil)
 	}
 	return access, nil
@@ -149,7 +150,7 @@ func confirmDefinitionReadScope(ctx context.Context, workspaceID int64, initial 
 	if err != nil {
 		return err
 	}
-	if current.TeamID != initial.TeamID {
+	if current != initial {
 		return agenttypes.NewError(agenttypes.ResourceNotFound, nil)
 	}
 	if err := ctx.Err(); err != nil {

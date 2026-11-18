@@ -113,7 +113,7 @@ func authorizeVersionRead(ctx context.Context, workspaceID, agentID int64, conte
 	if err != nil {
 		return DefinitionReadAccess{}, err
 	}
-	if access.TeamID <= 0 {
+	if access.TeamID < 0 || (access.TeamID == 0) != access.Personal {
 		return DefinitionReadAccess{}, agenttypes.NewError(agenttypes.InternalError, nil)
 	}
 	return access, nil
@@ -127,7 +127,7 @@ func confirmVersionReadScope(ctx context.Context, workspaceID int64, content boo
 	if err != nil {
 		return err
 	}
-	if current.TeamID != initial.TeamID {
+	if current != initial {
 		return agenttypes.NewError(agenttypes.ResourceNotFound, nil)
 	}
 	if err := ctx.Err(); err != nil {
