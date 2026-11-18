@@ -263,7 +263,11 @@ export function parseSiteThemeDefaults(raw: unknown): SiteThemeDefaults {
       THEME_PRESET_VALUES,
       DEFAULT_SITE_THEME.preset
     ),
-    font: pickAllowedValue(source.font, THEME_FONT_VALUES, DEFAULT_SITE_THEME.font),
+    font: pickAllowedValue(
+      source.font,
+      THEME_FONT_VALUES,
+      DEFAULT_SITE_THEME.font
+    ),
     radius: pickAllowedValue(
       source.radius,
       THEME_RADIUS_VALUES,

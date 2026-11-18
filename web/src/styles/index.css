@@ -216,7 +216,9 @@ For commercial licensing, please contact support@quantumnous.com
   width: calc(var(--sidebar-width-icon) + 1rem + 2px) !important;
 }
 
-[data-slot='sidebar'][data-collapsible='icon'] [data-sidebar='menu-button'] > span,
+[data-slot='sidebar'][data-collapsible='icon']
+  [data-sidebar='menu-button']
+  > span,
 [data-slot='sidebar'][data-collapsible='icon'] [data-sidebar='group-label'] {
   display: none !important;
 }
@@ -501,7 +503,6 @@ For commercial licensing, please contact support@quantumnous.com
     animation: marquee-right 40s linear infinite;
     will-change: transform;
   }
-
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1030,22 +1031,22 @@ html.dark {
   border-radius: 9999px;
   background:
     linear-gradient(
-      90deg,
-      transparent 2%,
-      rgba(255, 255, 255, 0) 16%,
-      rgba(255, 255, 255, 0.7) 50%,
-      rgba(255, 255, 255, 0) 84%,
-      transparent 98%
-    )
+        90deg,
+        transparent 2%,
+        rgba(255, 255, 255, 0) 16%,
+        rgba(255, 255, 255, 0.7) 50%,
+        rgba(255, 255, 255, 0) 84%,
+        transparent 98%
+      )
       center / 100% 7% no-repeat,
     linear-gradient(
-      0deg,
-      transparent 4%,
-      rgba(255, 255, 255, 0) 18%,
-      rgba(255, 255, 255, 0.55) 50%,
-      rgba(255, 255, 255, 0) 82%,
-      transparent 96%
-    )
+        0deg,
+        transparent 4%,
+        rgba(255, 255, 255, 0) 18%,
+        rgba(255, 255, 255, 0.55) 50%,
+        rgba(255, 255, 255, 0) 82%,
+        transparent 96%
+      )
       center / 7% 100% no-repeat,
     radial-gradient(
       circle at 50% 50%,
