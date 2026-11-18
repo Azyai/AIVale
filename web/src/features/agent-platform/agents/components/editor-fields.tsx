@@ -40,11 +40,16 @@ import { Textarea } from '@/components/ui/textarea'
 
 import type { WorkspaceWriteSession } from '../../lib/workspace-write-transport'
 import type { AgentEditorValues } from '../form'
+import { InstructionSkillsField } from './instruction-skills-field'
+import { InstructionWriter } from './instruction-writer'
 import { AgentModelField } from './model-field'
+import { AgentKnowledgeField } from './knowledge-field'
 
 export function AgentEditorFields(props: {
   form: UseFormReturn<AgentEditorValues>
   workspaceId: string
+  agentId: string
+  draftRevision: number
   session: WorkspaceWriteSession
   verified: boolean
   disabled: boolean
@@ -57,14 +62,68 @@ export function AgentEditorFields(props: {
   const model = form.watch('model')
   return (
     <FieldGroup className='gap-8'>
+      <AgentModelField
+        workspaceId={props.workspaceId}
+        session={props.session}
+        value={model}
+        verified={props.verified}
+        disabled={props.disabled}
+        invalid={Boolean(errors.model)}
+        onAccessLost={props.onAccessLost}
+        onChange={(value) =>
+          form.setValue('model', value, {
+            shouldDirty: true,
+            shouldValidate: true,
+          })
+        }
+      />
+      {errors.model && (
+        <FieldError>{t('Choose an available model.')}</FieldError>
+      )}
+
+      <AgentKnowledgeField
+        workspaceId={props.workspaceId}
+        session={props.session}
+        value={form.watch('knowledgeBaseIds')}
+        verified={props.verified}
+        disabled={props.disabled}
+        invalid={Boolean(errors.knowledgeBaseIds)}
+        onAccessLost={props.onAccessLost}
+        onChange={(value) =>
+          form.setValue('knowledgeBaseIds', value, {
+            shouldDirty: true,
+            shouldValidate: true,
+          })
+        }
+      />
+
       <Field data-invalid={Boolean(errors.instructions)}>
         <FieldLabel htmlFor={`${id}-instructions`}>
           {t('Instructions')}
         </FieldLabel>
+        <div className='mb-2 flex justify-end'>
+          <InstructionWriter
+            workspaceId={props.workspaceId}
+            agentId={props.agentId}
+            draftRevision={props.draftRevision}
+            session={props.session}
+            model={model}
+            disabled={props.disabled}
+            onApply={(value) =>
+              form.setValue('instructions', value, {
+                shouldDirty: true,
+                shouldValidate: true,
+              })
+            }
+          />
+        </div>
         <Textarea
           id={`${id}-instructions`}
           rows={9}
           className='min-h-48 leading-relaxed'
+          placeholder={t(
+            'Describe its role, the task it should complete, the format of its answer, and what it must avoid.'
+          )}
           disabled={props.disabled}
           aria-required='true'
           aria-invalid={Boolean(errors.instructions)}
@@ -81,69 +140,87 @@ export function AgentEditorFields(props: {
           </FieldError>
         )}
       </Field>
-      <FieldSet>
-        <FieldLegend>{t('Model and limits')}</FieldLegend>
-        <FieldGroup className='gap-5'>
-          <AgentModelField
+      <Collapsible>
+        <CollapsibleTrigger render={<Button type='button' variant='outline' />}>
+          {t('Skills (optional)')}
+        </CollapsibleTrigger>
+        <CollapsibleContent className='mt-4'>
+          <InstructionSkillsField
             workspaceId={props.workspaceId}
-            session={props.session}
-            value={model}
-            verified={props.verified}
+            value={form.watch('instructionSkills') ?? []}
             disabled={props.disabled}
-            invalid={Boolean(errors.model)}
-            onAccessLost={props.onAccessLost}
+            invalid={Boolean(errors.instructionSkills)}
             onChange={(value) =>
-              form.setValue('model', value, {
+              form.setValue('instructionSkills', value, {
                 shouldDirty: true,
                 shouldValidate: true,
               })
             }
           />
-          {errors.model && (
-            <FieldError>{t('Choose an available model.')}</FieldError>
-          )}
-          <div className='grid gap-5 sm:grid-cols-2'>
-            {(
-              [
-                ['maxOutputTokens', 'Maximum output tokens', '1–1073741823'],
-                ['temperature', 'Temperature (optional)', '0–2'],
-                ['maxSteps', 'Step limit', '1–64'],
-                ['timeoutSeconds', 'Timeout (seconds)', '1–300'],
-                ['maxCostQuota', 'Budget limit (quota)', ''],
-              ] as const
-            ).map(([field, label, placeholder]) => (
-              <Field key={field} data-invalid={Boolean(errors[field])}>
-                <FieldLabel htmlFor={`${id}-${field}`}>{t(label)}</FieldLabel>
-                <Input
-                  id={`${id}-${field}`}
-                  inputMode={field === 'temperature' ? 'decimal' : 'numeric'}
-                  placeholder={placeholder}
-                  disabled={props.disabled}
-                  aria-invalid={Boolean(errors[field])}
-                  {...form.register(field)}
-                />
-                {field === 'maxCostQuota' && (
-                  <FieldDescription>
-                    {t(
-                      'Leave blank to use the workspace default. Quota is stored as a whole number.'
+        </CollapsibleContent>
+      </Collapsible>
+      <FieldSet>
+        <FieldLegend>{t('Execution limits')}</FieldLegend>
+        <FieldGroup className='gap-5'>
+          <Collapsible>
+            <CollapsibleTrigger
+              render={<Button type='button' variant='outline' />}
+            >
+              {t('Advanced settings')}
+            </CollapsibleTrigger>
+            <CollapsibleContent className='mt-5'>
+              <div className='grid gap-5 sm:grid-cols-2'>
+                {(
+                  [
+                    [
+                      'maxOutputTokens',
+                      'Maximum output tokens',
+                      '1–1073741823',
+                    ],
+                    ['temperature', 'Temperature (optional)', '0–2'],
+                    ['maxSteps', 'Step limit', '1–64'],
+                    ['timeoutSeconds', 'Timeout (seconds)', '1–300'],
+                    ['maxCostQuota', 'Budget limit (quota)', ''],
+                  ] as const
+                ).map(([field, label, placeholder]) => (
+                  <Field key={field} data-invalid={Boolean(errors[field])}>
+                    <FieldLabel htmlFor={`${id}-${field}`}>
+                      {t(label)}
+                    </FieldLabel>
+                    <Input
+                      id={`${id}-${field}`}
+                      inputMode={
+                        field === 'temperature' ? 'decimal' : 'numeric'
+                      }
+                      placeholder={placeholder}
+                      disabled={props.disabled}
+                      aria-invalid={Boolean(errors[field])}
+                      {...form.register(field)}
+                    />
+                    {field === 'maxCostQuota' && (
+                      <FieldDescription>
+                        {t(
+                          'Leave blank to use the workspace default. Quota is stored as a whole number.'
+                        )}
+                      </FieldDescription>
                     )}
-                  </FieldDescription>
+                    {errors[field] && (
+                      <FieldError>
+                        {errors[field]?.type === 'server'
+                          ? t('This value was rejected by the server.')
+                          : t('Enter a value within the allowed range.')}
+                      </FieldError>
+                    )}
+                  </Field>
+                ))}
+              </div>
+              <FieldDescription>
+                {t(
+                  'Text Agents use one model call and no tools. Workspace limits also apply.'
                 )}
-                {errors[field] && (
-                  <FieldError>
-                    {errors[field]?.type === 'server'
-                      ? t('This value was rejected by the server.')
-                      : t('Enter a value within the allowed range.')}
-                  </FieldError>
-                )}
-              </Field>
-            ))}
-          </div>
-          <FieldDescription>
-            {t(
-              'Text Agents use one model call and no tools. Workspace limits also apply.'
-            )}
-          </FieldDescription>
+              </FieldDescription>
+            </CollapsibleContent>
+          </Collapsible>
         </FieldGroup>
       </FieldSet>
       <Collapsible>
