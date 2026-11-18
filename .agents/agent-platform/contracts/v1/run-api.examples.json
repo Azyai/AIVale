@@ -1,5 +1,12 @@
 {
-  "contract_version": "1.1.0",
+  "contract_version": "1.2.0",
+  "instruction_create": {
+    "draft_revision": 1,
+    "input": {
+      "text": "Create an assistant that summarizes customer feedback into themes and suggested follow-up questions.",
+      "model": "authorized-text-model"
+    }
+  },
   "public_create": {
     "input": {
       "question": "Summarize this task."
@@ -10,7 +17,6 @@
     }
   },
   "management_create": {
-    "funding_token_id": "51",
     "version_id": "71",
     "input": {
       "question": "Summarize this task."
@@ -18,7 +24,6 @@
   },
   "debug_create": {
     "draft_revision": 3,
-    "funding_token_id": "51",
     "input": {
       "question": "Test the saved draft."
     }

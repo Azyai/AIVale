@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "AIVale Run admission, observation and control API",
-    "version": "1.1.0",
-    "description": "P03-T06/T08. Ten implemented endpoints including controlled cancellation; step list, conversations, tools and approvals remain unopened. HTTPS is required for deployment; loopback HTTP is for local development only. Initial release has no IP-limited funding Token execution bridge and rejects that admission. No subscription/auto-group funding. Public Token grant never expands model policy."
+    "version": "1.3.0",
+    "description": "Omit funding_token_id for dashboard-session execution: the authenticated user pays exclusively from their personal wallet, without a model API Key or subscription. A positive ID is retained only for legacy explicit Token-funded requests and never changes an existing receipt payer. Public model-Token authentication and grants retain their original rules. Run admission, observation, cancellation and billable instruction authoring. Studio conversations use published Agent and workflow runs; each task is independent. HTTPS is required for deployment; loopback HTTP is for local development only. Funding keys with IP limits, subscription funding or auto-group policies remain unsupported for background execution. Model authorization is enforced per call."
   },
   "paths": {
     "/api/agent-platform/workspaces/{workspace_id}/agents/{agent_id}/debug-runs": {
@@ -881,6 +881,104 @@
           }
         },
         "description": "Uses the same fresh model credential validator as historical reads: current key, user, expiry and IP remain enforced, exhausted balance is allowed. Requires a current active run:cancel grant, current eligible workspace role and the exact original caller Token. agent:run or run:read alone does not grant cancellation; another Token from the same user/Team is denied. Exactly one JSON reason, <=1024 decoded UTF-8 bytes before trimming, nonempty after trimming and no NUL; <=8192 bytes for the whole body. Reject duplicate/unknown fields, null and every query parameter. No Idempotency-Key is required: repeating cancellation reauthorizes and returns the current durable state without new events, audit facts or execution. A queued Run with no dispatched work can become cancelled immediately; running becomes cancelling and prevents new steps/calls while the worker confirms shutdown. If success was already committed, return succeeded without mutation. An external outcome that cannot be proved remains reconciliation_required; cancellation never implies zero fees or a refund. Closing platform/worker admission or suspending the workspace does not block authorized cancellation; archived/invisible workspaces remain unavailable. Authorization, mutation and the first cancellation audit commit in one short transaction. SSE reads the same committed run.cancelling/run.cancelled/run.timed_out events with existing cursor and authorization rules; disconnect never cancels a Run. Cache-Control: no-store. HTTPS is required outside loopback development."
+      }
+    },
+    "/api/agent-platform/workspaces/{workspace_id}/agents/{agent_id}/instruction-runs": {
+      "post": {
+        "operationId": "createAgentInstructionRun",
+        "summary": "Generate Agent instructions with the selected model",
+        "security": [
+          {
+            "DashboardSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[0-1][0-9]{17}|92[0-1][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[0-1][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-6]|9223372036854775807)(?![\\s\\S])",
+              "minLength": 1,
+              "maxLength": 19,
+              "description": "Positive canonical signed-int64 database ID; no sign, leading zero or floating point conversion."
+            }
+          },
+          {
+            "name": "agent_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[0-1][0-9]{17}|92[0-1][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[0-1][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-6]|9223372036854775807)(?![\\s\\S])",
+              "minLength": 1,
+              "maxLength": 19,
+              "description": "Positive canonical signed-int64 database ID; no sign, leading zero or floating point conversion."
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[!-~]{16,128}(?![\\s\\S])",
+              "minLength": 16,
+              "maxLength": 128,
+              "description": "Exactly one visible ASCII idempotency key; no trimming or second header."
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Frozen Agent error envelope; no internal exception or credential is returned.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./core.schema.json#/$defs/errorResponse"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Persisted immutable receipt; no external model call in this handler. Responses carry Cache-Control: no-store.",
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string",
+                  "pattern": "^/(?:api/agent-platform/workspaces/(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[0-1][0-9]{17}|92[0-1][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[0-1][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-6]|9223372036854775807)/runs|v1/agent-runs)/(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[0-1][0-9]{17}|92[0-1][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[0-1][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-6]|9223372036854775807)(?![\\s\\S])"
+                }
+              },
+              "Idempotency-Key-Expires-At": {
+                "description": "Canonical UTC Unix millisecond expiration of this receipt, a decimal string.",
+                "schema": {
+                  "type": "string",
+                  "pattern": "^(?:0|[1-9][0-9]{0,14}|[1-8][0-9]{15}|900[0-6][0-9]{12}|90070[0-9]{11}|90071[0-8][0-9]{10}|900719[0-8][0-9]{9}|9007199[0-1][0-9]{8}|90071992[0-4][0-9]{7}|900719925[0-3][0-9]{6}|9007199254[0-6][0-9]{5}|90071992547[0-3][0-9]{4}|9007199254740[0-8][0-9]{2}|90071992547409[0-8][0-9]{1}|9007199254740990|9007199254740991)(?![\\s\\S])",
+                  "maxLength": 16
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./run-api.schema.json#/$defs/acceptedResponse"
+                }
+              }
+            }
+          }
+        },
+        "description": "Platform and worker switches must be enabled. Commit Run, queued event, idempotency receipt and audit outbox in one transaction; return immediately without waiting for a model. Replays still reauthorize. No query parameters. Unsupported/duplicate fields and null optional request fields are rejected. Limit/revision integer fields require canonical decimal spelling, not signs, exponents or floating point; business input is separately normalized and schema validated. Content-Type must be application/json with optional UTF-8 charset, Content-Encoding absent or identity. Total body <= 60 KiB; input <=32 KiB and metadata <=4 KiB, also bounded after normalization. A Schema validator checks structure; HTTP parsing additionally enforces raw spellings, unique keys and UTF-8 byte bounds. Instruction generation requires draft-write permission and the latest draft revision. The server freezes its own authoring prompt with no tool/skill bindings into a private debug version. It keeps the saved draft and published pointer unchanged. The response uses the existing Run observation and cancellation APIs. Normal metering applies; no automatic POST retry. Idempotency scope is run.instructions.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./run-api.schema.json#/$defs/instructionCreate"
+              }
+            }
+          }
+        }
       }
     }
   },
