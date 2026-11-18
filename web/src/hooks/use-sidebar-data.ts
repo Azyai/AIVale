@@ -20,7 +20,6 @@ import {
   Activity,
   Box,
   ClipboardList,
-  CreditCard,
   FileText,
   FlaskConical,
   Key,
@@ -40,6 +39,7 @@ import {
 import { useTranslation } from 'react-i18next'
 
 import type { SidebarData } from '@/components/layout/types'
+import { useSiteAccess } from '@/features/sites/access'
 import { ROLE } from '@/lib/roles'
 
 /**
@@ -50,6 +50,7 @@ import { ROLE } from '@/lib/roles'
  */
 export function useSidebarData(): SidebarData {
   const { t } = useTranslation()
+  const siteAccess = useSiteAccess()
 
   return {
     navGroups: [
@@ -137,34 +138,52 @@ export function useSidebarData(): SidebarData {
         id: 'admin',
         title: t('Admin'),
         items: [
+          ...(siteAccess.canManageSites
+            ? [
+                {
+                  title: t('Managed sites'),
+                  url: '/sites',
+                  icon: ServerCog,
+                  requiredRole: ROLE.SUPER_ADMIN,
+                },
+              ]
+            : []),
+          ...(siteAccess.canManageBrand
+            ? [
+                {
+                  title: t('Site branding'),
+                  url: '/site-settings',
+                  icon: Settings,
+                },
+              ]
+            : []),
           {
             title: t('Channels'),
             url: '/channels',
+            requiredRole: ROLE.SUPER_ADMIN,
             icon: Radio,
           },
           {
             title: t('Models'),
             url: '/models/metadata',
+            requiredRole: ROLE.SUPER_ADMIN,
             icon: Box,
           },
           {
-            title: t('Users'),
+            title: t('Organizations and users'),
             url: '/users',
             icon: Users,
           },
           {
             title: t('Redemption Codes'),
             url: '/redemption-codes',
+            requiredRole: ROLE.SUPER_ADMIN,
             icon: Ticket,
-          },
-          {
-            title: t('Subscriptions'),
-            url: '/subscriptions',
-            icon: CreditCard,
           },
           {
             title: t('Teams'),
             url: '/teams',
+            requiredRole: ROLE.SUPER_ADMIN,
             icon: Users,
           },
           {
@@ -179,13 +198,17 @@ export function useSidebarData(): SidebarData {
             icon: PlugZap,
             requiredRole: ROLE.SUPER_ADMIN,
           },
-          {
-            title: t('System Settings'),
-            url: '/system-settings/site',
-            activeUrls: ['/system-settings'],
-            icon: Settings,
-            requiredRole: ROLE.SUPER_ADMIN,
-          },
+          ...(siteAccess.siteId === 0
+            ? [
+                {
+                  title: t('System Settings'),
+                  url: '/system-settings/site',
+                  activeUrls: ['/system-settings'],
+                  icon: Settings,
+                  requiredRole: ROLE.SUPER_ADMIN,
+                },
+              ]
+            : []),
         ],
       },
     ],
