@@ -13,6 +13,10 @@ import (
 )
 
 func Playground(c *gin.Context) {
+	if middleware.IsPersonalTokenRelay(c) {
+		Relay(c, types.RelayFormatOpenAI)
+		return
+	}
 	var newAPIError *types.NewAPIError
 
 	defer func() {
