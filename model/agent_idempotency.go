@@ -37,13 +37,17 @@ func (record *AgentIdempotencyKey) BeforeCreate(_ *gorm.DB) error {
 	if record.ExpiresAt == 0 {
 		record.ExpiresAt = now + int64(24*time.Hour/time.Millisecond)
 	}
-	if record.ID != 0 || record.TeamID <= 0 || record.WorkspaceID <= 0 || !agentDigestValid(record.ScopeHash) || !agentDigestValid(record.KeyHash) || !agentDigestValid(record.RequestHash) ||
+	if record.ID != 0 || record.TeamID < 0 || record.WorkspaceID <= 0 || !agentDigestValid(record.ScopeHash) || !agentDigestValid(record.KeyHash) || !agentDigestValid(record.RequestHash) ||
 		record.State != "completed" || record.ResourceType == nil || record.ResourceID == nil || *record.ResourceID <= 0 ||
 		record.ResponseStatus == nil || (*record.ResponseStatus != 200 && *record.ResponseStatus != 201 && *record.ResponseStatus != 202) || record.ResponseJSON == nil ||
 		!utf8.ValidString(*record.ResponseJSON) || len(*record.ResponseJSON) > 60*1024 || record.ExpiresAt < now+int64(24*time.Hour/time.Millisecond) || record.ExpiresAt > 9007199254740991 {
 		return ErrAgentWorkspaceInvalid
 	}
 	switch record.Operation {
+	case "mcp.create", "mcp.discover":
+		if *record.ResourceType != "mcp_connection" || (record.Operation == "mcp.create" && *record.ResponseStatus != 201) || (record.Operation == "mcp.discover" && *record.ResponseStatus != 200) {
+			return ErrAgentWorkspaceInvalid
+		}
 	case "workspace.create", "workspace.archive":
 		if *record.ResourceType != "workspace" || *record.ResourceID != record.WorkspaceID {
 			return ErrAgentWorkspaceInvalid
@@ -60,6 +64,10 @@ func (record *AgentIdempotencyKey) BeforeCreate(_ *gorm.DB) error {
 		if *record.ResourceType != "agent" || *record.ResponseStatus != 201 {
 			return ErrAgentWorkspaceInvalid
 		}
+	case "credential.create":
+		if *record.ResourceType != "credential" || *record.ResponseStatus != 201 {
+			return ErrAgentWorkspaceInvalid
+		}
 	case "agent.publish":
 		if *record.ResourceType != "agent_version" || *record.ResponseStatus != 201 {
 			return ErrAgentWorkspaceInvalid
@@ -69,7 +77,7 @@ func (record *AgentIdempotencyKey) BeforeCreate(_ *gorm.DB) error {
 		if *record.ResourceType != "run" || *record.ResponseStatus != 201 {
 			return ErrAgentWorkspaceInvalid
 		}
-	case "run.admit", "run.debug":
+	case "run.admit", "run.debug", "run.instructions":
 		if *record.ResourceType != "run" || *record.ResponseStatus != 202 {
 			return ErrAgentWorkspaceInvalid
 		}
@@ -90,7 +98,7 @@ func agentDigestValid(value string) bool {
 
 // GetAgentIdempotencyKey 必须在当前身份及租户事实已锁定后调用；不接受原始Key。
 func GetAgentIdempotencyKey(tx *gorm.DB, teamID int64, scopeHash, keyHash string) (*AgentIdempotencyKey, error) {
-	if tx == nil || teamID <= 0 || !agentDigestValid(scopeHash) || !agentDigestValid(keyHash) {
+	if tx == nil || teamID < 0 || !agentDigestValid(scopeHash) || !agentDigestValid(keyHash) {
 		return nil, ErrAgentWorkspaceInvalid
 	}
 	var record AgentIdempotencyKey

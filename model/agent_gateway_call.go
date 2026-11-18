@@ -14,19 +14,20 @@ import (
 )
 
 const (
-	AgentGatewayCallStatePrepared           = "prepared"
-	AgentGatewayCallStateDispatched         = "dispatched"
-	AgentGatewayCallStateResponded          = "responded"
-	AgentGatewayCallStateSettled            = "settled"
-	AgentGatewayCallStateRejected           = "rejected"
-	AgentGatewayCallStateOutcomeUnknown     = "outcome_unknown"
-	AgentGatewayCallCommitStatePending      = "pending"
-	AgentGatewayCallCommitStateApplied      = "applied"
-	AgentGatewayCallCommitStateRefunded     = "refunded"
-	AgentGatewayCallCommitStateUnknown      = "unknown"
-	AgentGatewayCallReconcilePending        = "pending"
-	AgentGatewayCallReconcileConfirmed      = "confirmed"
-	AgentGatewayCallReconcileManualRequired = "manual_required"
+	AgentGatewayCallStatePrepared            = "prepared"
+	AgentGatewayCallStateDispatched          = "dispatched"
+	AgentGatewayCallStateResponded           = "responded"
+	AgentGatewayCallStateSettled             = "settled"
+	AgentGatewayCallStateRejected            = "rejected"
+	AgentGatewayCallStateOutcomeUnknown      = "outcome_unknown"
+	AgentGatewayCallCommitStatePending       = "pending"
+	AgentGatewayCallCommitStateApplied       = "applied"
+	AgentGatewayCallCommitStateRefunded      = "refunded"
+	AgentGatewayCallCommitStateUnknown       = "unknown"
+	AgentGatewayCallCommitStateNotApplicable = "not_applicable"
+	AgentGatewayCallReconcilePending         = "pending"
+	AgentGatewayCallReconcileConfirmed       = "confirmed"
+	AgentGatewayCallReconcileManualRequired  = "manual_required"
 )
 
 var (
@@ -110,7 +111,7 @@ func (call *AgentGatewayCall) BeforeCreate(tx *gorm.DB) error {
 	}
 	now := time.Now().UnixMilli()
 	if call.ID != 0 || call.CreatedAt != 0 || call.UpdatedAt != 0 || call.Revision != 0 && call.Revision != 1 ||
-		call.TeamID <= 0 || call.WorkspaceID <= 0 || call.RunID <= 0 || call.StepID <= 0 || call.FundingTokenID <= 0 ||
+		call.TeamID < 0 || call.WorkspaceID <= 0 || call.RunID <= 0 || call.StepID <= 0 || call.FundingTokenID < 0 ||
 		!agentLedgerCallReferenceValid(call.LogicalCallID) || !agentLedgerCallReferenceValid(call.GatewayRequestID) || call.Attempt != 1 ||
 		call.LeaseEpoch < 1 || call.LeaseEpoch > agentDefinitionMaxInteger || !agentDigestValid(call.RequestHash) ||
 		call.ModelName == "" || len(call.ModelName) > 256 || !utf8.ValidString(call.ModelName) || strings.TrimSpace(call.ModelName) != call.ModelName || strings.ContainsFunc(call.ModelName, unicode.IsControl) ||

@@ -65,7 +65,7 @@ func (reservation *AgentBudgetReservation) BeforeCreate(tx *gorm.DB) error {
 	}
 	now := time.Now().UnixMilli()
 	if reservation.ID != 0 || reservation.CreatedAt != 0 || reservation.UpdatedAt != 0 || reservation.Revision != 0 && reservation.Revision != 1 ||
-		reservation.TeamID <= 0 || reservation.WorkspaceID <= 0 || reservation.RunID <= 0 || reservation.StepID <= 0 ||
+		reservation.TeamID < 0 || reservation.WorkspaceID <= 0 || reservation.RunID <= 0 || reservation.StepID <= 0 ||
 		!agentLedgerCallReferenceValid(reservation.LogicalCallID) || reservation.Attempt != 1 || reservation.CostKind != AgentBudgetReservationCostKindModel ||
 		reservation.EstimatedQuota < 0 || reservation.EstimatedQuota > common.MaxQuota || reservation.SettledQuota != nil ||
 		reservation.Status != AgentBudgetReservationStatusReserved || reservation.SettledAt != nil || reservation.ReleasedAt != nil ||
