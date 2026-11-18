@@ -20,13 +20,18 @@ import { createFileRoute, redirect } from '@tanstack/react-router'
 
 import { SystemSettings } from '@/features/system-settings'
 import { ROLE } from '@/lib/roles'
+import { statusQueryOptions } from '@/lib/status-query'
 import { useAuthStore } from '@/stores/auth-store'
 
 export const Route = createFileRoute('/_authenticated/system-settings')({
-  beforeLoad: () => {
+  beforeLoad: async ({ context }) => {
     const { auth } = useAuthStore.getState()
 
-    if (auth.user?.role !== ROLE.SUPER_ADMIN) {
+    const status = await context.queryClient.fetchQuery(statusQueryOptions)
+    if (
+      auth.user?.role !== ROLE.SUPER_ADMIN ||
+      Number(status?.site_id ?? 0) !== 0
+    ) {
       throw redirect({
         to: '/403',
       })
