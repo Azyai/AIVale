@@ -422,13 +422,17 @@ def agent_config_model_log_result(path: Path, engine: str, run_id: str) -> dict:
     return result
 
 
-def database_result(path: Path, engine: str, access: bool = False, read: bool = False, write: bool = False, members: bool = False, grants: bool = False, governance: bool = False, create_eligibility: bool = False, personal_workspace: bool = False, workspace_regression: bool = False, definitions: bool = False, config_validation: bool = False, runs: bool = False, run_journal: bool = False, run_ledger: bool = False, run_worker: bool = False, model_broker: bool = False, text_runner: bool = False, run_api: bool = False, run_cancel: bool = False) -> dict:
+def database_result(path: Path, engine: str, access: bool = False, read: bool = False, write: bool = False, members: bool = False, grants: bool = False, governance: bool = False, create_eligibility: bool = False, personal_workspace: bool = False, workspace_regression: bool = False, definitions: bool = False, config_validation: bool = False, runs: bool = False, run_journal: bool = False, run_ledger: bool = False, run_worker: bool = False, model_broker: bool = False, text_runner: bool = False, run_api: bool = False, run_cancel: bool = False, run_closure: bool = False, credentials: bool = False, mcp_catalog: bool = False, mcp_discovery: bool = False) -> dict:
     if create_eligibility and not write:
         raise ValueError('Workspace create eligibility requires the lifecycle stage.')
     if personal_workspace and not members:
         raise ValueError('Personal workspace verification requires the members stage.')
     report = json.loads(path.read_text(encoding='utf-8-sig'))
     run_cancel = run_cancel or report.get('run_cancel_requested') is True
+    run_closure = run_closure or report.get('run_closure_requested') is True
+    credentials = credentials or report.get('credentials_requested') is True
+    mcp_catalog = mcp_catalog or report.get('mcp_catalog_requested') is True
+    mcp_discovery = mcp_discovery or report.get('mcp_discovery_requested') is True
     if report.get('schema_version') != 1 or report.get('status') != 'passed' or report.get('engine') != engine:
         raise ValueError('The live database runner did not complete successfully.')
     if report.get('cleanup', {}).get('stopped') is not True or report.get('go_exit_code') != 0:
@@ -566,9 +570,29 @@ def database_result(path: Path, engine: str, access: bool = False, read: bool = 
             raise ValueError('Run API requires the current text runner and all 18 prerequisite stages.')
         stages.append(('run_api', 'run-api-go-test', '', '', False, run_api_log_result))
     if run_cancel:
-        if not config_validation or report.get('run_cancel_requested') is not True or any((runs, run_journal, run_ledger, run_worker, model_broker, text_runner, run_api)):
+        if not config_validation or report.get('run_cancel_requested') is not True or any((runs, run_journal, run_ledger, run_worker, model_broker, text_runner, run_api, run_closure)):
             raise ValueError('Run cancellation requires the dedicated nine non-executing prerequisites.')
         stages.append(('run_cancel', 'run-cancel-go-test', '', '', False, run_cancel_log_result))
+    if run_closure:
+        if (not config_validation or report.get('run_closure_requested') is not True
+                or any((runs, run_journal, run_ledger, run_worker, model_broker, text_runner, run_api, run_cancel))
+                or any(report.get(stage + '_requested') is True for stage in ('runs', 'run_journal', 'run_ledger', 'run_worker', 'model_broker', 'text_runner', 'run_api', 'run_cancel'))):
+            raise ValueError('Run closure requires the dedicated nine non-executing prerequisites.')
+        stages.append(('run_closure', 'run-closure-go-test', '', '', False, run_closure_log_result))
+    if credentials:
+        if (not config_validation or report.get('credentials_requested') is not True
+                or any((runs, run_journal, run_ledger, run_worker, model_broker, text_runner, run_api, run_cancel, run_closure))
+                or any(report.get(stage + '_requested') is True for stage in ('runs', 'run_journal', 'run_ledger', 'run_worker', 'model_broker', 'text_runner', 'run_api', 'run_cancel', 'run_closure'))):
+            raise ValueError('Credential validation requires the dedicated nine non-executing prerequisites.')
+        stages.append(('credentials', 'credentials-go-test', '', '', False, credential_log_result))
+    if mcp_catalog:
+        if not credentials or report.get('mcp_catalog_requested') is not True:
+            raise ValueError('MCP catalog validation requires the credential prerequisite stage.')
+        stages.append(('mcp_catalog', 'mcp-catalog-go-test', '', '', False, mcp_catalog_log_result))
+    if mcp_discovery:
+        if not mcp_catalog or report.get('mcp_discovery_requested') is not True:
+            raise ValueError('MCP discovery validation requires the real catalog prerequisite stage.')
+        stages.append(('mcp_discovery', 'mcp-discovery-go-test', '', '', False, mcp_discovery_log_result))
     for label, filename, test, marker, application, parse in stages:
         exit_code = report.get(label + '_go_exit_code')
         if type(exit_code) is not int or exit_code != 0:
@@ -576,7 +600,7 @@ def database_result(path: Path, engine: str, access: bool = False, read: bool = 
         logfile = path.parent / (filename + '.stdout.log')
         if parse is run_metadata_log_result:
             current = parse(logfile, engine, report['run_id'], test, marker, application)
-        elif parse in (run_worker_log_result, model_broker_log_result, text_runner_log_result, run_api_log_result, run_cancel_log_result):
+        elif parse in (run_worker_log_result, model_broker_log_result, text_runner_log_result, run_api_log_result, run_cancel_log_result, run_closure_log_result, credential_log_result, mcp_catalog_log_result, mcp_discovery_log_result):
             current = parse(logfile, engine, report['run_id'])
         else:
             current = parse(logfile, engine, report['run_id'], marker, application)
@@ -1053,6 +1077,142 @@ def run_cancel_log_result(path: Path, engine: str, run_id: str) -> dict:
     for scenario in scenarios:
         if any(type(scenario.get(name)) is not int or scenario[name] < 1 for name in ('http_requests', 'upstream_requests')) or any(scenario.get(field) is not True for field in fields):
             raise ValueError('Run cancellation lacks executed HTTP/upstream requests or required assertions.')
+    return result
+
+
+def run_closure_log_result(path: Path, engine: str, run_id: str) -> dict:
+    result = go_test_summary(path, 'TestAgentRunClosureDatabaseMatrix', 'AGENT_RUN_CLOSURE_DATABASE_RESULT ')
+    evidence = result['evidence']
+    if evidence.get('engine') != engine or evidence.get('run_id') != run_id or not isinstance(evidence.get('version'), str) or not evidence['version'].strip():
+        raise ValueError('Run closure evidence does not match this engine and isolated run.')
+    if evidence.get('local_fake_upstream') is not True or evidence.get('real_provider_acceptance') is not False:
+        raise ValueError('Run closure uses local upstreams and cannot certify real-provider acceptance.')
+    raw = path.read_bytes()
+    forbidden = [b'local-broker-unusable-upstream-key', b'private-broker-upstream-message', b'private vendor extension', b'PRIVATE KEY-----']
+    forbidden.extend(hashlib.sha256(('run-api-' + run_id + '-closure-' + scenario + '-' + customer + '-funding-key').encode()).hexdigest()[:48].encode()
+                     for scenario in ('fresh', 'upgrade') for customer in ('a', 'b'))
+    if any(value in raw for value in forbidden):
+        raise ValueError('Run closure logs contain private fixture credentials or upstream-only content.')
+    scenarios = evidence.get('scenarios')
+    if not isinstance(scenarios, list) or len(scenarios) != 2 or any(not isinstance(item, dict) for item in scenarios) or {item.get('name') for item in scenarios} != {'fresh', 'upgrade'}:
+        raise ValueError('Run closure requires fresh and upgraded databases.')
+    fields = ('fixed_versions', 'tenant_output_isolation', 'funding_once', 'consume_log_link', 'same_key_no_replay',
+              'duplicate_delivery_no_replay', 'sse_cursor_resume', 'pre_action_process_recovery', 'dispatched_process_unknown',
+              'paid_receipt_process_preserved', 'stale_fence_rejected', 'unknown_no_retry', 'single_terminal_event',
+              'slot_count_exact', 'prior_rows_preserved', 'log_isolation', 'secrets_redacted')
+    for scenario in scenarios:
+        if any(scenario.get(field) is not True for field in fields):
+            raise ValueError('Run closure lacks required tenant, process recovery or billing assertions.')
+        if type(scenario.get('http_requests')) is not int or scenario['http_requests'] < 1:
+            raise ValueError('Run closure requires actual HTTP requests.')
+        for field, expected in (('completed_customers', 2), ('process_kills', 3), ('upstream_requests', 6)):
+            if type(scenario.get(field)) is not int or scenario[field] != expected:
+                raise ValueError('Run closure must execute the exact customer, process-kill and local upstream scenarios.')
+    return result
+
+
+def credential_log_result(path: Path, engine: str, run_id: str) -> dict:
+    result = go_test_summary(path, 'TestAgentCredentialDatabaseMatrix', 'AGENT_CREDENTIAL_DATABASE_RESULT ')
+    evidence = result['evidence']
+    if evidence.get('engine') != engine or evidence.get('run_id') != run_id or not isinstance(evidence.get('version'), str) or not evidence['version'].strip() or evidence.get('local_only') is not True:
+        raise ValueError('Credential evidence must match this engine and isolated local run.')
+    raw = path.read_bytes()
+    if any(secret in raw for secret in (b'credential-private-input-', b'credential-private-rotation-', b'PRIVATE KEY-----')):
+        raise ValueError('Credential raw evidence contains private fixture material.')
+    scenarios = evidence.get('scenarios')
+    if not isinstance(scenarios, list) or len(scenarios) != 2 or any(not isinstance(item, dict) for item in scenarios) or {item.get('name') for item in scenarios} != {'fresh', 'upgrade'}:
+        raise ValueError('Credentials require fresh and upgraded main/log databases.')
+    fields = ('admin_only', 'cross_workspace_denied', 'metadata_only', 'key_missing_closed', 'aead_bound', 'key_rotation',
+              'revision_cas', 'revoked_denied', 'idempotent_create', 'audit_atomic', 'projection_recoverable', 'secrets_redacted',
+              'prior_rows_preserved', 'log_isolation', 'schema_migration', 'restart_preservation', 'index_verified')
+    for scenario in scenarios:
+        if any(scenario.get(field) is not True for field in fields) or type(scenario.get('http_requests')) is not int or scenario['http_requests'] < 1:
+            raise ValueError('Credential evidence lacks executed HTTP operations or security assertions.')
+        for field, expected in (('startup_passes', 3), ('secret_use_callbacks', 1), ('network_requests', 0)):
+            if type(scenario.get(field)) is not int or scenario[field] != expected:
+                raise ValueError('Credential evidence lacks exact restart/consumption/no-network counts.')
+    return result
+
+
+def mcp_catalog_log_result(path: Path, engine: str, run_id: str) -> dict:
+    result = go_test_summary(path, 'TestAgentMCPCatalogDatabaseMatrix', 'AGENT_MCP_CATALOG_DATABASE_RESULT ')
+    evidence = result['evidence']
+    if evidence.get('engine') != engine or evidence.get('run_id') != run_id or not isinstance(evidence.get('version'), str) or not evidence['version'].strip() or evidence.get('local_only') is not True:
+        raise ValueError('MCP catalog evidence must match this engine and isolated run.')
+    if b'mcp-private-fixture-only' in path.read_bytes():
+        raise ValueError('MCP catalog evidence contains private fixture material.')
+    scenarios = evidence.get('scenarios')
+    if not isinstance(scenarios, list) or len(scenarios) != 2 or any(not isinstance(item, dict) for item in scenarios) or {item.get('name') for item in scenarios} != {'fresh', 'upgrade'}:
+        raise ValueError('MCP catalog requires fresh and upgraded main/log databases.')
+    fields = ('admin_only', 'cross_workspace_denied', 'session_revocation', 'idempotent_catalog', 'namespaced_tools', 'annotations_untrusted',
+              'schema_change_denied', 'complete_snapshot_atomic', 'missing_tools_retained', 'endpoint_invalidates', 'credential_references',
+              'revoked_credential_denied', 'immutable_bindings', 'version_hash_bound', 'audit_atomic', 'prior_rows_preserved', 'log_isolation',
+              'schema_migration', 'restart_preservation', 'index_verified')
+    for scenario in scenarios:
+        if any(scenario.get(field) is not True for field in fields) or type(scenario.get('repository_transactions')) is not int or scenario['repository_transactions'] < 1:
+            raise ValueError('MCP catalog evidence lacks actual repository operations or isolation assertions.')
+        if type(scenario.get('startup_passes')) is not int or scenario['startup_passes'] != 3 or type(scenario.get('network_requests')) is not int or scenario['network_requests'] != 0:
+            raise ValueError('MCP catalog evidence requires three real startups and no outbound requests.')
+    return result
+
+
+
+def mcp_discovery_log_result(path: Path, engine: str, run_id: str) -> dict:
+    result = go_test_summary(path, 'TestAgentMCPDiscoveryDatabaseMatrix', 'AGENT_MCP_DISCOVERY_DATABASE_RESULT ')
+    evidence = result['evidence']
+    if (evidence.get('engine') != engine or evidence.get('run_id') != run_id or not isinstance(evidence.get('version'), str)
+            or not evidence['version'].strip() or evidence.get('local_only') is not True or evidence.get('sdk_version') != 'v1.8.0'):
+        raise ValueError('MCP discovery must match this isolated engine, run and pinned SDK.')
+    if b'mcp-sdk-private-fixture-' in path.read_bytes():
+        raise ValueError('MCP discovery logs contain private fixture material.')
+    scenarios = evidence.get('scenarios')
+    if not isinstance(scenarios, list) or len(scenarios) != 2 or any(not isinstance(item, dict) for item in scenarios) or {item.get('name') for item in scenarios} != {'fresh', 'upgrade'}:
+        raise ValueError('MCP discovery requires fresh and upgraded main/log databases.')
+    fields = ('production_routes', 'official_sdk', 'json_and_sse', 'bounded_pagination', 'strict_contract', 'auth_modes',
+              'no_auth_downgrade', 'schema_rejected', 'partial_preserved', 'schema_diff', 'immutable_binding',
+              'idempotent_discovery', 'no_http_replay', 'network_outside_transaction', 'live_credential_recheck',
+              'egress_guarded', 'secrets_redacted', 'prior_rows_preserved', 'log_isolation', 'restart_preservation',
+              'current_role_session', 'configuration_fence', 'audit_atomic', 'caller_deadline')
+    events = [json.loads(line) for line in path.read_text(encoding='utf-8-sig').splitlines() if line.strip()]
+    passed = {event.get('Test') for event in events if event.get('Action') == 'pass'}
+    if any(event.get('Package') != 'github.com/QuantumNous/new-api/router' for event in events):
+        raise ValueError('MCP discovery evidence must come from production router acceptance.')
+    for scenario in scenarios:
+        if (any(scenario.get(field) is not True for field in fields)
+                or any(type(scenario.get(field)) is not int or scenario[field] < 1 for field in ('http_requests', 'network_requests', 'list_requests'))
+                or any(type(scenario.get(field)) is not int or scenario[field] != value for field, value in (('startup_passes', 3), ('tool_calls', 0), ('real_provider_requests', 0)))):
+            raise ValueError('MCP discovery lacks executed network, isolation, restart or no-execution evidence.')
+        prefix = 'TestAgentMCPDiscoveryDatabaseMatrix/' + scenario['name'] + '/remote-discovery/'
+        if any(prefix + name not in passed for name in ('protocol', 'schema', 'reference', 'duplicate', 'names', 'cursor', 'pages', 'many', 'partial', 'drop', 'oversize')):
+            raise ValueError('MCP discovery lacks a completed required fault case.')
+    return result
+
+
+def mcp_egress_log_result(path: Path) -> dict:
+    result = go_test_summary(path, 'TestMCPEgressBoundary', 'MCP_EGRESS_BOUNDARY_RESULT ')
+    evidence = result['evidence']
+    flags = ('default_deny', 'strict_configuration', 'scheme_host_port_bound', 'metadata_blocked', 'ipv4_ipv6_checked',
+             'private_exception_scoped', 'dns_all_answers_checked', 'dial_ip_pinned', 'peer_checked', 'redirects_blocked',
+             'proxy_ignored', 'tls_verified', 'response_bounded', 'compressed_rejected', 'timeouts_bounded',
+             'cancel_releases_capacity', 'no_http_replay', 'errors_redacted', 'public_https_verified')
+    if (type(evidence.get('schema_version')) is not int or evidence['schema_version'] != 1 or evidence.get('component') != 'mcp-egress'
+            or type(evidence.get('scenarios')) is not int or evidence['scenarios'] != 7
+            or type(evidence.get('real_provider_requests')) is not int or evidence['real_provider_requests'] != 0
+            or type(evidence.get('public_https_requests')) is not int or evidence['public_https_requests'] != 1
+            or any(evidence.get(flag) is not True for flag in flags)
+            or any(type(evidence.get(field)) is not int or evidence[field] < 1 for field in ('controlled_requests', 'dns_queries'))):
+        raise ValueError('MCP egress evidence lacks executed network, public HTTPS or boundary checks.')
+    events = [json.loads(line) for line in path.read_text(encoding='utf-8-sig').splitlines() if line.strip()]
+    package = 'github.com/QuantumNous/new-api/service/agentmcp/outbound'
+    if any(event.get('Package') != package for event in events):
+        raise ValueError('MCP egress evidence must come from the production outbound package.')
+    passed = {event.get('Test') for event in events if event.get('Action') == 'pass'}
+    scenarios = ('deployment-policy', 'address-boundary', 'http-and-response-limits', 'dns-pinning-and-peer',
+                 'tls-and-hostname', 'deadlines-cancellation-and-capacity', 'public-https')
+    if result['tests']['top_level_passed'] != 1 or any('TestMCPEgressBoundary/' + name not in passed for name in scenarios):
+        raise ValueError('MCP egress evidence lacks a completed required scenario.')
+    if any(secret in path.read_bytes() for secret in (b'fixture-private-value', b'PRIVATE KEY-----')):
+        raise ValueError('MCP egress raw logs contain private fixture material.')
     return result
 
 

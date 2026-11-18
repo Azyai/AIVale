@@ -121,3 +121,23 @@ P01-T07 使用 `--profile workspace-grant-governance --task P01-T07` 与开发�
 从项目根目录直接执行`python .agents/agent-platform/database/matrix.py --engine <sqlite|mysql|postgresql> --run-cancel --output <全新忽略目录>`，选择九个不遗留执行Run的前置阶段及专门取消阶段，共十阶段；仍要求同次fresh/upgrade、主/日志隔离、真实生产HTTP、worker/mTLS与本地模型费用事实。`database_log_result`按run_cancel_requested重读全部原始事件，并验证引擎/版本/run_id、实际请求数、取消/截止/权限/费用标记及正常关闭。此模式不新增聚合profile；三库direct、worker/应用与解析器专项分别据实报告，不能称已运行二十九项profile或旧十九阶段回归。
 
 控制扫描不依赖新领取开关，故不能把旧矩阵中尚未终态的执行夹具冻结成“永远不能变化”。新路径保留旧用户/团队/Token/配置和独立日志的严格对照，取消用例自己拥有的Run才接受合法状态收敛。外部供应商调用、真实部署、财务修复与runtime_ready门禁继续另验，已有一次性真实调用许可不因此重启。
+
+## P03-T09 单Agent闭环验证
+
+最小入口为`python .agents/agent-platform/database/closure.py`，默认真实SQLite；`--engine all`顺序运行SQLite、MySQL、PostgreSQL。每个引擎由`matrix.py --run-closure`执行九个无执行Run的前置阶段及专门闭环阶段，保留fresh/upgrade与独立日志库。此模式不新增或宣称通过旧29项聚合profile。
+
+闭环入口冻结本次生产Go、参与编译的本地测试和runner文件，结束时再次核对；解析器从本次原始Go事件重组唯一摘要，要求两个客户、三个真实强杀进程、六次本地上游请求及全部权限/费用/恢复断言。重复摘要、缺事件、失败/跳过、计数或版本不符、原始收据不一致、输入变化及数据库未正常关闭均不得完成。测试源码和详细结果仍只在本地；缺少本地用例时明确返回未完成，不能把新克隆的静态构建当作验收成功。
+
+## P04-T01 凭据专门验证
+
+database/matrix.py新增--credentials，九个无执行Run的前置阶段后运行TestAgentCredentialDatabaseMatrix；需本地凭据迁移/安全用例及共享夹具，缺少则拒绝。每个引擎重验fresh/upgrade及三次启动、密文和旧行保留、管理员与跨workspace范围、密钥/AAD/轮换/撤销、事务审计和独立日志恢复、公开响应契约，且出站次数精确为零。credential_log_result从本次原始Go事件重组唯一摘要；database_result复验十阶段、版本/run_id、计数、原始收据与正常停机，不能只信手写结果。不新增或宣称通过旧29项聚合profile，ASVS整体、MCP网络及部署门禁仍独立。
+
+P04-T02在数据库runner增加`--mcp-catalog`，隐含credentials及九个非执行前置，共11阶段。`database_result(..., mcp_catalog=True)`强制核对该请求标记和全部原始日志；不能删除标记后以旧凭据收据冒充通过。`mcp_catalog_log_result`要求真实完成事件、同次engine/run_id/version、fresh/upgrade和全部严格安全断言、正整数仓储事务数、三次启动与零网络请求。不新增宽松完整发布profile；本阶段只通过G-DB/G-AUTH存储切片，不能据此开放远程发现或MCP执行。详细测试与报告保持本地ignored。
+
+P04-T03使用独立`python .agents/agent-platform/network/egress.py`：要求ignored本地测试存在，冻结Go/依赖/测试与策略契约，执行真实outbound包的7场景/15节点并复验原始Go完成事件。包含1次example.com无凭据HTTPS HEAD，其余本机受控网络，真实供应商请求0。`mcp_egress_log_result`拒绝缺场景、失败/跳过、错误包、非严格断言、范围错误和秘密日志；输出目录必须新建且位于ignored delivery树，源码变化拒绝通过。此命令仅验收T03网络切片，不扩充完整发布profile、不冒充T04 SDK/HTTP API或三库验收。
+
+P04-T04由database/discovery.py和matrix.py --mcp-discovery执行十二阶段。mcp_discovery_log_result复验真实router测试、固定SDK版本、同engine/run_id/version、fresh/upgrade、11个已完成故障子场景、实际正整数HTTP/网络/分页计数、三次启动、零业务工具/真实供应商调用和严格安全断言。database_result(...,mcp_discovery=True)强制目录/凭据前置、请求标记、原始日志和收据一致；不能通过移除新阶段标记、伪造汇总或复用旧日志获取通过。该切片不开放完整生产发布profile，详细证据和测试仍保持本地ignored。
+
+## Studio 增量验收
+
+入口为 `database/studio.py --engine all`，不扩充正式发布 profile。`studio_log_result` 要求 engine/run_id/version、fresh/upgrade 和实际通过测试一致，严格检查个人账务 500、六次本机模型调用、并行在途、未选路由跳过、未知停止、执行前取消、重复零调用及节点模型。3 项本地 runner 回归含缺失/伪造/失败/跳过证据拒绝；结果仍需外部真实供应商和部署验收补充。
