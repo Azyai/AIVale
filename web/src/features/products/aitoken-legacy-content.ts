@@ -21,22 +21,17 @@ export const FAQ_KEYS = [
   {
     questionKey: 'How do I get started?',
     answerKey:
-      'Register an account, top up or subscribe to a plan in the wallet, create an API key, then point your tool at the API address shown on the token page.',
+      'Register an account, add funds to your wallet, create an API key, then connect your client to the API address shown on the key page.',
   },
   {
-    questionKey: 'What is the difference between plans and pay-as-you-go?',
+    questionKey: 'How does usage-based billing work?',
     answerKey:
-      'Plans grant a fixed quota pool per cycle (monthly / quarterly / yearly) at a better rate, while pay-as-you-go charges per token from your wallet balance. Both are supported for personal and team usage.',
+      'Every model request is charged at its configured unit price according to actual usage. View model prices before use and inspect charges in Usage Logs.',
   },
   {
-    questionKey: 'Do quarterly and yearly plans save money?',
+    questionKey: 'How are organization funds allocated?',
     answerKey:
-      'Yes — administrators can price each cycle independently, and longer cycles are typically discounted compared to paying month by month.',
-  },
-  {
-    questionKey: 'How do team plans work?',
-    answerKey:
-      'Buy a team plan to create your team with the seat count you need. Invite members with the invite code, and team tokens draw from the shared team quota pool — strictly separated from personal keys.',
+      'Organization administrators create subordinate organizations or individual accounts. Allocations deduct the same amount from the administrator wallet and credit the recipient wallet.',
   },
   {
     questionKey: 'Which tools can I connect?',

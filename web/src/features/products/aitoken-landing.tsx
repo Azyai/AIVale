@@ -20,7 +20,7 @@ import { Link } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 
 import { buttonVariants } from '@/components/ui/button'
-import { PricingSection, TokenFlowTheater } from '@/features/home/components'
+import { TokenFlowTheater } from '@/features/home/components'
 import {
   HeroBrandSystem,
   HeroParticles,
@@ -90,15 +90,15 @@ export function AITokenLanding(props: {
           </p>
 
           <div className='mt-11 flex flex-wrap items-center justify-center gap-4'>
-            <a
-              href='#plans'
+            <Link
+              to='/pricing'
               className={cn(
                 buttonVariants({ size: 'lg' }),
                 'hero-cta h-auto min-h-13 max-w-full rounded-full px-9 py-3 text-base font-semibold whitespace-normal'
               )}
             >
-              {t('查看套餐')}
-            </a>
+              {t('Model pricing')}
+            </Link>
             {access?.operation && (
               <Link
                 to='/dashboard/$section'
@@ -149,9 +149,6 @@ export function AITokenLanding(props: {
         <TokenFlowTheater />
       </div>
 
-      <div id='plans' className='scroll-mt-24'>
-        <PricingSection />
-      </div>
       <AITokenAchievements />
       <AITokenTools />
       <AITokenGuide />
