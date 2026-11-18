@@ -53,7 +53,7 @@ export function PlatformGuide(props: {
       id: 'usage',
       label: t('Usage and billing'),
       description: t(
-        'Review model usage and manage your balance and subscriptions in the console.'
+        'Review model usage, recharge your wallet and track usage-based charges in the console.'
       ),
     },
   ]
@@ -62,21 +62,21 @@ export function PlatformGuide(props: {
       id: 'start',
       question: t('What can I use today?'),
       answer: t(
-        'You can call models through AIToken. Workspace management is available when the workbench is enabled and your account has access.'
+        'AIToken, Agent workbench, Resource library and the RAG system are open. Sign in to manage your own resources and workspaces.'
       ),
     },
     {
-      id: 'run',
-      question: t('Can I schedule Agent runs now?'),
+      id: 'resources',
+      question: t('What can I add to the resource library?'),
       answer: t(
-        'Agent scheduling and approval flows are planned. The public Business Hall describes the workflow.'
+        'Add Skills, Tools and MCP resources. Keep them private for your Agents or publish them for everyone to use.'
       ),
     },
     {
-      id: 'datasets',
-      question: t('Can I upload datasets?'),
+      id: 'knowledge',
+      question: t('How do I use my documents with Agents?'),
       answer: t(
-        'The dataset demo uses example data. Dataset storage, versioning, and upload are planned.'
+        'Import documents into a knowledge base, preview the split passages, and test retrieval before connecting the knowledge base to an Agent.'
       ),
     },
   ]

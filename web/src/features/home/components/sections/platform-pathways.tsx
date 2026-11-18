@@ -51,9 +51,9 @@ export function PlatformPathways(props: PlatformPathwaysProps) {
           },
           {
             id: 'manage',
-            title: t('Manage a workspace'),
+            title: t('Build and run Agents'),
             description: t(
-              'Open an authorized workspace to manage its details and member roles.'
+              'Create Agents and workflows, configure their resources, and inspect execution results in your workspace.'
             ),
             action: props.canOpenWorkbench
               ? t('Open Agent workbench')
@@ -66,6 +66,19 @@ export function PlatformPathways(props: PlatformPathwaysProps) {
                   params: { productId: 'workbench' },
                 }),
           },
+          {
+            id: 'knowledge',
+            title: t('Connect your knowledge'),
+            description: t(
+              'Import documents into the RAG system, preview source passages, and retrieve knowledge for your Agents.'
+            ),
+            action: t('Explore the RAG system'),
+            openInNewTab: true,
+            destination: linkOptions({
+              to: '/products/$productId',
+              params: { productId: 'knowledge' },
+            }),
+          },
         ]
       : []),
     ...(props.showBusiness
@@ -77,7 +90,7 @@ export function PlatformPathways(props: PlatformPathwaysProps) {
               'See how tasks, scheduling, and approvals will fit into one workspace flow.'
             ),
             action: t('Explore the Business Hall'),
-            openInNewTab: false,
+            openInNewTab: true,
             destination: linkOptions({ to: '/business' }),
           },
         ]
@@ -141,29 +154,6 @@ export function PlatformPathways(props: PlatformPathwaysProps) {
 
 export function BusinessHallOverview() {
   const { t } = useTranslation()
-  const steps = [
-    {
-      id: 'request',
-      title: t('Request'),
-      description: t('Define the work and its expected outcome.'),
-    },
-    {
-      id: 'execute',
-      title: t('Execute'),
-      description: t('Run the work in an authorized workspace.'),
-    },
-    {
-      id: 'approve',
-      title: t('Approve'),
-      description: t('Review actions that need a decision.'),
-    },
-    {
-      id: 'deliver',
-      title: t('Deliver'),
-      description: t('Submit the result for acceptance.'),
-    },
-  ]
-
   return (
     <section
       aria-labelledby='platform-business'
@@ -181,33 +171,13 @@ export function BusinessHallOverview() {
         </div>
         <p className='text-muted-foreground mt-3 max-w-[65ch] text-base leading-relaxed'>
           {t(
-            'The Business Hall will bring tasks, scheduling, approvals, and internal collaboration together. Explore the planned flow today.'
+            'See how tasks, scheduling, and approvals will fit into one workspace flow.'
           )}
         </p>
-        <ol className='mt-7 grid gap-4 sm:grid-cols-2 lg:grid-cols-4'>
-          {steps.map((step, index) => (
-            <li
-              key={step.id}
-              className='border-primary/15 bg-card/75 relative min-w-0 rounded-xl border p-5'
-            >
-              <div className='flex items-center gap-3'>
-                <h3 className='font-semibold'>{step.title}</h3>
-                {index < steps.length - 1 && (
-                  <HugeiconsIcon
-                    icon={ArrowRight01Icon}
-                    className='text-primary hidden size-4 lg:block'
-                    aria-hidden='true'
-                  />
-                )}
-              </div>
-              <p className='text-muted-foreground mt-1 max-w-[32ch] text-sm leading-relaxed'>
-                {step.description}
-              </p>
-            </li>
-          ))}
-        </ol>
         <Link
           to='/business'
+          target='_blank'
+          rel='noopener noreferrer'
           className={buttonVariants({
             variant: 'outline',
             className: 'mt-6 min-h-11 max-w-full px-4 whitespace-normal',
