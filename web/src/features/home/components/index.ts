@@ -16,5 +16,4 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-export { PricingSection } from './sections/pricing'
 export { TokenFlowTheater } from './sections/token-flow'
