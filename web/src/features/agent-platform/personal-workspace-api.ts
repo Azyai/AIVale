@@ -22,6 +22,7 @@ import {
   AgentWorkspaceReadError,
   fetchWorkspaceRead,
   workspaceReadResponseSchema,
+  workspaceIdSchema,
 } from './lib/workspace-read-transport'
 import {
   workspaceWriteDescriptionSchema,
@@ -38,6 +39,7 @@ import {
 
 const path = '/api/agent-platform/personal-workspace'
 const workspace = z.strictObject({
+  workspace_id: workspaceIdSchema.nullable(),
   name: workspaceWriteNameSchema,
   description: workspaceWriteDescriptionSchema,
   revision: workspaceWriteRevisionSchema,

@@ -47,6 +47,16 @@ const errorStatuses = {
   AG_INVALID_STATE: 409,
   AG_PAYLOAD_TOO_LARGE: 413,
   AG_DEPENDENCY_UNAVAILABLE: 422,
+  AG_TOOL_SCHEMA_CHANGED: 422,
+  AG_MCP_EGRESS_BLOCKED: 422,
+  AG_TOOL_UPSTREAM_ERROR: 502,
+  AG_MCP_AUTHENTICATION_FAILED: 502,
+  AG_MCP_PROTOCOL_UNSUPPORTED: 502,
+  AG_MCP_DISCOVERY_INVALID: 502,
+  AG_STEP_TIMEOUT: 504,
+  AG_FUNDING_UNAVAILABLE: 409,
+  AG_CONCURRENCY_LIMIT: 429,
+  AG_BUDGET_EXCEEDED: 429,
   AG_INTERNAL_ERROR: 500,
   AG_RUNTIME_UNAVAILABLE: 503,
 } as const
@@ -179,8 +189,11 @@ type WorkspaceWriteRequest = {
   signal?: AbortSignal
   makeError: WorkspaceWriteErrorFactory
 } & (
-  | { method: 'patch' | 'post' | 'put'; body: Record<string, unknown> }
-  | { method: 'delete'; body?: never }
+  | {
+      method: 'patch' | 'post' | 'put'
+      body: Record<string, unknown> | FormData
+    }
+  | { method: 'delete'; body?: Record<string, unknown> }
 )
 
 /** Fence each attempt to its original principal; refresh before dispatch and never replay a write. */
@@ -199,9 +212,13 @@ export async function sendWorkspaceWrite(
 
   let response: AxiosResponse<unknown>
   try {
+    let contentType: string | undefined
+    if (body !== undefined && !(body instanceof FormData)) {
+      contentType = 'application/json'
+    }
     const config: AxiosRequestConfig = {
       headers: {
-        ...(method !== 'delete' ? { 'Content-Type': 'application/json' } : {}),
+        'Content-Type': contentType,
         ...options.headers,
       },
       signal,
@@ -211,13 +228,14 @@ export async function sendWorkspaceWrite(
         (data, headers) => {
           const bearer = requireCurrentBearer(session, signal, makeError)
           headers.set('Authorization', `Bearer ${bearer}`)
-          return method === 'delete' ? undefined : JSON.stringify(data)
+          if (data instanceof FormData) return data
+          return data === undefined ? undefined : JSON.stringify(data)
         },
       ],
     }
     response =
       method === 'delete'
-        ? await api.delete<unknown>(path, config)
+        ? await api.delete<unknown>(path, { ...config, data: body })
         : await api[method]<unknown>(path, body, config)
   } catch (error) {
     requireCurrentBearer(session, signal, makeError)

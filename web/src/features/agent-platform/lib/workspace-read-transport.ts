@@ -56,6 +56,7 @@ const workspacePermissionSchema = z.enum([
 ])
 
 export const workspaceSummarySchema = z.strictObject({
+  personal: z.boolean().optional(),
   id: workspaceIdSchema,
   slug: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,63}$/),
   name: z.string().min(1).refine(isWorkspaceNameText),
