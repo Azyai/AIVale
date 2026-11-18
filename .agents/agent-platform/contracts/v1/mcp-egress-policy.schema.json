@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:aivale:agent-platform:mcp-egress-policy:1.0.0",
+  "title": "Deployment-owned MCP egress policy",
+  "description": "Loaded by the MCP connector from a deployment file. This is not a customer management API. Semantic host, CIDR, metadata and actual dial checks remain mandatory.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "targets"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "max_concurrent": { "type": "integer", "minimum": 1, "maximum": 64, "default": 8 },
+    "targets": {
+      "type": "array",
+      "maxItems": 256,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["host", "port", "network"],
+        "properties": {
+          "host": { "type": "string", "minLength": 1, "maxLength": 253, "description": "Canonical lowercase ASCII DNS name or native IP literal; no wildcard, trailing dot, zone or URL." },
+          "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+          "network": { "enum": ["public", "private", "development"] },
+          "cidrs": { "type": "array", "maxItems": 16, "uniqueItems": true, "items": { "type": "string", "minLength": 3, "maxLength": 64 } },
+          "allow_http": { "type": "boolean", "default": false }
+        },
+        "allOf": [
+          {
+            "if": { "properties": { "network": { "enum": ["private", "development"] } } },
+            "then": { "required": ["cidrs"], "properties": { "cidrs": { "minItems": 1 } } }
+          },
+          {
+            "if": { "properties": { "network": { "enum": ["public", "private"] } } },
+            "then": { "properties": { "allow_http": { "const": false } } }
+          }
+        ]
+      }
+    }
+  }
+}

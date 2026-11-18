@@ -1,0 +1,26 @@
+{
+  "deny_all": {
+    "schema_version": 1,
+    "targets": []
+  },
+  "approved_public_service": {
+    "schema_version": 1,
+    "max_concurrent": 8,
+    "targets": [
+      { "host": "tools.example.com", "port": 443, "network": "public" }
+    ]
+  },
+  "private_service": {
+    "schema_version": 1,
+    "targets": [
+      { "host": "mcp.internal.example", "port": 8443, "network": "private", "cidrs": ["10.20.30.4/32"] }
+    ]
+  },
+  "explicit_local_development": {
+    "schema_version": 1,
+    "max_concurrent": 2,
+    "targets": [
+      { "host": "127.0.0.1", "port": 3005, "network": "development", "cidrs": ["127.0.0.1/32"], "allow_http": true }
+    ]
+  }
+}
