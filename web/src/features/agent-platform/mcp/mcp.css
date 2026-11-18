@@ -1,0 +1,250 @@
+.mcp-page {
+  width: 100%;
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: clamp(20px, 3vw, 48px);
+  color: var(--studio-ink, var(--foreground));
+}
+.mcp-heading,
+.mcp-toolbar,
+.mcp-section-heading,
+.mcp-connection-heading,
+.mcp-workspace-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.mcp-heading {
+  margin-bottom: 24px;
+  align-items: flex-start;
+}
+.mcp-heading h1 {
+  font-size: clamp(26px, 3vw, 36px);
+  font-weight: 650;
+  letter-spacing: -0.035em;
+  line-height: 1.2;
+  margin: 7px 0 12px;
+}
+.mcp-heading p,
+.mcp-section-heading p,
+.mcp-connection-heading p,
+.mcp-workspace-option p {
+  color: var(--studio-muted, var(--muted-foreground));
+  font-size: 14px;
+  line-height: 1.7;
+}
+.mcp-eyebrow {
+  font-size: 12px;
+  color: var(--studio-muted, var(--muted-foreground));
+}
+.mcp-toolbar {
+  margin: 24px 0 16px;
+}
+.mcp-toolbar h2,
+.mcp-section-heading h3 {
+  font-weight: 650;
+  font-size: 17px;
+}
+.mcp-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  border-block: 1px solid var(--studio-rule, var(--border));
+}
+.mcp-connections {
+  min-width: 0;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--studio-rule, var(--border));
+}
+.mcp-main {
+  min-width: 0;
+  padding-top: 24px;
+}
+.mcp-connection-row {
+  display: flex;
+  width: 100%;
+  height: auto;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 16px;
+  white-space: normal;
+}
+.mcp-connection-row > small {
+  max-width: 100%;
+  color: var(--studio-muted, var(--muted-foreground));
+  font-size: 12px;
+}
+.mcp-connection-row[aria-pressed='true'],
+.mcp-tool-row[aria-pressed='true'],
+.mcp-call-row[aria-pressed='true'] {
+  background: var(--studio-tint, var(--accent));
+  box-shadow: inset 3px 0 0 var(--primary);
+}
+.mcp-connection-detail {
+  display: grid;
+  gap: 20px;
+}
+.mcp-connection-heading h2 {
+  font-size: 24px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.mcp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.mcp-status {
+  display: inline-flex;
+  width: fit-content;
+  align-items: center;
+  padding: 4px 9px;
+  font-size: 11px;
+  font-weight: 550;
+  line-height: 1.5;
+  border: 1px solid var(--studio-rule, var(--border));
+  border-radius: 5px;
+  color: var(--studio-muted, var(--muted-foreground));
+  white-space: nowrap;
+}
+.mcp-status.is-active,
+.mcp-status.is-succeeded {
+  color: var(--studio-ink, var(--foreground));
+  background: var(--studio-tint, var(--accent));
+}
+.mcp-status.is-error,
+.mcp-status.is-failed,
+.mcp-status.is-unknown {
+  color: var(--destructive);
+  border-color: color-mix(in srgb, var(--destructive) 35%, transparent);
+}
+.mcp-status.is-running {
+  border-style: dashed;
+}
+.mcp-notice {
+  padding: 12px 16px;
+  border: 1px solid var(--studio-rule, var(--border));
+  border-radius: 8px;
+  background: var(--studio-surface, var(--background));
+  font-size: 13px;
+  line-height: 1.8;
+}
+.mcp-tools,
+.mcp-history {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.mcp-history {
+  border-top: 1px solid var(--studio-rule, var(--border));
+  padding-top: 24px;
+  margin-top: 8px;
+}
+.mcp-tool-row,
+.mcp-call-row {
+  width: 100%;
+  min-height: 70px;
+  height: auto;
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 12px;
+  white-space: normal;
+  border-bottom: 1px solid var(--studio-rule, var(--border));
+  border-radius: 0;
+}
+.mcp-tool-row small,
+.mcp-call-row small {
+  color: var(--studio-muted, var(--muted-foreground));
+  font-size: 12px;
+  line-height: 1.7;
+}
+.mcp-tool-detail {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  padding: clamp(16px, 2vw, 24px);
+  background: var(--studio-surface, var(--background));
+  border: 1px solid var(--studio-rule, var(--border));
+  border-radius: 8px;
+}
+.mcp-tool-detail summary,
+.mcp-result summary {
+  font-size: 13px;
+  cursor: pointer;
+  padding-block: 8px;
+}
+.mcp-policy {
+  display: grid;
+  gap: 10px;
+  padding-block: 16px;
+  border-block: 1px solid var(--studio-rule, var(--border));
+}
+.mcp-policy h4,
+.mcp-result h4 {
+  font-weight: 600;
+  font-size: 14px;
+}
+.mcp-policy p {
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--studio-muted, var(--muted-foreground));
+}
+.mcp-json {
+  max-height: 360px;
+  overflow: auto;
+  max-width: 100%;
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 12px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--muted);
+  color: var(--foreground);
+}
+.mcp-result {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.mcp-result > [role='alert'] {
+  font-size: 13px;
+  line-height: 1.8;
+}
+.mcp-workspace-list {
+  display: grid;
+  margin-block: 24px;
+}
+.mcp-workspace-option {
+  padding-block: 20px;
+  border-bottom: 1px solid var(--studio-rule, var(--border));
+}
+@media (min-width: 1024px) {
+  .mcp-workspace {
+    grid-template-columns: minmax(220px, 27%) minmax(0, 1fr);
+  }
+  .mcp-connections {
+    border-bottom: 0;
+    border-right: 1px solid var(--studio-rule, var(--border));
+    padding: 16px 16px 16px 0;
+  }
+  .mcp-main {
+    padding: 24px 0 24px 28px;
+  }
+}
+@media (max-width: 479px) {
+  .mcp-tool-row,
+  .mcp-call-row {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .mcp-actions > button {
+    flex: 1 1 auto;
+  }
+}
