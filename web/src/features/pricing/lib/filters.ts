@@ -156,7 +156,10 @@ export function filterByPriceRange(
   }
   return models.filter((m) => {
     const price = getModelBasePrice(m)
-    return (min == null || min <= 0 || price >= min - 1e-9) && (max == null || !Number.isFinite(max) || price <= max + 1e-9)
+    return (
+      (min == null || min <= 0 || price >= min - 1e-9) &&
+      (max == null || !Number.isFinite(max) || price <= max + 1e-9)
+    )
   })
 }
 

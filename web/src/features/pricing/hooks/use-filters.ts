@@ -166,8 +166,7 @@ export function useFilters(models: PricingModel[]) {
       const max = range?.[1]
       updateFilters({
         priceMin: min != null && min > 0 ? min : undefined,
-        priceMax:
-          max != null && Number.isFinite(max) ? max : undefined,
+        priceMax: max != null && Number.isFinite(max) ? max : undefined,
       })
     },
     [updateFilters]
