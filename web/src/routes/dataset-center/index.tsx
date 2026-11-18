@@ -18,8 +18,16 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { createFileRoute } from '@tanstack/react-router'
 
-import { DatasetCenterConcept } from '@/features/concept-centers/dataset-center'
+import { DatasetCenter } from '@/features/datasets'
+import { datasetSearchSchema } from '@/features/datasets/schemas'
+import { requireAuthenticatedRoute } from '@/lib/require-authenticated-route'
 
 export const Route = createFileRoute('/dataset-center/')({
-  component: DatasetCenterConcept,
+  beforeLoad: ({ location }) => requireAuthenticatedRoute(location.href),
+  validateSearch: datasetSearchSchema,
+  component: DatasetCenterRoute,
 })
+
+function DatasetCenterRoute() {
+  return <DatasetCenter search={Route.useSearch()} />
+}
