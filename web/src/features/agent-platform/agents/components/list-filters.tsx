@@ -32,6 +32,13 @@ export function AgentListFilters(props: {
 }) {
   const { t } = useTranslation()
   const [name, setName] = useState(props.search.q)
+  const [expanded, setExpanded] = useState(
+    Boolean(
+      props.search.tag ||
+      (props.search.status && props.search.status !== 'active') ||
+      props.search.sort !== 'created_at:desc,id:desc'
+    )
+  )
   const [tag, setTag] = useState(props.search.tag)
   return (
     <form
@@ -42,17 +49,18 @@ export function AgentListFilters(props: {
       }}
     >
       <Field className='min-w-40 flex-1'>
-        <FieldLabel htmlFor='agent-name-filter'>
+        <FieldLabel className='sr-only' htmlFor='agent-name-filter'>
           {t('Search Agents')}
         </FieldLabel>
         <Input
           id='agent-name-filter'
+          placeholder={t('Search Agents')}
           value={name}
           maxLength={128}
           onChange={(event) => setName(event.target.value)}
         />
       </Field>
-      <Field className='w-full sm:w-40'>
+      <Field hidden={!expanded} className='w-full sm:w-40'>
         <FieldLabel htmlFor='agent-tag-filter'>{t('Tag')}</FieldLabel>
         <Input
           id='agent-tag-filter'
@@ -61,12 +69,12 @@ export function AgentListFilters(props: {
           onChange={(event) => setTag(event.target.value)}
         />
       </Field>
-      <Field className='w-full sm:w-36'>
+      <Field hidden={!expanded} className='w-full sm:w-36'>
         <FieldLabel htmlFor='agent-status-filter'>{t('Status')}</FieldLabel>
         <NativeSelect
           id='agent-status-filter'
           className='w-full'
-          value={props.search.status}
+          value={props.search.status || 'active'}
           onChange={(event) =>
             props.onChange({
               ...props.search,
@@ -75,21 +83,20 @@ export function AgentListFilters(props: {
             })
           }
         >
-          {(['', 'active', 'disabled', 'archived'] as const).map((value) => (
+          {(['active', 'disabled', 'archived'] as const).map((value) => (
             <NativeSelectOption key={value} value={value}>
               {t(
                 {
-                  '': 'All statuses',
                   active: 'Active',
                   disabled: 'Disabled',
-                  archived: 'Archived',
+                  archived: 'Deleted',
                 }[value]
               )}
             </NativeSelectOption>
           ))}
         </NativeSelect>
       </Field>
-      <Field className='w-full sm:w-40'>
+      <Field hidden={!expanded} className='w-full sm:w-40'>
         <FieldLabel htmlFor='agent-sort-filter'>{t('Sort')}</FieldLabel>
         <NativeSelect
           id='agent-sort-filter'
@@ -117,6 +124,14 @@ export function AgentListFilters(props: {
           </NativeSelectOption>
         </NativeSelect>
       </Field>
+      <Button
+        type='button'
+        variant='ghost'
+        aria-expanded={expanded}
+        onClick={() => setExpanded(!expanded)}
+      >
+        {t('Filters')}
+      </Button>
       <Button type='submit' variant='outline'>
         {t('Search')}
       </Button>

@@ -142,7 +142,7 @@ export function CreateAgent(props: {
         description={t(
           'Create an unconfigured draft, then choose a model and write its instructions.'
         )}
-        contentClassName='sm:max-w-lg'
+        contentClassName='agent-studio sm:max-w-lg'
       >
         <form noValidate onSubmit={(event) => void submit(event)}>
           <FieldGroup>

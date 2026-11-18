@@ -48,9 +48,9 @@ export function AgentTable(props: {
         header: t('Agent name'),
         meta: { mobileTitle: true },
         cell: ({ row }) =>
-          props.mayWrite && row.original.status !== 'archived' ? (
+          row.original.status !== 'archived' ? (
             <Link
-              to='/agent-platform/w/$workspace_id/agents/$agent_id/edit'
+              to='/agent-platform/w/$workspace_id/agents/$agent_id'
               params={{
                 workspace_id: props.workspaceId,
                 agent_id: row.original.id,
@@ -100,17 +100,36 @@ export function AgentTable(props: {
         id: 'history',
         header: t('Actions'),
         cell: ({ row }) => (
-          <Link
-            to='/agent-platform/w/$workspace_id/agents/$agent_id/versions'
-            params={{
-              workspace_id: props.workspaceId,
-              agent_id: row.original.id,
-            }}
-            search={{ ...props.search, version_page: 1, version_page_size: 20 }}
-            className='text-primary rounded-sm text-sm hover:underline focus-visible:outline focus-visible:outline-2'
-          >
-            {t('Version history')}
-          </Link>
+          <div className='flex flex-wrap items-center gap-4'>
+            {props.mayWrite && row.original.status !== 'archived' && (
+              <Link
+                to='/agent-platform/w/$workspace_id/agents/$agent_id/edit'
+                params={{
+                  workspace_id: props.workspaceId,
+                  agent_id: row.original.id,
+                }}
+                search={props.search}
+                className='text-primary rounded-sm text-sm hover:underline focus-visible:outline focus-visible:outline-2'
+              >
+                {t('Configure Agent')}
+              </Link>
+            )}
+            <Link
+              to='/agent-platform/w/$workspace_id/agents/$agent_id/versions'
+              params={{
+                workspace_id: props.workspaceId,
+                agent_id: row.original.id,
+              }}
+              search={{
+                ...props.search,
+                version_page: 1,
+                version_page_size: 20,
+              }}
+              className='text-primary rounded-sm text-sm hover:underline focus-visible:outline focus-visible:outline-2'
+            >
+              {t('Version history')}
+            </Link>
+          </div>
         ),
       },
     ],
