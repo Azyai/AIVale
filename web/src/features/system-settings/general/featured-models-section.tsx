@@ -16,8 +16,8 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { useQuery } from '@tanstack/react-query'
 import { zodResolver } from '@hookform/resolvers/zod'
+import { useQuery } from '@tanstack/react-query'
 import { useMemo } from 'react'
 import type { Resolver } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
@@ -112,7 +112,10 @@ export function FeaturedModelsSection({
     [pricingQuery.data]
   )
 
-  const handleSelectionChange = (values: string[], onChange: (v: string) => void) => {
+  const handleSelectionChange = (
+    values: string[],
+    onChange: (v: string) => void
+  ) => {
     if (values.length > MAX_FEATURED_MODELS) {
       toast.info(
         t('You can select up to {{count}} featured models', {

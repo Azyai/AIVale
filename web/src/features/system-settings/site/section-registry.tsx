@@ -20,6 +20,9 @@ import {
   parseSiteThemeDefaults,
   serializeSiteThemeDefaults,
 } from '@/lib/theme-customization'
+
+import { FeaturedModelsSection } from '../general/featured-models-section'
+import { LoginBrandingSection } from '../general/login-branding-section'
 import { SystemInfoSection } from '../general/system-info-section'
 import { ThemeDefaultsSection } from '../general/theme-defaults-section'
 import {
@@ -29,8 +32,6 @@ import {
   serializeSidebarModulesAdmin,
 } from '../maintenance/config'
 import { HeaderNavigationSection } from '../maintenance/header-navigation-section'
-import { FeaturedModelsSection } from '../general/featured-models-section'
-import { LoginBrandingSection } from '../general/login-branding-section'
 import { NoticeSection } from '../maintenance/notice-section'
 import { SidebarModulesSection } from '../maintenance/sidebar-modules-section'
 import type { SiteSettings } from '../types'
