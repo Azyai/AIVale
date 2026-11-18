@@ -28,6 +28,7 @@ import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
+import { useSystemConfig } from '@/hooks/use-system-config'
 import { cn } from '@/lib/utils'
 
 // Model chips shown in the 全模态 panel visual (representative model names
@@ -93,12 +94,36 @@ function ModelChipsBoard() {
 
 function TrustBoard() {
   const { t } = useTranslation()
-  const items = [
-    { icon: Building2, big: t('国资背景'), small: t('京西智库产业生态底座') },
-    { icon: Lock, big: t('私有化部署'), small: t('数据不出企业内网') },
-    { icon: Headset, big: t('本地团队'), small: t('原厂技术支持护航') },
-    { icon: ShieldCheck, big: t('SLA 99.9%'), small: t('全天候运维值守') },
-  ]
+  const { siteId, systemName } = useSystemConfig()
+  const items = siteId
+    ? [
+        { icon: Building2, big: systemName, small: t('Unified model access') },
+        {
+          icon: Lock,
+          big: t('Account hierarchy'),
+          small: t('Manage subordinate organizations'),
+        },
+        {
+          icon: Headset,
+          big: t('Usage billing'),
+          small: t('Pay for actual consumption'),
+        },
+        {
+          icon: ShieldCheck,
+          big: t('Usage auditing'),
+          small: t('Trace requests and wallet movements'),
+        },
+      ]
+    : [
+        {
+          icon: Building2,
+          big: t('国资背景'),
+          small: t('京西智库产业生态底座'),
+        },
+        { icon: Lock, big: t('私有化部署'), small: t('数据不出企业内网') },
+        { icon: Headset, big: t('本地团队'), small: t('原厂技术支持护航') },
+        { icon: ShieldCheck, big: t('SLA 99.9%'), small: t('全天候运维值守') },
+      ]
   return (
     <div className='border-border/60 bg-card/80 grid h-full w-full grid-cols-1 gap-3 rounded-2xl border p-6 shadow-sm backdrop-blur-sm sm:grid-cols-2 sm:grid-rows-2 md:p-7'>
       {items.map((item) => (
@@ -171,6 +196,7 @@ function BudgetBoard() {
  */
 export function AITokenCapabilities() {
   const { t } = useTranslation()
+  const { siteId, systemName } = useSystemConfig()
   const [active, setActive] = useState(0)
   const [autoPlay, setAutoPlay] = useState(true)
 
@@ -197,23 +223,29 @@ export function AITokenCapabilities() {
     {
       title: t('全模态一站式体验'),
       description: t(
-        '一个 API Key，解锁无限可能。支持国内外主流模型，在统一订阅体系下无缝调用文本、语音、图像等全模态 AI 能力。'
+        'Use one API key to access supported text, voice and image models, with every request billed by usage.'
       ),
       tint: 'from-blue-500/10 via-blue-500/5 to-transparent',
       visual: <ModelChipsBoard />,
     },
     {
-      title: t('国企背书，安全可靠'),
-      description: t(
-        '京西智库国资背景平台，企业级数据安全与合规保障；支持私有化部署，本地技术团队全程护航。'
-      ),
+      title: siteId
+        ? t('One platform for your organization')
+        : t('国企背书，安全可靠'),
+      description: siteId
+        ? t(
+            'Access shared models with your own organization accounts, wallet allocations and usage records.'
+          )
+        : t(
+            '京西智库国资背景平台，企业级数据安全与合规保障；支持私有化部署，本地技术团队全程护航。'
+          ),
       tint: 'from-violet-500/10 via-violet-500/5 to-transparent',
       visual: <TrustBoard />,
     },
     {
       title: t('极致性价比，预算可控'),
       description: t(
-        '包月/季/年订阅享更优价格，按量付费配合实时用量监控，灵活兜底。'
+        'Pay for actual model usage from your wallet. Organization administrators allocate their available funds to subordinate accounts.'
       ),
       tint: 'from-emerald-500/10 via-emerald-500/5 to-transparent',
       visual: <BudgetBoard />,
@@ -230,7 +262,7 @@ export function AITokenCapabilities() {
       <div className='mx-auto w-full'>
         <div className='mb-8 text-center'>
           <h2 className='text-[clamp(2rem,3.5vw,3rem)] leading-tight font-bold tracking-tight'>
-            {t('为什么选择京西智库')}
+            {t('Why choose {{name}}', { name: systemName })}
           </h2>
           <p className='text-muted-foreground/70 mx-auto mt-3 w-[90%] text-base leading-relaxed md:text-lg'>
             {t('统一网关接入全模态模型，成本完全可控——为个人与团队而生。')}
