@@ -18,15 +18,10 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { createFileRoute, redirect } from '@tanstack/react-router'
 
-import { workspaceListSearchSchema } from '@/features/agent-platform/lib/workspace-list-search'
-
 export const Route = createFileRoute('/agent-platform/')({
-  beforeLoad: ({ location }) => {
+  beforeLoad: () => {
     throw redirect({
-      to: '/agent-platform/workspaces',
-      search: location.searchStr
-        ? workspaceListSearchSchema.parse(location.search)
-        : undefined,
+      to: '/agent-platform/agents',
       replace: true,
     })
   },

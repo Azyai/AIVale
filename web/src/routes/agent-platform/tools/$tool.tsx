@@ -16,15 +16,42 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { createFileRoute, Link, notFound } from '@tanstack/react-router'
-import { Play } from 'lucide-react'
+import {
+  createFileRoute,
+  Link,
+  notFound,
+  redirect,
+} from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 
 import { Badge } from '@/components/ui/badge'
 import { buttonVariants } from '@/components/ui/button'
+import { defaultWorkspaceListSearch } from '@/features/agent-platform/lib/workspace-list-search'
+import { workspaceIdSchema } from '@/features/agent-platform/lib/workspace-read-transport'
 import { workbenchTools } from '@/features/agent-platform/workbench-tools'
 
 export const Route = createFileRoute('/agent-platform/tools/$tool')({
+  validateSearch: (
+    search: Record<string, unknown>
+  ): { workspace_id?: string } => ({
+    workspace_id: workspaceIdSchema.safeParse(search.workspace_id).data,
+  }),
+  beforeLoad: ({ params, search }) => {
+    if (params.tool !== 'agents') return
+    if (search.workspace_id) {
+      throw redirect({
+        to: '/agent-platform/w/$workspace_id/agents',
+        params: { workspace_id: search.workspace_id },
+        search: { ...defaultWorkspaceListSearch, status: '', tag: '' },
+        replace: true,
+      })
+    }
+    throw redirect({
+      to: '/agent-platform/workspaces',
+      search: defaultWorkspaceListSearch,
+      replace: true,
+    })
+  },
   loader: ({ params }) => {
     const tool = workbenchTools.find((entry) => entry.id === params.tool)
     if (!tool) throw notFound()
@@ -35,7 +62,8 @@ export const Route = createFileRoute('/agent-platform/tools/$tool')({
 
 function WorkbenchToolPage() {
   const { t } = useTranslation()
-  const { id, title, description, icon: Icon } = Route.useLoaderData()
+  const { title, description, icon: Icon } = Route.useLoaderData()
+  const search = Route.useSearch()
 
   return (
     <section
@@ -52,13 +80,22 @@ function WorkbenchToolPage() {
       <p className='text-muted-foreground mt-3 max-w-prose text-sm leading-relaxed'>
         {t(description)}
       </p>
-      {id === 'agents' && (
+      {search.workspace_id ? (
         <Link
-          to='/agent-demo'
+          to='/agent-platform/w/$workspace_id/agents'
+          params={{ workspace_id: search.workspace_id }}
+          search={{ ...defaultWorkspaceListSearch, status: '', tag: '' }}
           className={buttonVariants({ variant: 'outline', className: 'mt-5' })}
         >
-          <Play aria-hidden='true' />
-          {t('Try the agent demo')}
+          {t('Back to Agents')}
+        </Link>
+      ) : (
+        <Link
+          to='/agent-platform/workspaces'
+          search={defaultWorkspaceListSearch}
+          className={buttonVariants({ variant: 'outline', className: 'mt-5' })}
+        >
+          {t('Choose a workspace')}
         </Link>
       )}
     </section>

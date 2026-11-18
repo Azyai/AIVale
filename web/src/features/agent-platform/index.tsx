@@ -17,41 +17,141 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { Link } from '@tanstack/react-router'
-import { Play } from 'lucide-react'
+import { Users, UserRound, ArrowUpRight, Settings2 } from 'lucide-react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { buttonVariants } from '@/components/ui/button'
+import { EmptyState } from '@/components/empty-state'
+import { ErrorState } from '@/components/error-state'
+import { LoadingState } from '@/components/loading-state'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 
-import { WorkspaceCreateAction } from './components/workspace-create-action'
-import { WorkspaceList } from './components/workspace-list'
+import { StudioWorkspaceCreate } from './components/studio-workspace-picker'
 import type { WorkspaceListControls } from './components/workspace-list-filters'
+import { useStudioDirectory } from './studio-catalog-api'
 
 export function AgentPlatformWorkspaces(
-  props: WorkspaceListControls & {
-    onWorkspaceCreated: (id: string) => void
-  }
+  props: WorkspaceListControls & { onWorkspaceCreated: (id: string) => void }
 ) {
   const { t } = useTranslation()
-
+  const directory = useStudioDirectory()
+  const [kind, setKind] = useState('')
+  const [search, setSearch] = useState(props.search.q)
+  const rows = directory.workspaces.filter(
+    (row) =>
+      (!kind || row.personal === (kind === 'personal')) &&
+      row.name.toLocaleLowerCase().includes(search.toLocaleLowerCase())
+  )
   return (
-    <>
-      <div className='mt-4 flex flex-wrap items-center justify-between gap-4'>
-        <p className='text-muted-foreground max-w-xl text-base/relaxed sm:text-lg/relaxed'>
-          {t('Build and manage agents with your team in a shared workspace.')}
-        </p>
-        <Link
-          to='/agent-demo'
-          className={buttonVariants({ variant: 'outline' })}
+    <section aria-label={t('Workspaces')}>
+      <header className='studio-page-heading'>
+        <div>
+          <h2>{t('Workspaces')}</h2>
+          <p>
+            {t(
+              'Organize your projects, manage members, and choose who can collaborate.'
+            )}
+          </p>
+        </div>
+        <StudioWorkspaceCreate onCreated={props.onWorkspaceCreated} />
+      </header>
+      <div className='studio-catalog-toolbar'>
+        <Input
+          aria-label={t('Search workspaces')}
+          placeholder={t('Search workspaces')}
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+        />
+        <NativeSelect
+          aria-label={t('Workspace type')}
+          value={kind}
+          onChange={(event) => setKind(event.target.value)}
         >
-          <Play aria-hidden='true' />
-          {t('Try the agent demo')}
-        </Link>
+          <NativeSelectOption value=''>
+            {t('Personal and team')}
+          </NativeSelectOption>
+          <NativeSelectOption value='personal'>
+            {t('Personal')}
+          </NativeSelectOption>
+          <NativeSelectOption value='team'>{t('Team')}</NativeSelectOption>
+        </NativeSelect>
       </div>
-
-      <WorkspaceList
-        {...props}
-        action={<WorkspaceCreateAction onCreated={props.onWorkspaceCreated} />}
-      />
-    </>
+      {directory.query.isError && (
+        <ErrorState onRetry={() => void directory.query.refetch()} />
+      )}
+      {!directory.query.isError && !directory.query.isFetchedAfterMount && (
+        <LoadingState />
+      )}
+      {!directory.query.isError &&
+        directory.query.isFetchedAfterMount &&
+        rows.length === 0 && (
+          <EmptyState
+            title={t('No workspaces found')}
+            description={t('Create a workspace or change your filters.')}
+          />
+        )}
+      {!directory.query.isError &&
+        directory.query.isFetchedAfterMount &&
+        rows.length > 0 && (
+          <div className='studio-space-directory'>
+            {rows.map((workspace) => (
+              <article key={workspace.id}>
+                <div className='studio-space-icon'>
+                  {workspace.personal ? (
+                    <UserRound aria-hidden='true' />
+                  ) : (
+                    <Users aria-hidden='true' />
+                  )}
+                </div>
+                <div className='studio-space-copy'>
+                  <h3>{workspace.name}</h3>
+                  <p>
+                    {t(
+                      workspace.personal
+                        ? 'Personal workspace · Only you'
+                        : 'Team workspace · Shared with selected members'
+                    )}
+                  </p>
+                </div>
+                <div className='studio-space-actions'>
+                  <Button
+                    variant='ghost'
+                    render={
+                      workspace.personal ? (
+                        <Link to='/agent-platform/personal' />
+                      ) : (
+                        <Link
+                          to='/agent-platform/w/$workspace_id'
+                          params={{ workspace_id: workspace.id }}
+                          search={props.search}
+                        />
+                      )
+                    }
+                  >
+                    <Settings2 aria-hidden='true' />
+                    {t(
+                      workspace.personal ? 'Settings' : 'Members and settings'
+                    )}
+                  </Button>
+                  <Button
+                    variant='outline'
+                    render={
+                      <Link
+                        to='/agent-platform/w/$workspace_id/agents'
+                        params={{ workspace_id: workspace.id }}
+                      />
+                    }
+                  >
+                    {t('Open workspace')}
+                    <ArrowUpRight aria-hidden='true' />
+                  </Button>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+    </section>
   )
 }
