@@ -75,3 +75,8 @@ testdata/
 *.out
 __pycache__/
 *.py[cod]
+
+# impeccable skill design baselines and working state stay local.
+/DESIGN.md
+/PRODUCT.md
+/.impeccable/
