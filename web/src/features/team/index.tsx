@@ -26,7 +26,6 @@ import {
   Trash2,
   UserPlus,
   Users,
-  Wallet,
 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -35,10 +34,8 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import { Progress } from '@/components/ui/progress'
 import { Skeleton } from '@/components/ui/skeleton'
 import { TitledCard } from '@/components/ui/titled-card'
-import { formatQuota } from '@/lib/format'
 import { handleServerError } from '@/lib/handle-server-error'
 import { requireServerSuccess } from '@/lib/server-error-message'
 
@@ -50,7 +47,6 @@ import {
   removeTeamMember,
   updateTeamName,
 } from './api'
-import { TeamWalletCard } from './components/team-wallet-card'
 import type { TeamSelfData } from './types'
 
 export function Team() {
@@ -91,8 +87,6 @@ export function Team() {
   return (
     <div className='space-y-4 sm:space-y-6'>
       <TeamOverviewCard data={data} onChanged={fetchTeam} t={t} />
-      <TeamWalletCard data={data} onChanged={fetchTeam} t={t} />
-      <TeamSubscriptionsCard data={data} t={t} />
       <TeamMembersCard data={data} onChanged={fetchTeam} t={t} />
     </div>
   )
@@ -129,8 +123,10 @@ function JoinTeamCard({ onJoined, t }: { onJoined: () => void; t: T }) {
 
   return (
     <TitledCard
-      title={t('我的团队')}
-      description={t('团队成员共享套餐额度与团队钱包，团队令牌与个人令牌严格隔离')}
+      title={t('My team')}
+      description={t(
+        'Team members share resources. Each account pays for its own model usage from its personal wallet.'
+      )}
       icon={<Users className='h-4 w-4' />}
       iconTone='chart-2'
       disableHoverEffect
@@ -138,7 +134,7 @@ function JoinTeamCard({ onJoined, t }: { onJoined: () => void; t: T }) {
     >
       <p className='text-muted-foreground text-sm leading-relaxed'>
         {t(
-          '您当前不在任何团队中。购买团队套餐会自动创建团队，或输入团队邀请码加入现有团队。'
+          'You are not in a team. Enter an invitation code to join an existing resource team. Organization administrators manage subordinate accounts in Organizations and users.'
         )}
       </p>
       <div className='flex max-w-md gap-2'>
@@ -153,11 +149,6 @@ function JoinTeamCard({ onJoined, t }: { onJoined: () => void; t: T }) {
         <Button onClick={handleJoin} disabled={submitting}>
           <UserPlus className='size-4' />
           {t('加入团队')}
-        </Button>
-      </div>
-      <div>
-        <Button variant='outline' render={<Link to='/wallet' />}>
-          {t('购买团队套餐')}
         </Button>
       </div>
     </TitledCard>
@@ -244,28 +235,15 @@ function TeamOverviewCard({
   return (
     <TitledCard
       title={data.team.name}
-      description={t('团队成员共享套餐额度与团队钱包，团队令牌与个人令牌严格隔离')}
+      description={t(
+        'Team members share resources. Each account pays for its own model usage from its personal wallet.'
+      )}
       icon={<Users className='h-4 w-4' />}
       iconTone='chart-2'
       disableHoverEffect
       contentClassName='space-y-5'
     >
-      <div className='grid grid-cols-1 gap-3 sm:grid-cols-3'>
-        <div className='bg-muted/40 rounded-xl border p-4'>
-          <div className='text-muted-foreground flex items-center gap-1.5 text-xs'>
-            <Wallet className='size-3.5' />
-            {t('团队钱包')}
-          </div>
-          <div className='mt-2 text-xl font-bold'>
-            {formatQuota(data.quota)}
-          </div>
-          {isOwner && (
-            <div className='text-muted-foreground mt-2 text-xs'>
-              {t('在下方「团队钱包」卡片中充值')}
-            </div>
-          )}
-        </div>
-
+      <div className='grid grid-cols-1 gap-3 sm:grid-cols-2'>
         <div className='bg-muted/40 rounded-xl border p-4'>
           <div className='text-muted-foreground flex items-center gap-1.5 text-xs'>
             <Users className='size-3.5' />
@@ -273,8 +251,7 @@ function TeamOverviewCard({
           </div>
           <div className='mt-2 text-xl font-bold'>{data.members.length}</div>
           <div className='text-muted-foreground mt-2 text-xs'>
-            {t('我的角色')}：
-            {data.role === 'owner' ? t('所有者') : t('成员')}
+            {t('我的角色')}：{data.role === 'owner' ? t('所有者') : t('成员')}
           </div>
         </div>
 
@@ -362,88 +339,6 @@ function TeamOverviewCard({
           </Button>
         </div>
       )}
-    </TitledCard>
-  )
-}
-
-function TeamSubscriptionsCard({ data, t }: { data: TeamSelfData; t: T }) {
-  const subs = data.subscriptions || []
-  const now = Date.now() / 1000
-  const active = subs.filter(
-    (s) => s.status === 'active' && s.end_time > now
-  )
-  const memberName = (userId: number) => {
-    const m = (data.members || []).find((x) => x.user_id === userId)
-    return m ? m.display_name || m.username : `User #${userId}`
-  }
-  const seats = active.find((s) => (s.seats ?? 0) > 0)?.seats
-
-  return (
-    <TitledCard
-      title={t('团队订阅')}
-      description={t('团队套餐按人分配额度，每位成员额度相同；额度用尽后自动使用团队钱包按量付费')}
-      icon={<Crown className='h-4 w-4' />}
-      iconTone='warning'
-      disableHoverEffect
-      contentClassName='space-y-3'
-    >
-      {active.length === 0 ? (
-        <p className='text-muted-foreground py-4 text-center text-sm'>
-          {t('暂无生效的团队订阅')}
-        </p>
-      ) : (
-        <>
-          {seats ? (
-            <p className='text-muted-foreground/70 text-xs'>
-              {t('席位数')}: {seats} · {t('每人额度相同')}
-            </p>
-          ) : null}
-          {active.map((sub) => {
-            const total = Number(sub.amount_total || 0)
-            const used = Number(sub.amount_used || 0)
-            const remain = total > 0 ? Math.max(0, total - used) : 0
-            const percent = total > 0 ? Math.round((used / total) * 100) : 0
-            const remainDays = Math.max(
-              0,
-              Math.ceil((sub.end_time - now) / 86400)
-            )
-            return (
-              <div key={sub.id} className='bg-background rounded-md border p-4'>
-                <div className='flex flex-wrap items-center justify-between gap-2 text-sm'>
-                  <span className='font-medium'>
-                    {memberName(sub.user_id)}
-                  </span>
-                  <span className='text-muted-foreground'>
-                    {t('{{count}} days remaining', { count: remainDays })}
-                  </span>
-                </div>
-                <div className='text-muted-foreground mt-1.5 text-xs'>
-                  {t('每人额度')}:{' '}
-                  {total > 0 ? (
-                    <>
-                      {formatQuota(used)}/{formatQuota(total)} ·{' '}
-                      {t('套餐剩余')} {formatQuota(remain)}
-                    </>
-                  ) : (
-                    t('Unlimited')
-                  )}
-                  {total > 0 && (
-                    <span className='ml-2'>
-                      {t('Used')} {percent}%
-                    </span>
-                  )}
-                </div>
-                {total > 0 && <Progress value={percent} className='mt-2 h-1.5' />}
-              </div>
-            )
-          })}
-        </>
-      )}
-      <div>
-        <Button variant='outline' render={<Link to='/wallet' />}>
-          {t('购买/升级团队套餐')}
-        </Button>
-      </div>
     </TitledCard>
   )
 }
