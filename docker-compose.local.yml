@@ -22,6 +22,7 @@ services:
       - ./data:/data
       - ./logs:/app/logs
     environment:
+      - AGENT_BUSINESS_ENABLED=${AGENT_BUSINESS_ENABLED:-false}
       # MySQL 连接(应用专用账号,parseTime 由程序自动补全,这里显式声明)
       - SQL_DSN=newapi:newapi123456@tcp(mysql:3306)/new-api?charset=utf8mb4&parseTime=true&loc=Local
       # Redis 连接
@@ -51,7 +52,7 @@ services:
       retries: 3
 
   mysql:
-    image: mysql:8.2
+    image: mysql:8.4
     container_name: new-api-mysql
     restart: always
     # new-api 启动时会校验库的默认字符集必须支持中文,显式指定 utf8mb4
