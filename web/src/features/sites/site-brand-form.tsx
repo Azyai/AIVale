@@ -48,6 +48,7 @@ const textFields = [
 type SiteBrandFormProps = {
   site: Site
   editName?: boolean
+  editDomain?: boolean
   onSave: (values: SiteBrandFormValues, revision: number, files: BrandImageFiles) => Promise<Site>
   onSaved: (site: Site) => void
   onReload: () => Promise<Site>
@@ -62,9 +63,10 @@ export function SiteBrandForm(props: SiteBrandFormProps) {
   const [checking, setChecking] = useState(false)
   const [conflict, setConflict] = useState(false)
   const [reloading, setReloading] = useState(false)
+  const formDomain = props.editDomain ? base.domain : undefined
   const form = useForm<SiteBrandFormValues>({
     resolver: zodResolver(siteBrandFormSchema),
-    defaultValues: siteBrandFormValues(base.name, base.brand),
+    defaultValues: siteBrandFormValues(base.name, base.brand, formDomain),
   })
   const { isDirty, isSubmitting, dirtyFields } = form.formState
   const dirty = isDirty || brandImageKinds.some((kind) => drafts[kind] !== undefined)
@@ -79,9 +81,10 @@ export function SiteBrandForm(props: SiteBrandFormProps) {
       const latest = await props.onReload()
       setBase(latest)
       const current = form.getValues()
-      form.reset(siteBrandFormValues(latest.name, latest.brand))
+      form.reset(siteBrandFormValues(latest.name, latest.brand, props.editDomain ? latest.domain : undefined))
       // Rebase only the user's edits, not stale values for untouched fields or images.
       if (dirtyFields.name) form.setValue('name', current.name, { shouldDirty: true })
+      if (props.editDomain && dirtyFields.domain) form.setValue('domain', current.domain, { shouldDirty: true })
       for (const key of ['system_name', ...textFields.map(([name]) => name)] as const) {
         if (dirtyFields.brand?.[key]) form.setValue(`brand.${key}`, current.brand[key], { shouldDirty: true })
       }
@@ -111,15 +114,23 @@ export function SiteBrandForm(props: SiteBrandFormProps) {
       brand[kind] = draft === null ? '' : base.brand[kind]
       if (draft) files[kind] = draft
     }
+    const payload = { ...values, brand }
+    if (!props.editDomain) delete payload.domain
     try {
-      const saved = await props.onSave({ ...values, brand }, base.revision, files)
+      const saved = await props.onSave(payload, base.revision, files)
       setBase(saved)
       setDrafts({})
-      form.reset(siteBrandFormValues(saved.name, saved.brand))
+      form.reset(siteBrandFormValues(saved.name, saved.brand, props.editDomain ? saved.domain : undefined))
       props.onSaved(saved)
       toast.success(t('Site branding saved'))
     } catch (error) {
-      if (isAxiosError(error) && error.response?.status === 409) setConflict(true)
+      if (isAxiosError(error) && error.response?.status === 409) {
+        if (error.response.data?.code === 'SITE_DOMAIN_TAKEN') {
+          form.setError('domain', { message: t('This domain is already in use.') })
+        } else {
+          setConflict(true)
+        }
+      }
       handleServerError(error, t('Unable to save site branding'))
     }
   }
@@ -143,6 +154,10 @@ export function SiteBrandForm(props: SiteBrandFormProps) {
             {props.editName && <FormField control={form.control} name='name' render={({field}) => <FormItem>
               <FormLabel>{t('Site name')}</FormLabel><FormControl><Input {...field} maxLength={128} /></FormControl>
               <FormDescription>{t('Used by the platform to identify this site.')}</FormDescription><FormMessage />
+            </FormItem>} />}
+            {props.editDomain && <FormField control={form.control} name='domain' render={({field}) => <FormItem>
+              <FormLabel>{t('Site domain')}</FormLabel><FormControl><Input {...field} maxLength={253} autoComplete='off' spellCheck={false} /></FormControl>
+              <FormDescription>{t('Enter only the domain, for example ai.example.com. Configure its DNS and HTTPS before opening it to users.')}</FormDescription><FormMessage />
             </FormItem>} />}
             <FormField control={form.control} name='brand.system_name' render={({field}) => <FormItem>
               <FormLabel>{t('Site display name')}</FormLabel><FormControl><Input {...field} maxLength={80} /></FormControl>

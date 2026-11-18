@@ -65,6 +65,7 @@ export interface CreateSitePayload {
 export interface UpdateSitePayload {
   expected_revision: number
   name?: string
+  domain?: string
   status?: Site['status']
   brand?: SiteBrand
 }

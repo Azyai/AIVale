@@ -222,6 +222,7 @@ export function SitesPage() {
               key={editing.id}
               site={editing}
               editName
+              editDomain
               onDirtyChange={setEditingDirty}
               onBusyChange={setEditingBusy}
               onReload={async () => {

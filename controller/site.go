@@ -171,7 +171,7 @@ func UpdateSite(c *gin.Context) {
 		return
 	}
 	var input model.SiteUpdateInput
-	images, ok := decodeBrandUpdate(c, &input, []string{"logo", "favicon", "login_media"}, "expected_revision", "name", "status", "brand")
+	images, ok := decodeBrandUpdate(c, &input, []string{"logo", "favicon", "login_media"}, "expected_revision", "name", "domain", "status", "brand")
 	if !ok {
 		return
 	}

@@ -444,13 +444,14 @@ func CreateSite(actorID, actorSiteID int, input SiteCreateInput) (*Site, error) 
 type SiteUpdateInput struct {
 	ExpectedRevision int64      `json:"expected_revision"`
 	Name             *string    `json:"name,omitempty"`
+	Domain           *string    `json:"domain,omitempty"`
 	Status           *string    `json:"status,omitempty"`
 	Brand            *SiteBrand `json:"brand,omitempty"`
 	Images           map[string][]byte `json:"-"` // trusted decoder output only; never bound from JSON
 }
 
 func UpdateSite(actorID, actorSiteID, siteID int, input SiteUpdateInput) (*Site, error) {
-	if actorID <= 0 || siteID <= 0 || input.ExpectedRevision <= 0 || (input.Name == nil && input.Status == nil && input.Brand == nil && len(input.Images) == 0) {
+	if actorID <= 0 || siteID <= 0 || input.ExpectedRevision <= 0 || (input.Name == nil && input.Domain == nil && input.Status == nil && input.Brand == nil && len(input.Images) == 0) {
 		return nil, ErrSiteInvalid
 	}
 	if input.Name != nil {
@@ -487,11 +488,27 @@ func UpdateSite(actorID, actorSiteID, siteID int, input SiteUpdateInput) (*Site,
 		}
 		platform := actorSiteID == 0 && actor.SiteID == 0 && actor.Role == common.RoleRootUser
 		manager := actorSiteID == site.ID && actor.SiteID == site.ID && actor.Id == site.AdminUserID && actor.Role == common.RoleAdminUser && site.Status == SiteStatusEnabled
-		if actor.Status != common.UserStatusEnabled || (!platform && !manager) || (!platform && (input.Name != nil || input.Status != nil)) {
+		if actor.Status != common.UserStatusEnabled || (!platform && !manager) || (!platform && (input.Name != nil || input.Domain != nil || input.Status != nil)) {
 			return ErrSiteForbidden
 		}
 		if site.Revision != input.ExpectedRevision || site.Revision >= siteMaxRevision {
 			return ErrSiteRevisionConflict
+		}
+		if input.Domain != nil {
+			domain, err := NormalizeSiteDomain(*input.Domain)
+			if err != nil {
+				return err
+			}
+			if domain != site.Domain {
+				var taken int64
+				if err := tx.Model(&Site{}).Where("domain = ? AND id <> ?", domain, site.ID).Count(&taken).Error; err != nil {
+					return err
+				}
+				if taken > 0 {
+					return ErrSiteDomainTaken
+				}
+				site.Domain = domain
+			}
 		}
 		before, err := site.View(true)
 		if err != nil {
@@ -527,7 +544,7 @@ func UpdateSite(actorID, actorSiteID, siteID int, input SiteUpdateInput) (*Site,
 		site.Revision++
 		site.UpdatedAt = common.GetTimestamp()
 		result := tx.Model(&Site{}).Where("id = ? AND revision = ?", site.ID, input.ExpectedRevision).Updates(map[string]any{
-			"name": site.Name, "status": site.Status, "brand_json": site.BrandJSON, "revision": site.Revision, "updated_at": site.UpdatedAt,
+			"domain": site.Domain, "name": site.Name, "status": site.Status, "brand_json": site.BrandJSON, "revision": site.Revision, "updated_at": site.UpdatedAt,
 		})
 		if result.Error != nil {
 			return result.Error
