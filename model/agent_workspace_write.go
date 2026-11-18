@@ -14,6 +14,7 @@ import (
 
 // AgentWorkspaceWriteFacts 仅在本次短事务及其行锁有效期间使用，不是可缓存授权。
 type AgentWorkspaceWriteFacts struct {
+	SiteID          int                   `json:"-"`
 	UserID          int64                 `json:"-"`
 	ActorRole       int                   `json:"-"`
 	TeamID          int64                 `json:"-"`
@@ -22,6 +23,12 @@ type AgentWorkspaceWriteFacts struct {
 	AgentModelGroup string                `json:"-"`
 	Workspace       *AgentWorkspace       `json:"-"`
 	Member          *AgentWorkspaceMember `json:"-"`
+}
+
+// PersonalOwner verifies ownership, never inferring it from TeamID == 0 alone.
+func (facts *AgentWorkspaceWriteFacts) PersonalOwner() bool {
+	return facts != nil && facts.UserID > 0 && facts.TeamID == 0 && facts.Workspace != nil &&
+		facts.Workspace.ID > 0 && facts.Workspace.TeamID == 0 && facts.Workspace.OwnerUserID != nil && *facts.Workspace.OwnerUserID == facts.UserID
 }
 
 // WithAgentWorkspaceWriteFacts 按User、Session、TeamMember、Team、Workspace、成员
@@ -94,18 +101,21 @@ func agentWorkspaceWriteAttempt(db *gorm.DB, apply func(*gorm.DB) error) (bool, 
 
 func lockAgentWorkspaceWriteActor(tx *gorm.DB, identity AuthSessionIdentity) (*User, error) {
 	var user User
-	err := lockForUpdate(tx).Select("id", "role", "status", "auth_version", "group").First(&user, identity.UserID).Error
+	err := lockForUpdate(tx).Select("id", "role", "status", "auth_version", "group", "site_id").First(&user, identity.UserID).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, ErrUserSessionInactive
 	}
 	if err != nil {
 		return nil, err
 	}
-	if user.Status != common.UserStatusEnabled || user.AuthVersion != identity.UserAuthVersion || !common.IsValidateRole(user.Role) {
+	if user.Status != common.UserStatusEnabled || user.AuthVersion != identity.UserAuthVersion || user.SiteID != identity.SiteID || !common.IsValidateRole(user.Role) {
+		return nil, ErrUserSessionInactive
+	}
+	if err := CheckSiteEnabled(tx, user.SiteID); err != nil {
 		return nil, ErrUserSessionInactive
 	}
 	var session UserSession
-	err = lockForUpdate(tx).Select("sid", "user_id", "version", "user_auth_version", "status", "revoked_at", "expires_at").
+	err = lockForUpdate(tx).Select("sid", "user_id", "version", "user_auth_version", "status", "revoked_at", "expires_at", "site_id").
 		Where(agentWorkspaceExactColumn(tx, "sid")+" = ? AND user_id = ?", identity.SessionID, identity.UserID).Take(&session).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, ErrUserSessionInactive
@@ -113,7 +123,7 @@ func lockAgentWorkspaceWriteActor(tx *gorm.DB, identity AuthSessionIdentity) (*U
 	if err != nil {
 		return nil, err
 	}
-	if session.SID != identity.SessionID || session.Status != UserSessionStatusActive || session.RevokedAt != 0 || session.ExpiresAt <= time.Now().Unix() || session.Version != identity.SessionVersion || session.UserAuthVersion != identity.UserAuthVersion {
+	if session.SID != identity.SessionID || session.SiteID != user.SiteID || session.Status != UserSessionStatusActive || session.RevokedAt != 0 || session.ExpiresAt <= time.Now().Unix() || session.Version != identity.SessionVersion || session.UserAuthVersion != identity.UserAuthVersion {
 		return nil, ErrUserSessionInactive
 	}
 	return &user, nil
@@ -124,7 +134,18 @@ func lockAgentWorkspaceWriteFacts(tx *gorm.DB, identity AuthSessionIdentity, wor
 	if err != nil {
 		return nil, err
 	}
-	facts := &AgentWorkspaceWriteFacts{UserID: int64(user.Id), ActorRole: user.Role, AgentModelGroup: user.Group}
+	facts := &AgentWorkspaceWriteFacts{SiteID: user.SiteID, UserID: int64(user.Id), ActorRole: user.Role, AgentModelGroup: user.Group}
+	if workspaceID > 0 {
+		var personal AgentWorkspace
+		err := lockForUpdate(tx).Where("id = ? AND team_id = 0 AND owner_user_id = ?", workspaceID, identity.UserID).Take(&personal).Error
+		if err == nil {
+			facts.Workspace = &personal
+			return facts, nil
+		}
+		if !errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, err
+		}
+	}
 	var membership TeamMember
 	err = lockForUpdate(tx).Where("user_id = ?", identity.UserID).Take(&membership).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -139,6 +160,13 @@ func lockAgentWorkspaceWriteFacts(tx *gorm.DB, identity AuthSessionIdentity, wor
 		return facts, nil
 	}
 	if err != nil {
+		return nil, err
+	}
+	var owner User
+	if err := tx.Select("id", "site_id").Where("id = ? AND site_id = ?", team.OwnerUserId, user.SiteID).Take(&owner).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return facts, nil
+		}
 		return nil, err
 	}
 	facts.TeamID, facts.TeamOwnerUserID, facts.TeamMemberRole = int64(team.Id), int64(team.OwnerUserId), membership.Role
