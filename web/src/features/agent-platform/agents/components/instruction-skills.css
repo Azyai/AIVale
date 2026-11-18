@@ -1,0 +1,151 @@
+/*
+Copyright (C) 2023-2026 QuantumNous
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as
+published by the Free Software Foundation, either version 3 of the
+License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+For commercial licensing, please contact support@quantumnous.com
+*/
+.agent-instruction-skills {
+  min-width: 0;
+  gap: 16px;
+}
+.agent-skills-heading {
+  display: flex;
+  width: 100%;
+  margin: 0;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 16px;
+}
+.agent-skills-heading > span:last-child {
+  color: var(--studio-muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.agent-skills-empty {
+  padding-block: 12px;
+  color: var(--studio-muted);
+  font-size: 14px;
+  line-height: 1.7;
+}
+.agent-skill-row {
+  border-bottom: 1px solid var(--studio-rule);
+  padding-block: 12px;
+}
+.agent-skill-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.agent-skill-title > svg {
+  flex-shrink: 0;
+  color: var(--studio-ink);
+}
+.agent-skill-title > div {
+  flex: 1;
+  min-width: 0;
+}
+.agent-skill-title strong,
+.agent-skill-option strong {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.agent-skill-title span {
+  display: block;
+  color: var(--studio-muted);
+  font-size: 12px;
+  margin-top: 4px;
+}
+.agent-instruction-skills button {
+  min-height: 44px;
+}
+.agent-skill-title > button,
+.agent-skill-option-heading > button {
+  min-width: 44px;
+}
+.agent-skill-instructions {
+  padding: 16px;
+  margin-block: 12px;
+  background: var(--studio-paper);
+  border-radius: 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 280px;
+  overflow: auto;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.8;
+}
+.agent-skills-browser {
+  display: grid;
+  gap: 16px;
+  margin-top: 16px;
+}
+.agent-skills-results {
+  max-height: 380px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+.agent-skill-option {
+  padding: 12px 4px;
+  border-bottom: 1px solid var(--studio-rule);
+}
+.agent-skill-option-heading {
+  display: flex;
+  align-items: start;
+  gap: 8px;
+}
+.agent-skill-option-heading label {
+  display: flex;
+  flex: 1;
+  min-height: 44px;
+  gap: 12px;
+  align-items: start;
+  cursor: pointer;
+}
+.agent-skill-option-heading [data-slot='checkbox'] {
+  flex-shrink: 0;
+  margin-top: 3px;
+}
+.agent-skill-option small {
+  display: block;
+  color: var(--studio-muted);
+  line-height: 1.7;
+  font-size: 12px;
+  margin-top: 4px;
+}
+.agent-skill-update {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  color: var(--studio-muted);
+  font-size: 13px;
+  line-height: 1.7;
+  padding-top: 12px;
+}
+.agent-skill-update p {
+  flex: 1 1 200px;
+}
+@media (max-width: 480px) {
+  .agent-skill-title {
+    gap: 8px;
+  }
+  .agent-skill-title > svg {
+    display: none;
+  }
+}
