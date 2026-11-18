@@ -28,6 +28,7 @@ const PUBLIC_SITE_TITLE_KEYS: Readonly<Record<string, string>> = {
   '/products/aitoken/about': 'AIToken',
   '/rankings': 'AIToken',
   '/compute-center': 'Compute Center',
+  '/compute-market': 'Compute market',
   '/dataset-center': 'Dataset Center',
   '/knowledge-base': 'Knowledge Base',
   '/agent-demo': 'Agent workbench demo',
@@ -39,6 +40,25 @@ function resolveSiteTitleKey(
 ): string | null {
   const path = pathname.replace(/\/+$/, '') || '/'
   const routeIds = matchedRouteIds.map((id) => id.replace(/\/+$/, ''))
+  if (path === '/resources' || path.startsWith('/resources/')) {
+    return 'Resource Hall'
+  }
+
+  if (
+    path === '/knowledge' ||
+    (path.startsWith('/knowledge/') &&
+      routeIds.some((id) => id.startsWith('/knowledge/')))
+  ) {
+    return 'RAG system'
+  }
+
+  if (
+    path === '/business' ||
+    (path.startsWith('/business/') &&
+      routeIds.some((id) => id.startsWith('/business/')))
+  ) {
+    return 'Business Hall'
+  }
 
   if (
     routeIds.some(
@@ -71,7 +91,9 @@ function resolveSiteTitleKey(
 /** The sole document-title owner; product identity comes from the current route. */
 export function SiteDocumentTitle() {
   const { t } = useTranslation()
-  const systemName = useSystemConfigStore((state) => state.config.systemName)
+  const { systemName, siteId, homeDescription } = useSystemConfigStore(
+    (state) => state.config
+  )
   const titleKey = useRouterState({
     select: (state) =>
       resolveSiteTitleKey(
@@ -79,14 +101,24 @@ export function SiteDocumentTitle() {
         state.matches.map((match) => match.routeId)
       ),
   })
-  const title = titleKey ? t(titleKey) : systemName || DEFAULT_SYSTEM_NAME
+  const brandName = systemName || DEFAULT_SYSTEM_NAME
+  let title = brandName
+  if (titleKey) {
+    title = t(titleKey)
+    if (siteId) title = `${title} · ${brandName}`
+  }
 
   useEffect(() => {
     document.title = title
     document
       .querySelector<HTMLMetaElement>('meta[name="title"]')
       ?.setAttribute('content', title)
-  }, [title])
+    if (siteId && homeDescription) {
+      document
+        .querySelector<HTMLMetaElement>('meta[name="description"]')
+        ?.setAttribute('content', homeDescription)
+    }
+  }, [title, siteId, homeDescription])
 
   return null
 }
