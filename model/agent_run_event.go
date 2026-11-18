@@ -52,7 +52,7 @@ func (event *AgentRunEvent) BeforeCreate(tx *gorm.DB) error {
 	if event.Visibility == "" {
 		event.Visibility = AgentRunEventVisibilityUser
 	}
-	if event.ID != 0 || event.CreatedAt != 0 || event.TeamID <= 0 || event.WorkspaceID <= 0 || event.RunID <= 0 ||
+	if event.ID != 0 || event.CreatedAt != 0 || event.TeamID < 0 || event.WorkspaceID <= 0 || event.RunID <= 0 ||
 		event.Seq < 1 || event.Seq > agentDefinitionMaxInteger || !agentDigestValid(event.EventKey) || event.StepID != nil && *event.StepID <= 0 ||
 		len(event.EventType) < 1 || len(event.EventType) > 48 || len(event.PayloadJSON) > 16*1024 || event.PayloadSchemaVersion != 1 ||
 		!slices.Contains([]string{AgentRunEventVisibilityUser, AgentRunEventVisibilityAdmin}, event.Visibility) {

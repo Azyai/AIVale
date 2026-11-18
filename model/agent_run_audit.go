@@ -37,7 +37,7 @@ func RecordAgentRunCancellationAudit(tx *gorm.DB, facts *AgentWorkspaceWriteFact
 	if !result.Changed {
 		return nil
 	}
-	if tx == nil || tx.Statement == nil || facts == nil || facts.UserID <= 0 || facts.TeamID <= 0 || facts.Workspace == nil ||
+	if tx == nil || tx.Statement == nil || facts == nil || facts.UserID <= 0 || facts.TeamID < 0 || facts.Workspace == nil ||
 		facts.Workspace.TeamID != facts.TeamID || facts.Workspace.ArchivedAt != nil ||
 		facts.Workspace.Status != AgentWorkspaceStatusActive && facts.Workspace.Status != AgentWorkspaceStatusSuspended ||
 		previous == nil || previous.ID != result.RunID || previous.TeamID != facts.TeamID || previous.WorkspaceID != facts.Workspace.ID ||

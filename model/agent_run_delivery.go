@@ -78,7 +78,7 @@ func decodeAgentRunNotification(encoded string) (AgentRunNotification, error) {
 // lease. A delivery lease protects only the notification, not runtime admission.
 func validateAgentRunNotification(tx *gorm.DB, notification *AgentOutbox) error {
 	if tx == nil || tx.Config == nil || tx.Dialector == nil || tx.Statement == nil || tx.Statement.ConnPool == nil || notification == nil ||
-		!agentRunNotificationKindValid(notification.Kind) || notification.TeamID <= 0 || notification.WorkspaceID <= 0 ||
+		!agentRunNotificationKindValid(notification.Kind) || notification.TeamID < 0 || notification.WorkspaceID <= 0 ||
 		notification.AggregateType != "run" || notification.AggregateID <= 0 || !agentDigestValid(notification.EventKey) {
 		return ErrAgentRunNotificationInvalid
 	}
@@ -142,7 +142,7 @@ func prepareAgentRunNotification(tx *gorm.DB, notification *AgentOutbox) error {
 // The stable kind/event key returns the original notification on repeated calls.
 func EnqueueAgentRunNotification(tx *gorm.DB, event *AgentRunEvent, kind string) (*AgentOutbox, error) {
 	if tx == nil || tx.Config == nil || tx.Dialector == nil || tx.Statement == nil || tx.Statement.ConnPool == nil || event == nil || event.ID <= 0 ||
-		event.TeamID <= 0 || event.WorkspaceID <= 0 || event.RunID <= 0 || !agentRunNotificationKindValid(kind) {
+		event.TeamID < 0 || event.WorkspaceID <= 0 || event.RunID <= 0 || !agentRunNotificationKindValid(kind) {
 		return nil, ErrAgentRunNotificationInvalid
 	}
 	if _, transactional := tx.Statement.ConnPool.(gorm.TxCommitter); !transactional {
