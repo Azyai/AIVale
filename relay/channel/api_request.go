@@ -567,6 +567,9 @@ func doRequest(c *gin.Context, req *http.Request, info *common.RelayInfo) (*http
 		}
 	}
 
+	if internalAgent {
+		service.MarkAgentModelDispatchAttempted(c)
+	}
 	resp, err := relayClient.Do(req)
 	if err != nil {
 		if internalAgent {

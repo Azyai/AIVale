@@ -63,6 +63,10 @@ func PrepareRequestBilling(c *gin.Context, info *relaycommon.RelayInfo) *types.N
 	if err != nil {
 		return types.NewError(err, types.ErrorCodeModelPriceError, types.ErrOptionWithStatusCode(http.StatusBadRequest))
 	}
+	if err := service.PrepareAgentModelPreconsume(c, info); err != nil {
+		return types.NewError(err, types.ErrorCodeModelPriceError, types.ErrOptionWithStatusCode(http.StatusForbidden), types.ErrOptionWithSkipRetry())
+	}
+	priceData = info.PriceData
 	if priceData.FreeModel {
 		logger.LogInfo(c, fmt.Sprintf("模型 %s 免费，跳过预扣费", info.OriginModelName))
 		return nil
@@ -77,15 +81,16 @@ func RefundFailedRequestBilling(c *gin.Context, info *relaycommon.RelayInfo, api
 		return nil
 	}
 	apiErr = service.NormalizeViolationFeeError(apiErr)
-	if info.Billing != nil {
+	retained := service.RetainAgentModelReservationAfterDispatch(c, info)
+	if info.Billing != nil && !retained {
 		info.Billing.Refund(c)
 	}
 	if service.IsAgentModelRelay(c) {
-		// The admitted fixed-price capability never authorized an additional
+		// The admitted capability never authorized an additional
 		// failure fee. An administrator enabling that policy while this call is
 		// in flight cannot enlarge its budget or change the paying identity.
-		// The ordinary pre-consume refund above retains its existing behavior;
-		// the broker keeps this failed call's financial outcome unconfirmed.
+		// Once dispatch is attempted the reservation is retained and the broker
+		// keeps the financial outcome unconfirmed for reconciliation.
 		if model_setting.GetGrokSettings().ViolationDeductionEnabled {
 			logger.LogWarn(c, "agent model additional fee unsupported; outcome requires reconciliation")
 		}

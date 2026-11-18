@@ -257,7 +257,11 @@ func OpenaiHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Respo
 	if err != nil {
 		return nil, types.NewOpenAIError(err, types.ErrorCodeReadResponseBodyFailed, http.StatusInternalServerError)
 	}
-	logger.LogDebug(c, "upstream response body: %s", responseBody)
+	// Agent answers can quote private workspace documents. Never write the
+	// upstream response body to debug logs for these internal broker calls.
+	if !service.IsAgentModelRelay(c) {
+		logger.LogDebug(c, "upstream response body: %s", responseBody)
+	}
 	// Unmarshal to simpleResponse
 	if info.ChannelType == constant.ChannelTypeOpenRouter && info.ChannelOtherSettings.IsOpenRouterEnterprise() {
 		// 尝试解析为 openrouter enterprise
@@ -289,6 +293,11 @@ func OpenaiHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Respo
 		object, objectErr := common.UnmarshalJSONObjectStrict(responseBody)
 		if objectErr != nil || len(simpleResponse.Choices) != 1 {
 			return nil, types.NewErrorWithStatusCode(fmt.Errorf("agent model text response unsupported"), types.ErrorCodeBadResponseBody, http.StatusBadGateway, types.ErrOptionWithSkipRetry())
+		}
+		usageFields, usageErr := common.UnmarshalJSONObjectStrict(object["usage"])
+		if usageErr != nil || len(usageFields["prompt_tokens"]) == 0 || len(usageFields["completion_tokens"]) == 0 ||
+			string(usageFields["prompt_tokens"]) == "null" || string(usageFields["completion_tokens"]) == "null" {
+			service.MarkAgentModelUsageUnverified(c)
 		}
 		choice := simpleResponse.Choices[0]
 		_, text := choice.Message.Content.(string)
@@ -336,6 +345,7 @@ func OpenaiHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Respo
 
 	usageModified := false
 	if simpleResponse.Usage.PromptTokens == 0 {
+		service.MarkAgentModelUsageUnverified(c)
 		completionTokens := simpleResponse.Usage.CompletionTokens
 		if completionTokens == 0 {
 			for _, choice := range simpleResponse.Choices {
