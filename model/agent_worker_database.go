@@ -66,7 +66,7 @@ func OpenAgentWorkerDB(ctx context.Context) (*gorm.DB, error) {
 	common.SetMainDatabaseType(dialect)
 	initCol()
 	db = db.Session(&gorm.Session{Logger: logger.Discard})
-	for _, table := range []any{&Option{}, &AgentWorkspace{}, &AgentRun{}, &AgentRunStep{}, &AgentRunEvent{}, &AgentOutbox{}, &AgentBudgetReservation{}, &AgentGatewayCall{}, &AgentUsageItem{}} {
+	for _, table := range []any{&Option{}, &AgentWorkspace{}, &AgentRun{}, &AgentRunStep{}, &AgentRunEvent{}, &AgentOutbox{}, &AgentBudgetReservation{}, &AgentGatewayCall{}, &AgentUsageItem{}, &AgentKnowledgeBase{}, &AgentKnowledgeDocument{}, &AgentKnowledgeChunk{}} {
 		columns, err := db.WithContext(ctx).Migrator().ColumnTypes(table)
 		if err != nil {
 			return nil, ErrAgentWorkerDatabase

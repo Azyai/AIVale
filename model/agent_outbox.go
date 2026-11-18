@@ -27,6 +27,8 @@ const (
 	AgentOutboxKindRunMetadataAudit        = "run_metadata_audit"
 	AgentOutboxKindRunAdmissionAudit       = "run_admission_audit"
 	AgentOutboxKindRunCancellationAudit    = "run_cancellation_audit"
+	AgentOutboxKindCredentialAudit         = "credential_audit"
+	AgentOutboxKindMCPAudit                = "mcp_catalog_audit"
 	AgentOutboxKindRunReady                = "run_ready"
 	AgentOutboxKindRunEvent                = "run_event"
 	agentDefinitionAuditSchemaVersion      = 5
@@ -65,7 +67,7 @@ func (event *AgentOutbox) BeforeCreate(tx *gorm.DB) error {
 	if agentRunNotificationKindValid(event.Kind) {
 		return prepareAgentRunNotification(tx, event)
 	}
-	if event.ID != 0 || event.TeamID <= 0 || event.WorkspaceID <= 0 || !agentDigestValid(event.EventKey) ||
+	if event.ID != 0 || event.TeamID < 0 || event.WorkspaceID <= 0 || !agentDigestValid(event.EventKey) ||
 		!agentAuditAggregateValid(event) || event.Status != "pending" || event.Attempts != 0 ||
 		event.LeaseOwner != nil || event.LeaseExpiresAt != nil || event.DeliveredAt != nil || event.LastErrorCode != nil ||
 		!utf8.ValidString(event.PayloadJSON) || len(event.PayloadJSON) > 16*1024 {
@@ -81,6 +83,12 @@ func (event *AgentOutbox) BeforeCreate(tx *gorm.DB) error {
 }
 
 func agentAuditAggregateValid(event *AgentOutbox) bool {
+	if event.Kind == AgentOutboxKindMCPAudit {
+		return event.AggregateType == "mcp_connection" && event.AggregateID > 0
+	}
+	if event.Kind == AgentOutboxKindCredentialAudit {
+		return event.AggregateType == "credential" && event.AggregateID > 0
+	}
 	if event.Kind == AgentOutboxKindRunMetadataAudit || event.Kind == AgentOutboxKindRunAdmissionAudit || event.Kind == AgentOutboxKindRunCancellationAudit {
 		return event.AggregateType == "run" && event.AggregateID > 0
 	}
@@ -121,12 +129,15 @@ type WorkspaceAuditPayload struct {
 	PreviousAgentStatus    string   `json:"previous_agent_status,omitempty"` // 生命周期变更前的Agent状态，不包含配置正文。
 	AgentStatus            string   `json:"agent_status,omitempty"`          // 生命周期变更后的Agent状态；归档记录archived。
 	RunID                  string   `json:"run_id,omitempty"`                // 运行审计引用，不包含输入或运行授权。
+	CredentialID           string   `json:"credential_id,omitempty"`
+	SecretVersion          int64    `json:"secret_version,omitempty"`
+	ConnectionID           string   `json:"connection_id,omitempty"`
 }
 
 func workspaceAuditPayloadValid(event *AgentOutbox, payload WorkspaceAuditPayload) bool {
 	actor, err := strconv.ParseInt(payload.ActorID, 10, 64)
 	if err != nil || actor <= 0 || strconv.FormatInt(actor, 10) != payload.ActorID || int64(int(actor)) != actor || !common.IsValidateRole(payload.ActorRole) ||
-		event.TeamID <= 0 || event.WorkspaceID <= 0 || !agentDigestValid(event.EventKey) || payload.EventID != event.EventKey || payload.TeamID != strconv.FormatInt(event.TeamID, 10) || payload.WorkspaceID != strconv.FormatInt(event.WorkspaceID, 10) ||
+		event.TeamID < 0 || event.WorkspaceID <= 0 || !agentDigestValid(event.EventKey) || payload.EventID != event.EventKey || payload.TeamID != strconv.FormatInt(event.TeamID, 10) || payload.WorkspaceID != strconv.FormatInt(event.WorkspaceID, 10) ||
 		payload.PreviousRevision < 0 || payload.PreviousRevision >= 9007199254740991 || payload.Revision < 1 || payload.Revision > 9007199254740991 || payload.Revision <= payload.PreviousRevision ||
 		(event.Kind != AgentOutboxKindRunCancellationAudit && payload.Revision != payload.PreviousRevision+1) ||
 		payload.Timestamp < 1 || payload.Timestamp > 9007199254740991 || !agentRequestIDValid(payload.RequestID) {
@@ -134,6 +145,28 @@ func workspaceAuditPayloadValid(event *AgentOutbox, payload WorkspaceAuditPayloa
 	}
 	if payload.RunID != "" && event.Kind != AgentOutboxKindRunMetadataAudit && event.Kind != AgentOutboxKindRunAdmissionAudit && event.Kind != AgentOutboxKindRunCancellationAudit {
 		return false
+	}
+	if event.Kind == AgentOutboxKindMCPAudit {
+		return payload.SchemaVersion == 12 && payload.ConnectionID == strconv.FormatInt(event.AggregateID, 10) &&
+			payload.ChangedFields != nil && len(payload.ChangedFields) == 0 &&
+			(payload.Operation == "mcp.create" && payload.PreviousRevision == 0 ||
+				payload.PreviousRevision > 0 && slices.Contains([]string{"mcp.update", "mcp.enable", "mcp.disable", "mcp.discover", "mcp.test", "mcp.discovery_failed", "mcp.tool_policy"}, payload.Operation))
+	}
+	if event.Kind == AgentOutboxKindCredentialAudit {
+		if payload.SchemaVersion != 11 || payload.CredentialID != strconv.FormatInt(event.AggregateID, 10) ||
+			payload.SecretVersion < 1 || payload.SecretVersion > 9007199254740991 || len(payload.ChangedFields) != 0 || payload.ChangedFields == nil {
+			return false
+		}
+		switch payload.Operation {
+		case "credential.create":
+			return payload.PreviousRevision == 0 && payload.SecretVersion == 1 && payload.ReasonHash == ""
+		case "credential.update", "credential.use":
+			return payload.PreviousRevision > 0 && payload.ReasonHash == ""
+		case "credential.rotate", "credential.revoke":
+			return payload.PreviousRevision > 0 && agentDigestValid(payload.ReasonHash)
+		default:
+			return false
+		}
 	}
 	if event.Kind == AgentOutboxKindRunCancellationAudit {
 		if payload.SchemaVersion != agentRunCancellationAuditSchemaVersion || payload.Operation != "run.cancel" || !agentAuditAggregateValid(event) ||
@@ -348,6 +381,11 @@ func decodeWorkspaceAuditPayload(kind, raw string) (WorkspaceAuditPayload, error
 	case AgentOutboxKindRunCancellationAudit:
 		required = append(required, "run_id", "agent_id", "version_id", "reason_hash")
 		optional = []string{"token_id"}
+	case AgentOutboxKindCredentialAudit:
+		required = append(required, "credential_id", "secret_version")
+		optional = []string{"reason_hash"}
+	case AgentOutboxKindMCPAudit:
+		required = append(required, "connection_id")
 	default:
 		return payload, ErrAgentWorkspaceInvalid
 	}
@@ -397,7 +435,7 @@ func ProjectWorkspaceAudit(ctx context.Context, mainDB, logDB *gorm.DB, limit in
 	}
 	var events []AgentOutbox
 	err := mainDB.WithContext(ctx).Where(agentWorkspaceExactColumn(mainDB, "kind")+" IN ? AND "+agentWorkspaceExactColumn(mainDB, "status")+" = ? AND available_at <= ?",
-		[]string{agentOutboxKindWorkspaceAudit, AgentOutboxKindWorkspaceMemberAudit, AgentOutboxKindTokenGrantAudit, AgentOutboxKindTokenGrantRenewalAudit, AgentOutboxKindDefinitionAudit, AgentOutboxKindPublicationAudit, AgentOutboxKindLifecycleAudit, AgentOutboxKindRunMetadataAudit, AgentOutboxKindRunAdmissionAudit, AgentOutboxKindRunCancellationAudit}, "pending", time.Now().UnixMilli()).Order("id ASC").Limit(limit).Find(&events).Error
+		[]string{agentOutboxKindWorkspaceAudit, AgentOutboxKindWorkspaceMemberAudit, AgentOutboxKindTokenGrantAudit, AgentOutboxKindTokenGrantRenewalAudit, AgentOutboxKindDefinitionAudit, AgentOutboxKindPublicationAudit, AgentOutboxKindLifecycleAudit, AgentOutboxKindRunMetadataAudit, AgentOutboxKindRunAdmissionAudit, AgentOutboxKindRunCancellationAudit, AgentOutboxKindCredentialAudit, AgentOutboxKindMCPAudit}, "pending", time.Now().UnixMilli()).Order("id ASC").Limit(limit).Find(&events).Error
 	if err != nil {
 		return 0, err
 	}
@@ -472,6 +510,12 @@ func projectWorkspaceAuditEvent(ctx context.Context, logDB *gorm.DB, payload Wor
 		}
 	}
 	status := 200
+	if payload.SchemaVersion == 11 {
+		params["credential_id"], params["secret_version"] = payload.CredentialID, payload.SecretVersion
+		if payload.Operation == "credential.create" {
+			status = 201
+		}
+	}
 	if payload.Operation == "workspace.create" || payload.Operation == "token_grant.create" || payload.Operation == "agent.create" || payload.Operation == "agent.publish" || payload.Operation == "run.metadata.create" {
 		status = 201
 	}
