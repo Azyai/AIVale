@@ -28,8 +28,7 @@ type FundingSource interface {
 // ---------------------------------------------------------------------------
 
 // ErrInsufficientWalletQuota 钱包原子预扣失败（余额不足），未发生任何扣减。
-// BillingSession 据此映射为 ErrorCodeInsufficientUserQuota，
-// 使 wallet_first 等计费偏好可以回退到订阅。
+// BillingSession 据此映射为 ErrorCodeInsufficientUserQuota。
 var ErrInsufficientWalletQuota = errors.New("wallet quota insufficient")
 
 // ErrInsufficientTeamQuota 团队钱包原子预扣失败（余额不足），未发生任何扣减。
@@ -53,7 +52,7 @@ func (w *WalletFunding) PreConsume(amount int) error {
 	if !reserved {
 		return ErrInsufficientWalletQuota
 	}
-	w.consumed = amount
+	w.consumed += amount
 	return nil
 }
 
@@ -80,9 +79,8 @@ func (w *WalletFunding) Refund() error {
 // TeamWalletFunding — 团队钱包资金来源实现
 // ---------------------------------------------------------------------------
 
-// TeamWalletFunding mirrors WalletFunding against the team's shared wallet.
-// Semantics are identical: atomic reserve, unconditional settle (postpay
-// debt may go negative), non-retryable refund.
+// TeamWalletFunding is retained for historical in-memory settlement. New
+// BillingSessions always create WalletFunding for the requesting user.
 type TeamWalletFunding struct {
 	teamId   int
 	consumed int
@@ -101,7 +99,7 @@ func (w *TeamWalletFunding) PreConsume(amount int) error {
 	if !reserved {
 		return ErrInsufficientTeamQuota
 	}
-	w.consumed = amount
+	w.consumed += amount
 	return nil
 }
 
@@ -127,8 +125,8 @@ func (w *TeamWalletFunding) Refund() error {
 // ---------------------------------------------------------------------------
 
 type SubscriptionFunding struct {
-	requestId      string
-	userId         int
+	requestId string
+	userId    int
 	// teamId > 0 bills the team's shared subscription pool instead of the
 	// user's personal subscriptions
 	teamId         int
