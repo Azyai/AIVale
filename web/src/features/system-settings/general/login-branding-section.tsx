@@ -90,9 +90,7 @@ function TagsEditor({
   const rows = value === '' ? [] : value.split('\n')
 
   const updateRow = (index: number, text: string) => {
-    onChange(
-      rows.map((row, i) => (i === index ? text : row)).join('\n')
-    )
+    onChange(rows.map((row, i) => (i === index ? text : row)).join('\n'))
   }
 
   const removeRow = (index: number) => {

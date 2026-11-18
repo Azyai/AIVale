@@ -50,10 +50,7 @@ type ProviderButton = {
   disabled?: boolean
 }
 
-function isFeishuProvider(provider: {
-  slug?: string
-  name?: string
-}): boolean {
+function isFeishuProvider(provider: { slug?: string; name?: string }): boolean {
   const slug = provider.slug?.toLowerCase() ?? ''
   const name = provider.name?.toLowerCase() ?? ''
   return (
