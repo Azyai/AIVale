@@ -248,7 +248,7 @@ func ClaimAgentRun(ctx context.Context, db *gorm.DB, owner string, leaseMS int64
 }
 
 func agentRunLeaseValid(lease agenttypes.AgentRunLease) bool {
-	return lease.Fence.Scope.TeamID > 0 && lease.Fence.Scope.WorkspaceID > 0 && lease.Fence.Scope.RunID > 0 &&
+	return lease.Fence.Scope.TeamID >= 0 && lease.Fence.Scope.WorkspaceID > 0 && lease.Fence.Scope.RunID > 0 &&
 		agenttypes.RunLeaseOwnerValid(lease.Fence.LeaseOwner) && lease.Fence.LeaseEpoch > 0 && lease.Fence.LeaseEpoch <= agenttypes.MaxSafeInteger &&
 		lease.ExpiresAt > 0 && lease.ExpiresAt <= agenttypes.MaxSafeInteger && lease.DeadlineAt >= lease.ExpiresAt && lease.DeadlineAt <= agenttypes.MaxSafeInteger
 }

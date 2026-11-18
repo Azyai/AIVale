@@ -21,7 +21,7 @@ var (
 // and never edits a charge, reservation or funding source.
 func RequestAgentRunCancellation(tx *gorm.DB, scope agenttypes.AgentRunJournalScope, reasonHash string) (agenttypes.RunCancellationResult, error) {
 	var empty agenttypes.RunCancellationResult
-	if tx == nil || tx.Statement == nil || tx.Error != nil || scope.TeamID < 1 || scope.WorkspaceID < 1 || scope.RunID < 1 || !agentDigestValid(reasonHash) {
+	if tx == nil || tx.Statement == nil || tx.Error != nil || scope.TeamID < 0 || scope.WorkspaceID < 1 || scope.RunID < 1 || !agentDigestValid(reasonHash) {
 		return empty, ErrAgentRunControlInvalid
 	}
 	workspace, _, err := lockAgentRunLeaseWorkspace(tx, scope)

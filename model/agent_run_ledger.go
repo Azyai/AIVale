@@ -22,7 +22,9 @@ var (
 )
 
 func agentLedgerIdentityMatches(run *AgentRun, identity agenttypes.ModelCallIdentity) bool {
-	return run.ID == identity.RunID && run.TeamID == identity.TeamID && run.WorkspaceID == identity.WorkspaceID &&
+	fundingTeamID, err := AgentRunFundingTeamID(run)
+	return err == nil && run.SiteID == identity.SiteID && identity.WalletFunding == AgentRunUsesAccountWallet(run) && fundingTeamID == identity.FundingTeamID() && identity.PersonalFunding == (run.TeamID > 0 && fundingTeamID == 0) &&
+		run.ID == identity.RunID && run.TeamID == identity.TeamID && run.WorkspaceID == identity.WorkspaceID &&
 		run.AgentID == identity.AgentID && run.AgentVersionID == identity.AgentVersionID && run.CreatedBy == identity.ExecutionUserID &&
 		run.FundingTokenID == identity.FundingTokenID && agentJournalPointerEqual(run.CallerTokenID, identity.CallerTokenID)
 }
