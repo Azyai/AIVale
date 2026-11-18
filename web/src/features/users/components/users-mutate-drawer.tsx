@@ -19,7 +19,7 @@ For commercial licensing, please contact support@quantumnous.com
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useQuery } from '@tanstack/react-query'
 import { Pencil } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -31,7 +31,6 @@ import {
   sideDrawerFormClassName,
   sideDrawerHeaderClassName,
 } from '@/components/drawer-layout'
-import { PermissionMatrix } from '@/components/permission-matrix'
 import { Button } from '@/components/ui/button'
 import { Combobox } from '@/components/ui/combobox'
 import {
@@ -63,14 +62,6 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet'
 import { Textarea } from '@/components/ui/textarea'
-import {
-  ADMIN_PERMISSION_ACTIONS,
-  ADMIN_PERMISSION_RESOURCES,
-  EMPTY_PERMISSION_CATALOG,
-  hasPermission,
-  normalizeAdminPermissions,
-  type AdminPermissionMatrix,
-} from '@/lib/admin-permissions'
 import { getCurrencyDisplay, getCurrencyLabel } from '@/lib/currency'
 import { formatQuota, parseQuotaFromDollars } from '@/lib/format'
 import { handleServerError } from '@/lib/handle-server-error'
@@ -80,14 +71,13 @@ import { AuthOperationError } from '@/lib/secure-verification'
 import { requireServerSuccess } from '@/lib/server-error-message'
 import { useAuthStore } from '@/stores/auth-store'
 
+import { createUser, updateUser, getUser, getGroups } from '../api'
 import {
-  createUser,
-  updateUser,
-  getUser,
-  getGroups,
-  getPermissionCatalog,
-} from '../api'
-import { BINDING_FIELDS, ERROR_MESSAGES, SUCCESS_MESSAGES } from '../constants'
+  BINDING_FIELDS,
+  ERROR_MESSAGES,
+  SUCCESS_MESSAGES,
+  USER_STATUS,
+} from '../constants'
 import {
   userFormSchema,
   type UserFormValues,
@@ -116,25 +106,16 @@ export function UsersMutateDrawer({
   const currentUser = useAuthStore((s) => s.auth.user)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [quotaDialogOpen, setQuotaDialogOpen] = useState(false)
-  // Matrix as loaded from the server; an unchanged matrix is not resubmitted so
-  // routine edits of an administrator do not require step-up verification.
-  const loadedPermissions = useRef<AdminPermissionMatrix | undefined>(undefined)
-
+  const [loadedUserId, setLoadedUserId] = useState<number | null>(null)
   // Fetch groups
   const { data: groupsData } = useQuery({
-    queryKey: ['groups'],
+    queryKey: ['groups', currentUser?.id],
+    enabled: open && currentUser?.role === ROLE.SUPER_ADMIN,
     queryFn: async () => requireServerSuccess(await getGroups()),
     staleTime: 5 * 60 * 1000,
   })
 
   const groups = groupsData?.data || []
-
-  // Permission catalog is owned by the backend; fetched once and reused.
-  const { data: permissionCatalog = EMPTY_PERMISSION_CATALOG } = useQuery({
-    queryKey: ['admin-permission-catalog'],
-    queryFn: async () => requireServerSuccess(await getPermissionCatalog()),
-    staleTime: 5 * 60 * 1000,
-  })
 
   // Static province/city list; a failed fetch leaves the fields without options.
   const { data: regions } = useQuery({
@@ -158,21 +139,30 @@ export function UsersMutateDrawer({
 
   // Load existing data when updating
   useEffect(() => {
+    let cancelled = false
+    setLoadedUserId(null)
     if (open && isUpdate && currentRow) {
+      form.reset(USER_FORM_DEFAULT_VALUES)
       // For update, fetch fresh data
       getUser(currentRow.id)
         .then((result) => {
+          if (cancelled) return
           if (result.success && result.data) {
-            loadedPermissions.current = result.data.admin_permissions
             form.reset(transformUserToFormDefaults(result.data))
+            setLoadedUserId(currentRow.id)
           } else {
             handleServerError(result, t('Failed to load'))
           }
         })
-        .catch((error) => handleServerError(error, t('Failed to load')))
+        .catch((error) => {
+          if (!cancelled) handleServerError(error, t('Failed to load'))
+        })
     } else if (open && !isUpdate) {
       // For create, reset to defaults
       form.reset(USER_FORM_DEFAULT_VALUES)
+    }
+    return () => {
+      cancelled = true
     }
   }, [open, isUpdate, currentRow, form, t])
 
@@ -181,15 +171,14 @@ export function UsersMutateDrawer({
   const tokensOnly = currencyMeta.kind === 'tokens'
 
   const currentQuotaRaw = form.watch('quota_dollars') || 0
-  const selectedRole = form.watch('role')
   const selectedProvince = form.watch('province')
   const provinceCities =
-    provinces.find((province) => province.name === selectedProvince)
-      ?.cities ?? []
-  const canEditAdminPermissions = currentUser?.role === ROLE.SUPER_ADMIN
-  const targetIsAdmin = (selectedRole ?? currentRow?.role ?? 0) >= ROLE.ADMIN
+    provinces.find((province) => province.name === selectedProvince)?.cities ??
+    []
+  const isPlatformAdmin = currentUser?.role === ROLE.SUPER_ADMIN
 
   const onSubmit = async (data: UserFormValues) => {
+    if (isUpdate && loadedUserId !== currentRow?.id) return
     if (!isUpdate || data.password) {
       if (!accountPasswordSchema.safeParse(data.password ?? '').success) {
         form.setError('password', {
@@ -202,29 +191,17 @@ export function UsersMutateDrawer({
 
     setIsSubmitting(true)
     try {
-      const payload = transformFormDataToPayload(
-        data,
-        currentRow?.id,
-        permissionCatalog
-      )
-      if (
-        isUpdate &&
-        payload.admin_permissions &&
-        JSON.stringify(payload.admin_permissions) ===
-          JSON.stringify(
-            normalizeAdminPermissions(
-              loadedPermissions.current,
-              permissionCatalog
-            )
-          )
-      ) {
+      const payload = transformFormDataToPayload(data, currentRow?.id)
+      if (currentUser?.role !== ROLE.SUPER_ADMIN) {
         delete payload.admin_permissions
+        delete payload.group
+        if (isUpdate) delete payload.parent_user_id
+        else payload.parent_user_id = currentUser?.id
       }
-      // Resetting a password, rewriting admin permissions, or creating an
-      // administrator changes who can sign in or what they may do.
+      // Credential changes and administrator creation retain step-up verification.
       let proofToken: string | undefined
       if (isUpdate && currentRow) {
-        if (payload.password || payload.admin_permissions) {
+        if (payload.password) {
           const proof = await requestVerification({
             scope: 'admin.user.update',
             context: { user_id: currentRow.id },
@@ -282,7 +259,6 @@ export function UsersMutateDrawer({
     try {
       const result = requireServerSuccess(await getUser(currentRow.id))
       if (result.success && result.data) {
-        loadedPermissions.current = result.data.admin_permissions
         form.reset(transformUserToFormDefaults(result.data))
       }
       triggerRefresh()
@@ -355,7 +331,10 @@ export function UsersMutateDrawer({
                         <Select
                           items={[
                             { value: '1', label: t('Common User') },
-                            { value: '10', label: t('Admin') },
+                            {
+                              value: '10',
+                              label: t('Organization administrator'),
+                            },
                           ]}
                           onValueChange={(value) =>
                             value !== null &&
@@ -373,7 +352,9 @@ export function UsersMutateDrawer({
                               <SelectItem value='1'>
                                 {t('Common User')}
                               </SelectItem>
-                              <SelectItem value='10'>{t('Admin')}</SelectItem>
+                              <SelectItem value='10'>
+                                {t('Organization administrator')}
+                              </SelectItem>
                             </SelectGroup>
                           </SelectContent>
                         </Select>
@@ -384,6 +365,61 @@ export function UsersMutateDrawer({
                       </FormItem>
                     )}
                   />
+                )}
+
+                <FormField
+                  control={form.control}
+                  name='organization_name'
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>{t('Organization name')}</FormLabel>
+                      <FormControl>
+                        <Input
+                          {...field}
+                          maxLength={128}
+                          placeholder={t(
+                            'Company, government agency or department'
+                          )}
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                {isPlatformAdmin ? (
+                  <FormField
+                    control={form.control}
+                    name='parent_user_id'
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>{t('Parent administrator ID')}</FormLabel>
+                        <FormControl>
+                          <Input
+                            type='number'
+                            min={0}
+                            step={1}
+                            value={field.value ?? 0}
+                            onChange={(event) =>
+                              field.onChange(event.target.valueAsNumber)
+                            }
+                            disabled={currentRow?.role === ROLE.SUPER_ADMIN}
+                          />
+                        </FormControl>
+                        <FormDescription>
+                          {t(
+                            'Use 0 for a platform account, or enter an enabled organization administrator ID.'
+                          )}
+                        </FormDescription>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                ) : (
+                  <p className='text-muted-foreground text-sm'>
+                    {t(
+                      'New accounts belong to your organization. You can manage only your subordinate accounts.'
+                    )}
+                  </p>
                 )}
 
                 <FormField
@@ -415,7 +451,10 @@ export function UsersMutateDrawer({
                       <FormControl>
                         <Combobox
                           options={[
-                            { value: '__none__', label: t('Unassigned Region') },
+                            {
+                              value: '__none__',
+                              label: t('Unassigned Region'),
+                            },
                             ...provinces.map((province) => ({
                               value: province.name,
                               label: province.name,
@@ -446,7 +485,10 @@ export function UsersMutateDrawer({
                       <FormControl>
                         <Combobox
                           options={[
-                            { value: '__none__', label: t('Unassigned Region') },
+                            {
+                              value: '__none__',
+                              label: t('Unassigned Region'),
+                            },
                             ...provinceCities.map((city) => ({
                               value: city.name,
                               label: city.name,
@@ -512,6 +554,7 @@ export function UsersMutateDrawer({
                             value={field.value}
                             className='w-full'
                             placeholder={t('Select a group')}
+                            disabled={!isPlatformAdmin}
                           />
                         </FormControl>
                         <FormMessage />
@@ -544,10 +587,13 @@ export function UsersMutateDrawer({
                           <Button
                             type='button'
                             variant='outline'
+                            disabled={loadedUserId !== currentRow?.id}
                             onClick={() => setQuotaDialogOpen(true)}
                           >
                             <Pencil className='mr-1 h-4 w-4' />
-                            {t('Adjust Quota')}
+                            {t(
+                              isPlatformAdmin ? 'Adjust Quota' : 'Manage funds'
+                            )}
                           </Button>
                         </div>
                         <FormDescription>
@@ -579,56 +625,6 @@ export function UsersMutateDrawer({
                   />
                 </SideDrawerSection>
               )}
-
-              {canEditAdminPermissions &&
-                targetIsAdmin &&
-                permissionCatalog.resources.length > 0 && (
-                  <SideDrawerSection>
-                    <h3 className='text-sm font-medium'>
-                      {t('Admin Permissions')}
-                    </h3>
-                    <p className='text-muted-foreground text-xs'>
-                      {t(
-                        'Default administrator permissions can be overridden for this user.'
-                      )}
-                    </p>
-                    <FormField
-                      control={form.control}
-                      name='admin_permissions'
-                      render={({ field }) => {
-                        const selected = normalizeAdminPermissions(
-                          field.value,
-                          permissionCatalog
-                        )
-                        return (
-                          <FormItem>
-                            <PermissionMatrix
-                              resources={permissionCatalog.resources}
-                              value={selected}
-                              onChange={field.onChange}
-                            />
-                            <FormMessage />
-                          </FormItem>
-                        )
-                      }}
-                    />
-                    {currentUser && (
-                      <p className='text-muted-foreground text-xs'>
-                        {hasPermission(
-                          currentUser,
-                          ADMIN_PERMISSION_RESOURCES.CHANNEL,
-                          ADMIN_PERMISSION_ACTIONS.SENSITIVE_WRITE
-                        )
-                          ? t(
-                              'Your account can edit sensitive channel settings.'
-                            )
-                          : t(
-                              'Your account cannot edit sensitive channel settings.'
-                            )}
-                      </p>
-                    )}
-                  </SideDrawerSection>
-                )}
 
               {/* Binding Information (Read-only) */}
               {isUpdate && (
@@ -666,7 +662,13 @@ export function UsersMutateDrawer({
             <SheetClose render={<Button variant='outline' />}>
               {t('Close')}
             </SheetClose>
-            <Button form='user-form' type='submit' disabled={isSubmitting}>
+            <Button
+              form='user-form'
+              type='submit'
+              disabled={
+                isSubmitting || (isUpdate && loadedUserId !== currentRow?.id)
+              }
+            >
               {isSubmitting ? t('Saving...') : t('Save changes')}
             </Button>
           </SheetFooter>
@@ -680,6 +682,7 @@ export function UsersMutateDrawer({
           onOpenChange={setQuotaDialogOpen}
           userId={currentRow.id}
           currentQuota={parseQuotaFromDollars(currentQuotaRaw || 0)}
+          targetEnabled={currentRow.status === USER_STATUS.ENABLED}
           onSuccess={refreshUserData}
         />
       )}
