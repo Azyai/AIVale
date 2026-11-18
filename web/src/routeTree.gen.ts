@@ -14,6 +14,7 @@ import { Route as authRouteRouteImport } from './routes/(auth)/route'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
 import { Route as AgentPlatformRouteRouteImport } from './routes/agent-platform/route'
 import { Route as PrivacyPolicyRouteImport } from './routes/privacy-policy'
+import { Route as ResourcesRouteRouteImport } from './routes/resources/route'
 import { Route as UserAgreementRouteImport } from './routes/user-agreement'
 import { Route as authForgotPasswordRouteImport } from './routes/(auth)/forgot-password'
 import { Route as authOauthRouteImport } from './routes/(auth)/oauth'
@@ -32,17 +33,27 @@ import { Route as AuthenticatedSystemSettingsRouteRouteImport } from './routes/_
 import { Route as AboutIndexRouteImport } from './routes/about/index'
 import { Route as AgentDemoIndexRouteImport } from './routes/agent-demo/index'
 import { Route as AgentPlatformIndexRouteImport } from './routes/agent-platform/index'
+import { Route as AgentPlatformAgentsRouteImport } from './routes/agent-platform/agents'
+import { Route as AgentPlatformChatRouteImport } from './routes/agent-platform/chat'
+import { Route as AgentPlatformCollaborationRouteImport } from './routes/agent-platform/collaboration'
+import { Route as AgentPlatformLibraryRouteImport } from './routes/agent-platform/library'
+import { Route as AgentPlatformMcpRouteImport } from './routes/agent-platform/mcp'
 import { Route as AgentPlatformPersonalRouteImport } from './routes/agent-platform/personal'
+import { Route as AgentPlatformSettingsRouteImport } from './routes/agent-platform/settings'
 import { Route as AgentPlatformWorkspacesRouteImport } from './routes/agent-platform/workspaces'
 import { Route as BusinessIndexRouteImport } from './routes/business/index'
 import { Route as ComputeCenterIndexRouteImport } from './routes/compute-center/index'
+import { Route as ComputeMarketIndexRouteImport } from './routes/compute-market/index'
 import { Route as DatasetCenterIndexRouteImport } from './routes/dataset-center/index'
 import { Route as KnowledgeBaseIndexRouteImport } from './routes/knowledge-base/index'
+import { Route as KnowledgeIndexRouteImport } from './routes/knowledge/index'
 import { Route as OauthProviderRouteImport } from './routes/oauth/$provider'
 import { Route as PricingIndexRouteImport } from './routes/pricing/index'
 import { Route as ProductsIndexRouteImport } from './routes/products/index'
 import { Route as ProductsProductIdRouteImport } from './routes/products/$productId'
 import { Route as RankingsIndexRouteImport } from './routes/rankings/index'
+import { Route as ResourcesIndexRouteImport } from './routes/resources/index'
+import { Route as ResourcesKindRouteImport } from './routes/resources/$kind'
 import { Route as SetupIndexRouteImport } from './routes/setup/index'
 import { Route as authUserResetRouteImport } from './routes/(auth)/user/reset'
 import { Route as AuthenticatedChannelsIndexRouteImport } from './routes/_authenticated/channels/index'
@@ -57,6 +68,8 @@ import { Route as AuthenticatedPlaygroundIndexRouteImport } from './routes/_auth
 import { Route as AuthenticatedProfileIndexRouteImport } from './routes/_authenticated/profile/index'
 import { Route as AuthenticatedRedemptionCodesIndexRouteImport } from './routes/_authenticated/redemption-codes/index'
 import { Route as AuthenticatedSecurityIndexRouteImport } from './routes/_authenticated/security/index'
+import { Route as AuthenticatedSiteSettingsIndexRouteImport } from './routes/_authenticated/site-settings/index'
+import { Route as AuthenticatedSitesIndexRouteImport } from './routes/_authenticated/sites/index'
 import { Route as AuthenticatedSubscriptionsIndexRouteImport } from './routes/_authenticated/subscriptions/index'
 import { Route as AuthenticatedSystemInfoIndexRouteImport } from './routes/_authenticated/system-info/index'
 import { Route as AuthenticatedSystemSettingsIndexRouteImport } from './routes/_authenticated/system-settings/index'
@@ -70,6 +83,7 @@ import { Route as AuthenticatedUsersIndexRouteImport } from './routes/_authentic
 import { Route as AuthenticatedWalletIndexRouteImport } from './routes/_authenticated/wallet/index'
 import { Route as AgentPlatformToolsToolRouteImport } from './routes/agent-platform/tools/$tool'
 import { Route as AgentPlatformWWorkspace_idRouteImport } from './routes/agent-platform/w/$workspace_id'
+import { Route as BusinessWWorkspace_idRouteRouteImport } from './routes/business/w/$workspace_id/route'
 import { Route as PricingModelIdIndexRouteImport } from './routes/pricing/$modelId/index'
 import { Route as ProductsAitokenAboutRouteImport } from './routes/products/aitoken/about'
 import { Route as AuthenticatedSystemSettingsAuthIndexRouteImport } from './routes/_authenticated/system-settings/auth/index'
@@ -89,8 +103,18 @@ import { Route as AuthenticatedSystemSettingsSecuritySectionRouteImport } from '
 import { Route as AuthenticatedSystemSettingsSiteIndexRouteImport } from './routes/_authenticated/system-settings/site/index'
 import { Route as AuthenticatedSystemSettingsSiteSectionRouteImport } from './routes/_authenticated/system-settings/site/$section'
 import { Route as AgentPlatformWWorkspace_idAgentsRouteImport } from './routes/agent-platform/w/$workspace_id_/agents'
+import { Route as AgentPlatformWWorkspace_idCollaborationRouteImport } from './routes/agent-platform/w/$workspace_id_/collaboration'
+import { Route as AgentPlatformWWorkspace_idCredentialsRouteImport } from './routes/agent-platform/w/$workspace_id_/credentials'
+import { Route as AgentPlatformWWorkspace_idMcpRouteImport } from './routes/agent-platform/w/$workspace_id_/mcp'
 import { Route as AgentPlatformWWorkspace_idRunsRouteImport } from './routes/agent-platform/w/$workspace_id_/runs'
+import { Route as BusinessWWorkspace_idIndexRouteImport } from './routes/business/w/$workspace_id/index'
+import { Route as BusinessWWorkspace_idApprovalsRouteImport } from './routes/business/w/$workspace_id/approvals'
+import { Route as BusinessWWorkspace_idBountiesRouteImport } from './routes/business/w/$workspace_id/bounties'
+import { Route as BusinessWWorkspace_idDispatchRouteImport } from './routes/business/w/$workspace_id/dispatch'
+import { Route as BusinessWWorkspace_idRunsRouteImport } from './routes/business/w/$workspace_id/runs'
+import { Route as BusinessWWorkspace_idTasksRouteImport } from './routes/business/w/$workspace_id/tasks'
 import { Route as AgentPlatformWWorkspace_idRunsRun_idRouteImport } from './routes/agent-platform/w/$workspace_id_/runs_/$run_id'
+import { Route as AgentPlatformWWorkspace_idAgentsAgent_idIndexRouteImport } from './routes/agent-platform/w/$workspace_id_/agents_/$agent_id/index'
 import { Route as AgentPlatformWWorkspace_idAgentsAgent_idEditRouteImport } from './routes/agent-platform/w/$workspace_id_/agents_/$agent_id/edit'
 import { Route as AgentPlatformWWorkspace_idAgentsAgent_idVersionsRouteImport } from './routes/agent-platform/w/$workspace_id_/agents_/$agent_id/versions'
 
@@ -115,6 +139,11 @@ const AgentPlatformRouteRoute = AgentPlatformRouteRouteImport.update({
 const PrivacyPolicyRoute = PrivacyPolicyRouteImport.update({
   id: '/privacy-policy',
   path: '/privacy-policy',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ResourcesRouteRoute = ResourcesRouteRouteImport.update({
+  id: '/resources',
+  path: '/resources',
   getParentRoute: () => rootRouteImport,
 } as any)
 const UserAgreementRoute = UserAgreementRouteImport.update({
@@ -208,9 +237,40 @@ const AgentPlatformIndexRoute = AgentPlatformIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AgentPlatformRouteRoute,
 } as any)
+const AgentPlatformAgentsRoute = AgentPlatformAgentsRouteImport.update({
+  id: '/agents',
+  path: '/agents',
+  getParentRoute: () => AgentPlatformRouteRoute,
+} as any)
+const AgentPlatformChatRoute = AgentPlatformChatRouteImport.update({
+  id: '/chat',
+  path: '/chat',
+  getParentRoute: () => AgentPlatformRouteRoute,
+} as any)
+const AgentPlatformCollaborationRoute =
+  AgentPlatformCollaborationRouteImport.update({
+    id: '/collaboration',
+    path: '/collaboration',
+    getParentRoute: () => AgentPlatformRouteRoute,
+  } as any)
+const AgentPlatformLibraryRoute = AgentPlatformLibraryRouteImport.update({
+  id: '/library',
+  path: '/library',
+  getParentRoute: () => AgentPlatformRouteRoute,
+} as any)
+const AgentPlatformMcpRoute = AgentPlatformMcpRouteImport.update({
+  id: '/mcp',
+  path: '/mcp',
+  getParentRoute: () => AgentPlatformRouteRoute,
+} as any)
 const AgentPlatformPersonalRoute = AgentPlatformPersonalRouteImport.update({
   id: '/personal',
   path: '/personal',
+  getParentRoute: () => AgentPlatformRouteRoute,
+} as any)
+const AgentPlatformSettingsRoute = AgentPlatformSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
   getParentRoute: () => AgentPlatformRouteRoute,
 } as any)
 const AgentPlatformWorkspacesRoute = AgentPlatformWorkspacesRouteImport.update({
@@ -228,6 +288,11 @@ const ComputeCenterIndexRoute = ComputeCenterIndexRouteImport.update({
   path: '/compute-center/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ComputeMarketIndexRoute = ComputeMarketIndexRouteImport.update({
+  id: '/compute-market/',
+  path: '/compute-market/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const DatasetCenterIndexRoute = DatasetCenterIndexRouteImport.update({
   id: '/dataset-center/',
   path: '/dataset-center/',
@@ -236,6 +301,11 @@ const DatasetCenterIndexRoute = DatasetCenterIndexRouteImport.update({
 const KnowledgeBaseIndexRoute = KnowledgeBaseIndexRouteImport.update({
   id: '/knowledge-base/',
   path: '/knowledge-base/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const KnowledgeIndexRoute = KnowledgeIndexRouteImport.update({
+  id: '/knowledge/',
+  path: '/knowledge/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const OauthProviderRoute = OauthProviderRouteImport.update({
@@ -262,6 +332,16 @@ const RankingsIndexRoute = RankingsIndexRouteImport.update({
   id: '/rankings/',
   path: '/rankings/',
   getParentRoute: () => rootRouteImport,
+} as any)
+const ResourcesIndexRoute = ResourcesIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => ResourcesRouteRoute,
+} as any)
+const ResourcesKindRoute = ResourcesKindRouteImport.update({
+  id: '/$kind',
+  path: '/$kind',
+  getParentRoute: () => ResourcesRouteRoute,
 } as any)
 const SetupIndexRoute = SetupIndexRouteImport.update({
   id: '/setup/',
@@ -343,6 +423,17 @@ const AuthenticatedSecurityIndexRoute =
     path: '/security/',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedSiteSettingsIndexRoute =
+  AuthenticatedSiteSettingsIndexRouteImport.update({
+    id: '/site-settings/',
+    path: '/site-settings/',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedSitesIndexRoute = AuthenticatedSitesIndexRouteImport.update({
+  id: '/sites/',
+  path: '/sites/',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedSubscriptionsIndexRoute =
   AuthenticatedSubscriptionsIndexRouteImport.update({
     id: '/subscriptions/',
@@ -416,6 +507,12 @@ const AgentPlatformWWorkspace_idRoute =
     id: '/w/$workspace_id',
     path: '/w/$workspace_id',
     getParentRoute: () => AgentPlatformRouteRoute,
+  } as any)
+const BusinessWWorkspace_idRouteRoute =
+  BusinessWWorkspace_idRouteRouteImport.update({
+    id: '/business/w/$workspace_id',
+    path: '/business/w/$workspace_id',
+    getParentRoute: () => rootRouteImport,
   } as any)
 const PricingModelIdIndexRoute = PricingModelIdIndexRouteImport.update({
   id: '/pricing/$modelId/',
@@ -529,16 +626,76 @@ const AgentPlatformWWorkspace_idAgentsRoute =
     path: '/w/$workspace_id/agents',
     getParentRoute: () => AgentPlatformRouteRoute,
   } as any)
+const AgentPlatformWWorkspace_idCollaborationRoute =
+  AgentPlatformWWorkspace_idCollaborationRouteImport.update({
+    id: '/w/$workspace_id_/collaboration',
+    path: '/w/$workspace_id/collaboration',
+    getParentRoute: () => AgentPlatformRouteRoute,
+  } as any)
+const AgentPlatformWWorkspace_idCredentialsRoute =
+  AgentPlatformWWorkspace_idCredentialsRouteImport.update({
+    id: '/w/$workspace_id_/credentials',
+    path: '/w/$workspace_id/credentials',
+    getParentRoute: () => AgentPlatformRouteRoute,
+  } as any)
+const AgentPlatformWWorkspace_idMcpRoute =
+  AgentPlatformWWorkspace_idMcpRouteImport.update({
+    id: '/w/$workspace_id_/mcp',
+    path: '/w/$workspace_id/mcp',
+    getParentRoute: () => AgentPlatformRouteRoute,
+  } as any)
 const AgentPlatformWWorkspace_idRunsRoute =
   AgentPlatformWWorkspace_idRunsRouteImport.update({
     id: '/w/$workspace_id_/runs',
     path: '/w/$workspace_id/runs',
     getParentRoute: () => AgentPlatformRouteRoute,
   } as any)
+const BusinessWWorkspace_idIndexRoute =
+  BusinessWWorkspace_idIndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => BusinessWWorkspace_idRouteRoute,
+  } as any)
+const BusinessWWorkspace_idApprovalsRoute =
+  BusinessWWorkspace_idApprovalsRouteImport.update({
+    id: '/approvals',
+    path: '/approvals',
+    getParentRoute: () => BusinessWWorkspace_idRouteRoute,
+  } as any)
+const BusinessWWorkspace_idBountiesRoute =
+  BusinessWWorkspace_idBountiesRouteImport.update({
+    id: '/bounties',
+    path: '/bounties',
+    getParentRoute: () => BusinessWWorkspace_idRouteRoute,
+  } as any)
+const BusinessWWorkspace_idDispatchRoute =
+  BusinessWWorkspace_idDispatchRouteImport.update({
+    id: '/dispatch',
+    path: '/dispatch',
+    getParentRoute: () => BusinessWWorkspace_idRouteRoute,
+  } as any)
+const BusinessWWorkspace_idRunsRoute =
+  BusinessWWorkspace_idRunsRouteImport.update({
+    id: '/runs',
+    path: '/runs',
+    getParentRoute: () => BusinessWWorkspace_idRouteRoute,
+  } as any)
+const BusinessWWorkspace_idTasksRoute =
+  BusinessWWorkspace_idTasksRouteImport.update({
+    id: '/tasks',
+    path: '/tasks',
+    getParentRoute: () => BusinessWWorkspace_idRouteRoute,
+  } as any)
 const AgentPlatformWWorkspace_idRunsRun_idRoute =
   AgentPlatformWWorkspace_idRunsRun_idRouteImport.update({
     id: '/w/$workspace_id_/runs_/$run_id',
     path: '/w/$workspace_id/runs/$run_id',
+    getParentRoute: () => AgentPlatformRouteRoute,
+  } as any)
+const AgentPlatformWWorkspace_idAgentsAgent_idIndexRoute =
+  AgentPlatformWWorkspace_idAgentsAgent_idIndexRouteImport.update({
+    id: '/w/$workspace_id_/agents_/$agent_id/',
+    path: '/w/$workspace_id/agents/$agent_id/',
     getParentRoute: () => AgentPlatformRouteRoute,
   } as any)
 const AgentPlatformWWorkspace_idAgentsAgent_idEditRoute =
@@ -557,6 +714,7 @@ const AgentPlatformWWorkspace_idAgentsAgent_idVersionsRoute =
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/agent-platform': typeof AgentPlatformRouteRouteWithChildren
+  '/resources': typeof ResourcesRouteRouteWithChildren
   '/privacy-policy': typeof PrivacyPolicyRoute
   '/user-agreement': typeof UserAgreementRoute
   '/system-settings': typeof AuthenticatedSystemSettingsRouteRouteWithChildren
@@ -573,21 +731,32 @@ export interface FileRoutesByFullPath {
   '/500': typeof errors500Route
   '/503': typeof errors503Route
   '/chat2link': typeof AuthenticatedChat2linkRoute
+  '/agent-platform/agents': typeof AgentPlatformAgentsRoute
+  '/agent-platform/chat': typeof AgentPlatformChatRoute
+  '/agent-platform/collaboration': typeof AgentPlatformCollaborationRoute
+  '/agent-platform/library': typeof AgentPlatformLibraryRoute
+  '/agent-platform/mcp': typeof AgentPlatformMcpRoute
   '/agent-platform/personal': typeof AgentPlatformPersonalRoute
+  '/agent-platform/settings': typeof AgentPlatformSettingsRoute
   '/agent-platform/workspaces': typeof AgentPlatformWorkspacesRoute
   '/oauth/$provider': typeof OauthProviderRoute
   '/products/$productId': typeof ProductsProductIdRoute
+  '/resources/$kind': typeof ResourcesKindRoute
   '/about/': typeof AboutIndexRoute
   '/agent-demo/': typeof AgentDemoIndexRoute
   '/agent-platform/': typeof AgentPlatformIndexRoute
   '/business/': typeof BusinessIndexRoute
   '/compute-center/': typeof ComputeCenterIndexRoute
+  '/compute-market/': typeof ComputeMarketIndexRoute
   '/dataset-center/': typeof DatasetCenterIndexRoute
   '/knowledge-base/': typeof KnowledgeBaseIndexRoute
+  '/knowledge/': typeof KnowledgeIndexRoute
   '/pricing/': typeof PricingIndexRoute
   '/products/': typeof ProductsIndexRoute
   '/rankings/': typeof RankingsIndexRoute
+  '/resources/': typeof ResourcesIndexRoute
   '/setup/': typeof SetupIndexRoute
+  '/business/w/$workspace_id': typeof BusinessWWorkspace_idRouteRouteWithChildren
   '/user/reset': typeof authUserResetRoute
   '/chat/$chatId': typeof AuthenticatedChatChatIdRoute
   '/dashboard/$section': typeof AuthenticatedDashboardSectionRoute
@@ -606,6 +775,8 @@ export interface FileRoutesByFullPath {
   '/profile/': typeof AuthenticatedProfileIndexRoute
   '/redemption-codes/': typeof AuthenticatedRedemptionCodesIndexRoute
   '/security/': typeof AuthenticatedSecurityIndexRoute
+  '/site-settings/': typeof AuthenticatedSiteSettingsIndexRoute
+  '/sites/': typeof AuthenticatedSitesIndexRoute
   '/subscriptions/': typeof AuthenticatedSubscriptionsIndexRoute
   '/system-info/': typeof AuthenticatedSystemInfoIndexRoute
   '/system-settings/': typeof AuthenticatedSystemSettingsIndexRoute
@@ -625,7 +796,15 @@ export interface FileRoutesByFullPath {
   '/system-settings/security/$section': typeof AuthenticatedSystemSettingsSecuritySectionRoute
   '/system-settings/site/$section': typeof AuthenticatedSystemSettingsSiteSectionRoute
   '/agent-platform/w/$workspace_id/agents': typeof AgentPlatformWWorkspace_idAgentsRoute
+  '/agent-platform/w/$workspace_id/collaboration': typeof AgentPlatformWWorkspace_idCollaborationRoute
+  '/agent-platform/w/$workspace_id/credentials': typeof AgentPlatformWWorkspace_idCredentialsRoute
+  '/agent-platform/w/$workspace_id/mcp': typeof AgentPlatformWWorkspace_idMcpRoute
   '/agent-platform/w/$workspace_id/runs': typeof AgentPlatformWWorkspace_idRunsRoute
+  '/business/w/$workspace_id/approvals': typeof BusinessWWorkspace_idApprovalsRoute
+  '/business/w/$workspace_id/bounties': typeof BusinessWWorkspace_idBountiesRoute
+  '/business/w/$workspace_id/dispatch': typeof BusinessWWorkspace_idDispatchRoute
+  '/business/w/$workspace_id/runs': typeof BusinessWWorkspace_idRunsRoute
+  '/business/w/$workspace_id/tasks': typeof BusinessWWorkspace_idTasksRoute
   '/system-settings/auth/': typeof AuthenticatedSystemSettingsAuthIndexRoute
   '/system-settings/billing/': typeof AuthenticatedSystemSettingsBillingIndexRoute
   '/system-settings/content/': typeof AuthenticatedSystemSettingsContentIndexRoute
@@ -634,9 +813,11 @@ export interface FileRoutesByFullPath {
   '/system-settings/request-policies/': typeof AuthenticatedSystemSettingsRequestPoliciesIndexRoute
   '/system-settings/security/': typeof AuthenticatedSystemSettingsSecurityIndexRoute
   '/system-settings/site/': typeof AuthenticatedSystemSettingsSiteIndexRoute
+  '/business/w/$workspace_id/': typeof BusinessWWorkspace_idIndexRoute
   '/agent-platform/w/$workspace_id/runs/$run_id': typeof AgentPlatformWWorkspace_idRunsRun_idRoute
   '/agent-platform/w/$workspace_id/agents/$agent_id/edit': typeof AgentPlatformWWorkspace_idAgentsAgent_idEditRoute
   '/agent-platform/w/$workspace_id/agents/$agent_id/versions': typeof AgentPlatformWWorkspace_idAgentsAgent_idVersionsRoute
+  '/agent-platform/w/$workspace_id/agents/$agent_id/': typeof AgentPlatformWWorkspace_idAgentsAgent_idIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -655,20 +836,30 @@ export interface FileRoutesByTo {
   '/500': typeof errors500Route
   '/503': typeof errors503Route
   '/chat2link': typeof AuthenticatedChat2linkRoute
+  '/agent-platform/agents': typeof AgentPlatformAgentsRoute
+  '/agent-platform/chat': typeof AgentPlatformChatRoute
+  '/agent-platform/collaboration': typeof AgentPlatformCollaborationRoute
+  '/agent-platform/library': typeof AgentPlatformLibraryRoute
+  '/agent-platform/mcp': typeof AgentPlatformMcpRoute
   '/agent-platform/personal': typeof AgentPlatformPersonalRoute
+  '/agent-platform/settings': typeof AgentPlatformSettingsRoute
   '/agent-platform/workspaces': typeof AgentPlatformWorkspacesRoute
   '/oauth/$provider': typeof OauthProviderRoute
   '/products/$productId': typeof ProductsProductIdRoute
+  '/resources/$kind': typeof ResourcesKindRoute
   '/about': typeof AboutIndexRoute
   '/agent-demo': typeof AgentDemoIndexRoute
   '/agent-platform': typeof AgentPlatformIndexRoute
   '/business': typeof BusinessIndexRoute
   '/compute-center': typeof ComputeCenterIndexRoute
+  '/compute-market': typeof ComputeMarketIndexRoute
   '/dataset-center': typeof DatasetCenterIndexRoute
   '/knowledge-base': typeof KnowledgeBaseIndexRoute
+  '/knowledge': typeof KnowledgeIndexRoute
   '/pricing': typeof PricingIndexRoute
   '/products': typeof ProductsIndexRoute
   '/rankings': typeof RankingsIndexRoute
+  '/resources': typeof ResourcesIndexRoute
   '/setup': typeof SetupIndexRoute
   '/user/reset': typeof authUserResetRoute
   '/chat/$chatId': typeof AuthenticatedChatChatIdRoute
@@ -688,6 +879,8 @@ export interface FileRoutesByTo {
   '/profile': typeof AuthenticatedProfileIndexRoute
   '/redemption-codes': typeof AuthenticatedRedemptionCodesIndexRoute
   '/security': typeof AuthenticatedSecurityIndexRoute
+  '/site-settings': typeof AuthenticatedSiteSettingsIndexRoute
+  '/sites': typeof AuthenticatedSitesIndexRoute
   '/subscriptions': typeof AuthenticatedSubscriptionsIndexRoute
   '/system-info': typeof AuthenticatedSystemInfoIndexRoute
   '/system-settings': typeof AuthenticatedSystemSettingsIndexRoute
@@ -707,7 +900,15 @@ export interface FileRoutesByTo {
   '/system-settings/security/$section': typeof AuthenticatedSystemSettingsSecuritySectionRoute
   '/system-settings/site/$section': typeof AuthenticatedSystemSettingsSiteSectionRoute
   '/agent-platform/w/$workspace_id/agents': typeof AgentPlatformWWorkspace_idAgentsRoute
+  '/agent-platform/w/$workspace_id/collaboration': typeof AgentPlatformWWorkspace_idCollaborationRoute
+  '/agent-platform/w/$workspace_id/credentials': typeof AgentPlatformWWorkspace_idCredentialsRoute
+  '/agent-platform/w/$workspace_id/mcp': typeof AgentPlatformWWorkspace_idMcpRoute
   '/agent-platform/w/$workspace_id/runs': typeof AgentPlatformWWorkspace_idRunsRoute
+  '/business/w/$workspace_id/approvals': typeof BusinessWWorkspace_idApprovalsRoute
+  '/business/w/$workspace_id/bounties': typeof BusinessWWorkspace_idBountiesRoute
+  '/business/w/$workspace_id/dispatch': typeof BusinessWWorkspace_idDispatchRoute
+  '/business/w/$workspace_id/runs': typeof BusinessWWorkspace_idRunsRoute
+  '/business/w/$workspace_id/tasks': typeof BusinessWWorkspace_idTasksRoute
   '/system-settings/auth': typeof AuthenticatedSystemSettingsAuthIndexRoute
   '/system-settings/billing': typeof AuthenticatedSystemSettingsBillingIndexRoute
   '/system-settings/content': typeof AuthenticatedSystemSettingsContentIndexRoute
@@ -716,9 +917,11 @@ export interface FileRoutesByTo {
   '/system-settings/request-policies': typeof AuthenticatedSystemSettingsRequestPoliciesIndexRoute
   '/system-settings/security': typeof AuthenticatedSystemSettingsSecurityIndexRoute
   '/system-settings/site': typeof AuthenticatedSystemSettingsSiteIndexRoute
+  '/business/w/$workspace_id': typeof BusinessWWorkspace_idIndexRoute
   '/agent-platform/w/$workspace_id/runs/$run_id': typeof AgentPlatformWWorkspace_idRunsRun_idRoute
   '/agent-platform/w/$workspace_id/agents/$agent_id/edit': typeof AgentPlatformWWorkspace_idAgentsAgent_idEditRoute
   '/agent-platform/w/$workspace_id/agents/$agent_id/versions': typeof AgentPlatformWWorkspace_idAgentsAgent_idVersionsRoute
+  '/agent-platform/w/$workspace_id/agents/$agent_id': typeof AgentPlatformWWorkspace_idAgentsAgent_idIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -726,6 +929,7 @@ export interface FileRoutesById {
   '/(auth)': typeof authRouteRouteWithChildren
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
   '/agent-platform': typeof AgentPlatformRouteRouteWithChildren
+  '/resources': typeof ResourcesRouteRouteWithChildren
   '/privacy-policy': typeof PrivacyPolicyRoute
   '/user-agreement': typeof UserAgreementRoute
   '/_authenticated/system-settings': typeof AuthenticatedSystemSettingsRouteRouteWithChildren
@@ -742,21 +946,32 @@ export interface FileRoutesById {
   '/(errors)/500': typeof errors500Route
   '/(errors)/503': typeof errors503Route
   '/_authenticated/chat2link': typeof AuthenticatedChat2linkRoute
+  '/agent-platform/agents': typeof AgentPlatformAgentsRoute
+  '/agent-platform/chat': typeof AgentPlatformChatRoute
+  '/agent-platform/collaboration': typeof AgentPlatformCollaborationRoute
+  '/agent-platform/library': typeof AgentPlatformLibraryRoute
+  '/agent-platform/mcp': typeof AgentPlatformMcpRoute
   '/agent-platform/personal': typeof AgentPlatformPersonalRoute
+  '/agent-platform/settings': typeof AgentPlatformSettingsRoute
   '/agent-platform/workspaces': typeof AgentPlatformWorkspacesRoute
   '/oauth/$provider': typeof OauthProviderRoute
   '/products/$productId': typeof ProductsProductIdRoute
+  '/resources/$kind': typeof ResourcesKindRoute
   '/about/': typeof AboutIndexRoute
   '/agent-demo/': typeof AgentDemoIndexRoute
   '/agent-platform/': typeof AgentPlatformIndexRoute
   '/business/': typeof BusinessIndexRoute
   '/compute-center/': typeof ComputeCenterIndexRoute
+  '/compute-market/': typeof ComputeMarketIndexRoute
   '/dataset-center/': typeof DatasetCenterIndexRoute
   '/knowledge-base/': typeof KnowledgeBaseIndexRoute
+  '/knowledge/': typeof KnowledgeIndexRoute
   '/pricing/': typeof PricingIndexRoute
   '/products/': typeof ProductsIndexRoute
   '/rankings/': typeof RankingsIndexRoute
+  '/resources/': typeof ResourcesIndexRoute
   '/setup/': typeof SetupIndexRoute
+  '/business/w/$workspace_id': typeof BusinessWWorkspace_idRouteRouteWithChildren
   '/(auth)/user/reset': typeof authUserResetRoute
   '/_authenticated/chat/$chatId': typeof AuthenticatedChatChatIdRoute
   '/_authenticated/dashboard/$section': typeof AuthenticatedDashboardSectionRoute
@@ -775,6 +990,8 @@ export interface FileRoutesById {
   '/_authenticated/profile/': typeof AuthenticatedProfileIndexRoute
   '/_authenticated/redemption-codes/': typeof AuthenticatedRedemptionCodesIndexRoute
   '/_authenticated/security/': typeof AuthenticatedSecurityIndexRoute
+  '/_authenticated/site-settings/': typeof AuthenticatedSiteSettingsIndexRoute
+  '/_authenticated/sites/': typeof AuthenticatedSitesIndexRoute
   '/_authenticated/subscriptions/': typeof AuthenticatedSubscriptionsIndexRoute
   '/_authenticated/system-info/': typeof AuthenticatedSystemInfoIndexRoute
   '/_authenticated/system-settings/': typeof AuthenticatedSystemSettingsIndexRoute
@@ -794,7 +1011,15 @@ export interface FileRoutesById {
   '/_authenticated/system-settings/security/$section': typeof AuthenticatedSystemSettingsSecuritySectionRoute
   '/_authenticated/system-settings/site/$section': typeof AuthenticatedSystemSettingsSiteSectionRoute
   '/agent-platform/w/$workspace_id_/agents': typeof AgentPlatformWWorkspace_idAgentsRoute
+  '/agent-platform/w/$workspace_id_/collaboration': typeof AgentPlatformWWorkspace_idCollaborationRoute
+  '/agent-platform/w/$workspace_id_/credentials': typeof AgentPlatformWWorkspace_idCredentialsRoute
+  '/agent-platform/w/$workspace_id_/mcp': typeof AgentPlatformWWorkspace_idMcpRoute
   '/agent-platform/w/$workspace_id_/runs': typeof AgentPlatformWWorkspace_idRunsRoute
+  '/business/w/$workspace_id/approvals': typeof BusinessWWorkspace_idApprovalsRoute
+  '/business/w/$workspace_id/bounties': typeof BusinessWWorkspace_idBountiesRoute
+  '/business/w/$workspace_id/dispatch': typeof BusinessWWorkspace_idDispatchRoute
+  '/business/w/$workspace_id/runs': typeof BusinessWWorkspace_idRunsRoute
+  '/business/w/$workspace_id/tasks': typeof BusinessWWorkspace_idTasksRoute
   '/_authenticated/system-settings/auth/': typeof AuthenticatedSystemSettingsAuthIndexRoute
   '/_authenticated/system-settings/billing/': typeof AuthenticatedSystemSettingsBillingIndexRoute
   '/_authenticated/system-settings/content/': typeof AuthenticatedSystemSettingsContentIndexRoute
@@ -803,15 +1028,18 @@ export interface FileRoutesById {
   '/_authenticated/system-settings/request-policies/': typeof AuthenticatedSystemSettingsRequestPoliciesIndexRoute
   '/_authenticated/system-settings/security/': typeof AuthenticatedSystemSettingsSecurityIndexRoute
   '/_authenticated/system-settings/site/': typeof AuthenticatedSystemSettingsSiteIndexRoute
+  '/business/w/$workspace_id/': typeof BusinessWWorkspace_idIndexRoute
   '/agent-platform/w/$workspace_id_/runs_/$run_id': typeof AgentPlatformWWorkspace_idRunsRun_idRoute
   '/agent-platform/w/$workspace_id_/agents_/$agent_id/edit': typeof AgentPlatformWWorkspace_idAgentsAgent_idEditRoute
   '/agent-platform/w/$workspace_id_/agents_/$agent_id/versions': typeof AgentPlatformWWorkspace_idAgentsAgent_idVersionsRoute
+  '/agent-platform/w/$workspace_id_/agents_/$agent_id/': typeof AgentPlatformWWorkspace_idAgentsAgent_idIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
     | '/agent-platform'
+    | '/resources'
     | '/privacy-policy'
     | '/user-agreement'
     | '/system-settings'
@@ -828,21 +1056,32 @@ export interface FileRouteTypes {
     | '/500'
     | '/503'
     | '/chat2link'
+    | '/agent-platform/agents'
+    | '/agent-platform/chat'
+    | '/agent-platform/collaboration'
+    | '/agent-platform/library'
+    | '/agent-platform/mcp'
     | '/agent-platform/personal'
+    | '/agent-platform/settings'
     | '/agent-platform/workspaces'
     | '/oauth/$provider'
     | '/products/$productId'
+    | '/resources/$kind'
     | '/about/'
     | '/agent-demo/'
     | '/agent-platform/'
     | '/business/'
     | '/compute-center/'
+    | '/compute-market/'
     | '/dataset-center/'
     | '/knowledge-base/'
+    | '/knowledge/'
     | '/pricing/'
     | '/products/'
     | '/rankings/'
+    | '/resources/'
     | '/setup/'
+    | '/business/w/$workspace_id'
     | '/user/reset'
     | '/chat/$chatId'
     | '/dashboard/$section'
@@ -861,6 +1100,8 @@ export interface FileRouteTypes {
     | '/profile/'
     | '/redemption-codes/'
     | '/security/'
+    | '/site-settings/'
+    | '/sites/'
     | '/subscriptions/'
     | '/system-info/'
     | '/system-settings/'
@@ -880,7 +1121,15 @@ export interface FileRouteTypes {
     | '/system-settings/security/$section'
     | '/system-settings/site/$section'
     | '/agent-platform/w/$workspace_id/agents'
+    | '/agent-platform/w/$workspace_id/collaboration'
+    | '/agent-platform/w/$workspace_id/credentials'
+    | '/agent-platform/w/$workspace_id/mcp'
     | '/agent-platform/w/$workspace_id/runs'
+    | '/business/w/$workspace_id/approvals'
+    | '/business/w/$workspace_id/bounties'
+    | '/business/w/$workspace_id/dispatch'
+    | '/business/w/$workspace_id/runs'
+    | '/business/w/$workspace_id/tasks'
     | '/system-settings/auth/'
     | '/system-settings/billing/'
     | '/system-settings/content/'
@@ -889,9 +1138,11 @@ export interface FileRouteTypes {
     | '/system-settings/request-policies/'
     | '/system-settings/security/'
     | '/system-settings/site/'
+    | '/business/w/$workspace_id/'
     | '/agent-platform/w/$workspace_id/runs/$run_id'
     | '/agent-platform/w/$workspace_id/agents/$agent_id/edit'
     | '/agent-platform/w/$workspace_id/agents/$agent_id/versions'
+    | '/agent-platform/w/$workspace_id/agents/$agent_id/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -910,20 +1161,30 @@ export interface FileRouteTypes {
     | '/500'
     | '/503'
     | '/chat2link'
+    | '/agent-platform/agents'
+    | '/agent-platform/chat'
+    | '/agent-platform/collaboration'
+    | '/agent-platform/library'
+    | '/agent-platform/mcp'
     | '/agent-platform/personal'
+    | '/agent-platform/settings'
     | '/agent-platform/workspaces'
     | '/oauth/$provider'
     | '/products/$productId'
+    | '/resources/$kind'
     | '/about'
     | '/agent-demo'
     | '/agent-platform'
     | '/business'
     | '/compute-center'
+    | '/compute-market'
     | '/dataset-center'
     | '/knowledge-base'
+    | '/knowledge'
     | '/pricing'
     | '/products'
     | '/rankings'
+    | '/resources'
     | '/setup'
     | '/user/reset'
     | '/chat/$chatId'
@@ -943,6 +1204,8 @@ export interface FileRouteTypes {
     | '/profile'
     | '/redemption-codes'
     | '/security'
+    | '/site-settings'
+    | '/sites'
     | '/subscriptions'
     | '/system-info'
     | '/system-settings'
@@ -962,7 +1225,15 @@ export interface FileRouteTypes {
     | '/system-settings/security/$section'
     | '/system-settings/site/$section'
     | '/agent-platform/w/$workspace_id/agents'
+    | '/agent-platform/w/$workspace_id/collaboration'
+    | '/agent-platform/w/$workspace_id/credentials'
+    | '/agent-platform/w/$workspace_id/mcp'
     | '/agent-platform/w/$workspace_id/runs'
+    | '/business/w/$workspace_id/approvals'
+    | '/business/w/$workspace_id/bounties'
+    | '/business/w/$workspace_id/dispatch'
+    | '/business/w/$workspace_id/runs'
+    | '/business/w/$workspace_id/tasks'
     | '/system-settings/auth'
     | '/system-settings/billing'
     | '/system-settings/content'
@@ -971,15 +1242,18 @@ export interface FileRouteTypes {
     | '/system-settings/request-policies'
     | '/system-settings/security'
     | '/system-settings/site'
+    | '/business/w/$workspace_id'
     | '/agent-platform/w/$workspace_id/runs/$run_id'
     | '/agent-platform/w/$workspace_id/agents/$agent_id/edit'
     | '/agent-platform/w/$workspace_id/agents/$agent_id/versions'
+    | '/agent-platform/w/$workspace_id/agents/$agent_id'
   id:
     | '__root__'
     | '/'
     | '/(auth)'
     | '/_authenticated'
     | '/agent-platform'
+    | '/resources'
     | '/privacy-policy'
     | '/user-agreement'
     | '/_authenticated/system-settings'
@@ -996,21 +1270,32 @@ export interface FileRouteTypes {
     | '/(errors)/500'
     | '/(errors)/503'
     | '/_authenticated/chat2link'
+    | '/agent-platform/agents'
+    | '/agent-platform/chat'
+    | '/agent-platform/collaboration'
+    | '/agent-platform/library'
+    | '/agent-platform/mcp'
     | '/agent-platform/personal'
+    | '/agent-platform/settings'
     | '/agent-platform/workspaces'
     | '/oauth/$provider'
     | '/products/$productId'
+    | '/resources/$kind'
     | '/about/'
     | '/agent-demo/'
     | '/agent-platform/'
     | '/business/'
     | '/compute-center/'
+    | '/compute-market/'
     | '/dataset-center/'
     | '/knowledge-base/'
+    | '/knowledge/'
     | '/pricing/'
     | '/products/'
     | '/rankings/'
+    | '/resources/'
     | '/setup/'
+    | '/business/w/$workspace_id'
     | '/(auth)/user/reset'
     | '/_authenticated/chat/$chatId'
     | '/_authenticated/dashboard/$section'
@@ -1029,6 +1314,8 @@ export interface FileRouteTypes {
     | '/_authenticated/profile/'
     | '/_authenticated/redemption-codes/'
     | '/_authenticated/security/'
+    | '/_authenticated/site-settings/'
+    | '/_authenticated/sites/'
     | '/_authenticated/subscriptions/'
     | '/_authenticated/system-info/'
     | '/_authenticated/system-settings/'
@@ -1048,7 +1335,15 @@ export interface FileRouteTypes {
     | '/_authenticated/system-settings/security/$section'
     | '/_authenticated/system-settings/site/$section'
     | '/agent-platform/w/$workspace_id_/agents'
+    | '/agent-platform/w/$workspace_id_/collaboration'
+    | '/agent-platform/w/$workspace_id_/credentials'
+    | '/agent-platform/w/$workspace_id_/mcp'
     | '/agent-platform/w/$workspace_id_/runs'
+    | '/business/w/$workspace_id/approvals'
+    | '/business/w/$workspace_id/bounties'
+    | '/business/w/$workspace_id/dispatch'
+    | '/business/w/$workspace_id/runs'
+    | '/business/w/$workspace_id/tasks'
     | '/_authenticated/system-settings/auth/'
     | '/_authenticated/system-settings/billing/'
     | '/_authenticated/system-settings/content/'
@@ -1057,9 +1352,11 @@ export interface FileRouteTypes {
     | '/_authenticated/system-settings/request-policies/'
     | '/_authenticated/system-settings/security/'
     | '/_authenticated/system-settings/site/'
+    | '/business/w/$workspace_id/'
     | '/agent-platform/w/$workspace_id_/runs_/$run_id'
     | '/agent-platform/w/$workspace_id_/agents_/$agent_id/edit'
     | '/agent-platform/w/$workspace_id_/agents_/$agent_id/versions'
+    | '/agent-platform/w/$workspace_id_/agents_/$agent_id/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -1067,6 +1364,7 @@ export interface RootRouteChildren {
   authRouteRoute: typeof authRouteRouteWithChildren
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AgentPlatformRouteRoute: typeof AgentPlatformRouteRouteWithChildren
+  ResourcesRouteRoute: typeof ResourcesRouteRouteWithChildren
   PrivacyPolicyRoute: typeof PrivacyPolicyRoute
   UserAgreementRoute: typeof UserAgreementRoute
   errors401Route: typeof errors401Route
@@ -1080,12 +1378,15 @@ export interface RootRouteChildren {
   AgentDemoIndexRoute: typeof AgentDemoIndexRoute
   BusinessIndexRoute: typeof BusinessIndexRoute
   ComputeCenterIndexRoute: typeof ComputeCenterIndexRoute
+  ComputeMarketIndexRoute: typeof ComputeMarketIndexRoute
   DatasetCenterIndexRoute: typeof DatasetCenterIndexRoute
   KnowledgeBaseIndexRoute: typeof KnowledgeBaseIndexRoute
+  KnowledgeIndexRoute: typeof KnowledgeIndexRoute
   PricingIndexRoute: typeof PricingIndexRoute
   ProductsIndexRoute: typeof ProductsIndexRoute
   RankingsIndexRoute: typeof RankingsIndexRoute
   SetupIndexRoute: typeof SetupIndexRoute
+  BusinessWWorkspace_idRouteRoute: typeof BusinessWWorkspace_idRouteRouteWithChildren
   ProductsAitokenAboutRoute: typeof ProductsAitokenAboutRoute
   PricingModelIdIndexRoute: typeof PricingModelIdIndexRoute
 }
@@ -1125,6 +1426,13 @@ declare module '@tanstack/react-router' {
       path: '/privacy-policy'
       fullPath: '/privacy-policy'
       preLoaderRoute: typeof PrivacyPolicyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/resources': {
+      id: '/resources'
+      path: '/resources'
+      fullPath: '/resources'
+      preLoaderRoute: typeof ResourcesRouteRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/user-agreement': {
@@ -1253,11 +1561,53 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AgentPlatformIndexRouteImport
       parentRoute: typeof AgentPlatformRouteRoute
     }
+    '/agent-platform/agents': {
+      id: '/agent-platform/agents'
+      path: '/agents'
+      fullPath: '/agent-platform/agents'
+      preLoaderRoute: typeof AgentPlatformAgentsRouteImport
+      parentRoute: typeof AgentPlatformRouteRoute
+    }
+    '/agent-platform/chat': {
+      id: '/agent-platform/chat'
+      path: '/chat'
+      fullPath: '/agent-platform/chat'
+      preLoaderRoute: typeof AgentPlatformChatRouteImport
+      parentRoute: typeof AgentPlatformRouteRoute
+    }
+    '/agent-platform/collaboration': {
+      id: '/agent-platform/collaboration'
+      path: '/collaboration'
+      fullPath: '/agent-platform/collaboration'
+      preLoaderRoute: typeof AgentPlatformCollaborationRouteImport
+      parentRoute: typeof AgentPlatformRouteRoute
+    }
+    '/agent-platform/library': {
+      id: '/agent-platform/library'
+      path: '/library'
+      fullPath: '/agent-platform/library'
+      preLoaderRoute: typeof AgentPlatformLibraryRouteImport
+      parentRoute: typeof AgentPlatformRouteRoute
+    }
+    '/agent-platform/mcp': {
+      id: '/agent-platform/mcp'
+      path: '/mcp'
+      fullPath: '/agent-platform/mcp'
+      preLoaderRoute: typeof AgentPlatformMcpRouteImport
+      parentRoute: typeof AgentPlatformRouteRoute
+    }
     '/agent-platform/personal': {
       id: '/agent-platform/personal'
       path: '/personal'
       fullPath: '/agent-platform/personal'
       preLoaderRoute: typeof AgentPlatformPersonalRouteImport
+      parentRoute: typeof AgentPlatformRouteRoute
+    }
+    '/agent-platform/settings': {
+      id: '/agent-platform/settings'
+      path: '/settings'
+      fullPath: '/agent-platform/settings'
+      preLoaderRoute: typeof AgentPlatformSettingsRouteImport
       parentRoute: typeof AgentPlatformRouteRoute
     }
     '/agent-platform/workspaces': {
@@ -1281,6 +1631,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ComputeCenterIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/compute-market/': {
+      id: '/compute-market/'
+      path: '/compute-market'
+      fullPath: '/compute-market/'
+      preLoaderRoute: typeof ComputeMarketIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/dataset-center/': {
       id: '/dataset-center/'
       path: '/dataset-center'
@@ -1293,6 +1650,13 @@ declare module '@tanstack/react-router' {
       path: '/knowledge-base'
       fullPath: '/knowledge-base/'
       preLoaderRoute: typeof KnowledgeBaseIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/knowledge/': {
+      id: '/knowledge/'
+      path: '/knowledge'
+      fullPath: '/knowledge/'
+      preLoaderRoute: typeof KnowledgeIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/oauth/$provider': {
@@ -1329,6 +1693,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/rankings/'
       preLoaderRoute: typeof RankingsIndexRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/resources/': {
+      id: '/resources/'
+      path: '/'
+      fullPath: '/resources/'
+      preLoaderRoute: typeof ResourcesIndexRouteImport
+      parentRoute: typeof ResourcesRouteRoute
+    }
+    '/resources/$kind': {
+      id: '/resources/$kind'
+      path: '/$kind'
+      fullPath: '/resources/$kind'
+      preLoaderRoute: typeof ResourcesKindRouteImport
+      parentRoute: typeof ResourcesRouteRoute
     }
     '/setup/': {
       id: '/setup/'
@@ -1428,6 +1806,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedSecurityIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/site-settings/': {
+      id: '/_authenticated/site-settings/'
+      path: '/site-settings'
+      fullPath: '/site-settings/'
+      preLoaderRoute: typeof AuthenticatedSiteSettingsIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/sites/': {
+      id: '/_authenticated/sites/'
+      path: '/sites'
+      fullPath: '/sites/'
+      preLoaderRoute: typeof AuthenticatedSitesIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/subscriptions/': {
       id: '/_authenticated/subscriptions/'
       path: '/subscriptions'
@@ -1518,6 +1910,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/agent-platform/w/$workspace_id'
       preLoaderRoute: typeof AgentPlatformWWorkspace_idRouteImport
       parentRoute: typeof AgentPlatformRouteRoute
+    }
+    '/business/w/$workspace_id': {
+      id: '/business/w/$workspace_id'
+      path: '/business/w/$workspace_id'
+      fullPath: '/business/w/$workspace_id'
+      preLoaderRoute: typeof BusinessWWorkspace_idRouteRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/pricing/$modelId/': {
       id: '/pricing/$modelId/'
@@ -1652,6 +2051,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AgentPlatformWWorkspace_idAgentsRouteImport
       parentRoute: typeof AgentPlatformRouteRoute
     }
+    '/agent-platform/w/$workspace_id_/collaboration': {
+      id: '/agent-platform/w/$workspace_id_/collaboration'
+      path: '/w/$workspace_id/collaboration'
+      fullPath: '/agent-platform/w/$workspace_id/collaboration'
+      preLoaderRoute: typeof AgentPlatformWWorkspace_idCollaborationRouteImport
+      parentRoute: typeof AgentPlatformRouteRoute
+    }
+    '/agent-platform/w/$workspace_id_/credentials': {
+      id: '/agent-platform/w/$workspace_id_/credentials'
+      path: '/w/$workspace_id/credentials'
+      fullPath: '/agent-platform/w/$workspace_id/credentials'
+      preLoaderRoute: typeof AgentPlatformWWorkspace_idCredentialsRouteImport
+      parentRoute: typeof AgentPlatformRouteRoute
+    }
+    '/agent-platform/w/$workspace_id_/mcp': {
+      id: '/agent-platform/w/$workspace_id_/mcp'
+      path: '/w/$workspace_id/mcp'
+      fullPath: '/agent-platform/w/$workspace_id/mcp'
+      preLoaderRoute: typeof AgentPlatformWWorkspace_idMcpRouteImport
+      parentRoute: typeof AgentPlatformRouteRoute
+    }
     '/agent-platform/w/$workspace_id_/runs': {
       id: '/agent-platform/w/$workspace_id_/runs'
       path: '/w/$workspace_id/runs'
@@ -1659,11 +2079,60 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AgentPlatformWWorkspace_idRunsRouteImport
       parentRoute: typeof AgentPlatformRouteRoute
     }
+    '/business/w/$workspace_id/': {
+      id: '/business/w/$workspace_id/'
+      path: '/'
+      fullPath: '/business/w/$workspace_id/'
+      preLoaderRoute: typeof BusinessWWorkspace_idIndexRouteImport
+      parentRoute: typeof BusinessWWorkspace_idRouteRoute
+    }
+    '/business/w/$workspace_id/approvals': {
+      id: '/business/w/$workspace_id/approvals'
+      path: '/approvals'
+      fullPath: '/business/w/$workspace_id/approvals'
+      preLoaderRoute: typeof BusinessWWorkspace_idApprovalsRouteImport
+      parentRoute: typeof BusinessWWorkspace_idRouteRoute
+    }
+    '/business/w/$workspace_id/bounties': {
+      id: '/business/w/$workspace_id/bounties'
+      path: '/bounties'
+      fullPath: '/business/w/$workspace_id/bounties'
+      preLoaderRoute: typeof BusinessWWorkspace_idBountiesRouteImport
+      parentRoute: typeof BusinessWWorkspace_idRouteRoute
+    }
+    '/business/w/$workspace_id/dispatch': {
+      id: '/business/w/$workspace_id/dispatch'
+      path: '/dispatch'
+      fullPath: '/business/w/$workspace_id/dispatch'
+      preLoaderRoute: typeof BusinessWWorkspace_idDispatchRouteImport
+      parentRoute: typeof BusinessWWorkspace_idRouteRoute
+    }
+    '/business/w/$workspace_id/runs': {
+      id: '/business/w/$workspace_id/runs'
+      path: '/runs'
+      fullPath: '/business/w/$workspace_id/runs'
+      preLoaderRoute: typeof BusinessWWorkspace_idRunsRouteImport
+      parentRoute: typeof BusinessWWorkspace_idRouteRoute
+    }
+    '/business/w/$workspace_id/tasks': {
+      id: '/business/w/$workspace_id/tasks'
+      path: '/tasks'
+      fullPath: '/business/w/$workspace_id/tasks'
+      preLoaderRoute: typeof BusinessWWorkspace_idTasksRouteImport
+      parentRoute: typeof BusinessWWorkspace_idRouteRoute
+    }
     '/agent-platform/w/$workspace_id_/runs_/$run_id': {
       id: '/agent-platform/w/$workspace_id_/runs_/$run_id'
       path: '/w/$workspace_id/runs/$run_id'
       fullPath: '/agent-platform/w/$workspace_id/runs/$run_id'
       preLoaderRoute: typeof AgentPlatformWWorkspace_idRunsRun_idRouteImport
+      parentRoute: typeof AgentPlatformRouteRoute
+    }
+    '/agent-platform/w/$workspace_id_/agents_/$agent_id/': {
+      id: '/agent-platform/w/$workspace_id_/agents_/$agent_id/'
+      path: '/w/$workspace_id/agents/$agent_id'
+      fullPath: '/agent-platform/w/$workspace_id/agents/$agent_id/'
+      preLoaderRoute: typeof AgentPlatformWWorkspace_idAgentsAgent_idIndexRouteImport
       parentRoute: typeof AgentPlatformRouteRoute
     }
     '/agent-platform/w/$workspace_id_/agents_/$agent_id/edit': {
@@ -1789,6 +2258,8 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedProfileIndexRoute: typeof AuthenticatedProfileIndexRoute
   AuthenticatedRedemptionCodesIndexRoute: typeof AuthenticatedRedemptionCodesIndexRoute
   AuthenticatedSecurityIndexRoute: typeof AuthenticatedSecurityIndexRoute
+  AuthenticatedSiteSettingsIndexRoute: typeof AuthenticatedSiteSettingsIndexRoute
+  AuthenticatedSitesIndexRoute: typeof AuthenticatedSitesIndexRoute
   AuthenticatedSubscriptionsIndexRoute: typeof AuthenticatedSubscriptionsIndexRoute
   AuthenticatedSystemInfoIndexRoute: typeof AuthenticatedSystemInfoIndexRoute
   AuthenticatedTaskPluginsIndexRoute: typeof AuthenticatedTaskPluginsIndexRoute
@@ -1818,6 +2289,8 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedRedemptionCodesIndexRoute:
     AuthenticatedRedemptionCodesIndexRoute,
   AuthenticatedSecurityIndexRoute: AuthenticatedSecurityIndexRoute,
+  AuthenticatedSiteSettingsIndexRoute: AuthenticatedSiteSettingsIndexRoute,
+  AuthenticatedSitesIndexRoute: AuthenticatedSitesIndexRoute,
   AuthenticatedSubscriptionsIndexRoute: AuthenticatedSubscriptionsIndexRoute,
   AuthenticatedSystemInfoIndexRoute: AuthenticatedSystemInfoIndexRoute,
   AuthenticatedTaskPluginsIndexRoute: AuthenticatedTaskPluginsIndexRoute,
@@ -1832,25 +2305,46 @@ const AuthenticatedRouteRouteWithChildren =
   AuthenticatedRouteRoute._addFileChildren(AuthenticatedRouteRouteChildren)
 
 interface AgentPlatformRouteRouteChildren {
+  AgentPlatformAgentsRoute: typeof AgentPlatformAgentsRoute
+  AgentPlatformChatRoute: typeof AgentPlatformChatRoute
+  AgentPlatformCollaborationRoute: typeof AgentPlatformCollaborationRoute
+  AgentPlatformLibraryRoute: typeof AgentPlatformLibraryRoute
+  AgentPlatformMcpRoute: typeof AgentPlatformMcpRoute
   AgentPlatformPersonalRoute: typeof AgentPlatformPersonalRoute
+  AgentPlatformSettingsRoute: typeof AgentPlatformSettingsRoute
   AgentPlatformWorkspacesRoute: typeof AgentPlatformWorkspacesRoute
   AgentPlatformIndexRoute: typeof AgentPlatformIndexRoute
   AgentPlatformToolsToolRoute: typeof AgentPlatformToolsToolRoute
   AgentPlatformWWorkspace_idRoute: typeof AgentPlatformWWorkspace_idRoute
   AgentPlatformWWorkspace_idAgentsRoute: typeof AgentPlatformWWorkspace_idAgentsRoute
+  AgentPlatformWWorkspace_idCollaborationRoute: typeof AgentPlatformWWorkspace_idCollaborationRoute
+  AgentPlatformWWorkspace_idCredentialsRoute: typeof AgentPlatformWWorkspace_idCredentialsRoute
+  AgentPlatformWWorkspace_idMcpRoute: typeof AgentPlatformWWorkspace_idMcpRoute
   AgentPlatformWWorkspace_idRunsRoute: typeof AgentPlatformWWorkspace_idRunsRoute
   AgentPlatformWWorkspace_idRunsRun_idRoute: typeof AgentPlatformWWorkspace_idRunsRun_idRoute
   AgentPlatformWWorkspace_idAgentsAgent_idEditRoute: typeof AgentPlatformWWorkspace_idAgentsAgent_idEditRoute
   AgentPlatformWWorkspace_idAgentsAgent_idVersionsRoute: typeof AgentPlatformWWorkspace_idAgentsAgent_idVersionsRoute
+  AgentPlatformWWorkspace_idAgentsAgent_idIndexRoute: typeof AgentPlatformWWorkspace_idAgentsAgent_idIndexRoute
 }
 
 const AgentPlatformRouteRouteChildren: AgentPlatformRouteRouteChildren = {
+  AgentPlatformAgentsRoute: AgentPlatformAgentsRoute,
+  AgentPlatformChatRoute: AgentPlatformChatRoute,
+  AgentPlatformCollaborationRoute: AgentPlatformCollaborationRoute,
+  AgentPlatformLibraryRoute: AgentPlatformLibraryRoute,
+  AgentPlatformMcpRoute: AgentPlatformMcpRoute,
   AgentPlatformPersonalRoute: AgentPlatformPersonalRoute,
+  AgentPlatformSettingsRoute: AgentPlatformSettingsRoute,
   AgentPlatformWorkspacesRoute: AgentPlatformWorkspacesRoute,
   AgentPlatformIndexRoute: AgentPlatformIndexRoute,
   AgentPlatformToolsToolRoute: AgentPlatformToolsToolRoute,
   AgentPlatformWWorkspace_idRoute: AgentPlatformWWorkspace_idRoute,
   AgentPlatformWWorkspace_idAgentsRoute: AgentPlatformWWorkspace_idAgentsRoute,
+  AgentPlatformWWorkspace_idCollaborationRoute:
+    AgentPlatformWWorkspace_idCollaborationRoute,
+  AgentPlatformWWorkspace_idCredentialsRoute:
+    AgentPlatformWWorkspace_idCredentialsRoute,
+  AgentPlatformWWorkspace_idMcpRoute: AgentPlatformWWorkspace_idMcpRoute,
   AgentPlatformWWorkspace_idRunsRoute: AgentPlatformWWorkspace_idRunsRoute,
   AgentPlatformWWorkspace_idRunsRun_idRoute:
     AgentPlatformWWorkspace_idRunsRun_idRoute,
@@ -1858,16 +2352,57 @@ const AgentPlatformRouteRouteChildren: AgentPlatformRouteRouteChildren = {
     AgentPlatformWWorkspace_idAgentsAgent_idEditRoute,
   AgentPlatformWWorkspace_idAgentsAgent_idVersionsRoute:
     AgentPlatformWWorkspace_idAgentsAgent_idVersionsRoute,
+  AgentPlatformWWorkspace_idAgentsAgent_idIndexRoute:
+    AgentPlatformWWorkspace_idAgentsAgent_idIndexRoute,
 }
 
 const AgentPlatformRouteRouteWithChildren =
   AgentPlatformRouteRoute._addFileChildren(AgentPlatformRouteRouteChildren)
+
+interface ResourcesRouteRouteChildren {
+  ResourcesKindRoute: typeof ResourcesKindRoute
+  ResourcesIndexRoute: typeof ResourcesIndexRoute
+}
+
+const ResourcesRouteRouteChildren: ResourcesRouteRouteChildren = {
+  ResourcesKindRoute: ResourcesKindRoute,
+  ResourcesIndexRoute: ResourcesIndexRoute,
+}
+
+const ResourcesRouteRouteWithChildren = ResourcesRouteRoute._addFileChildren(
+  ResourcesRouteRouteChildren,
+)
+
+interface BusinessWWorkspace_idRouteRouteChildren {
+  BusinessWWorkspace_idApprovalsRoute: typeof BusinessWWorkspace_idApprovalsRoute
+  BusinessWWorkspace_idBountiesRoute: typeof BusinessWWorkspace_idBountiesRoute
+  BusinessWWorkspace_idDispatchRoute: typeof BusinessWWorkspace_idDispatchRoute
+  BusinessWWorkspace_idRunsRoute: typeof BusinessWWorkspace_idRunsRoute
+  BusinessWWorkspace_idTasksRoute: typeof BusinessWWorkspace_idTasksRoute
+  BusinessWWorkspace_idIndexRoute: typeof BusinessWWorkspace_idIndexRoute
+}
+
+const BusinessWWorkspace_idRouteRouteChildren: BusinessWWorkspace_idRouteRouteChildren =
+  {
+    BusinessWWorkspace_idApprovalsRoute: BusinessWWorkspace_idApprovalsRoute,
+    BusinessWWorkspace_idBountiesRoute: BusinessWWorkspace_idBountiesRoute,
+    BusinessWWorkspace_idDispatchRoute: BusinessWWorkspace_idDispatchRoute,
+    BusinessWWorkspace_idRunsRoute: BusinessWWorkspace_idRunsRoute,
+    BusinessWWorkspace_idTasksRoute: BusinessWWorkspace_idTasksRoute,
+    BusinessWWorkspace_idIndexRoute: BusinessWWorkspace_idIndexRoute,
+  }
+
+const BusinessWWorkspace_idRouteRouteWithChildren =
+  BusinessWWorkspace_idRouteRoute._addFileChildren(
+    BusinessWWorkspace_idRouteRouteChildren,
+  )
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   authRouteRoute: authRouteRouteWithChildren,
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AgentPlatformRouteRoute: AgentPlatformRouteRouteWithChildren,
+  ResourcesRouteRoute: ResourcesRouteRouteWithChildren,
   PrivacyPolicyRoute: PrivacyPolicyRoute,
   UserAgreementRoute: UserAgreementRoute,
   errors401Route: errors401Route,
@@ -1881,12 +2416,15 @@ const rootRouteChildren: RootRouteChildren = {
   AgentDemoIndexRoute: AgentDemoIndexRoute,
   BusinessIndexRoute: BusinessIndexRoute,
   ComputeCenterIndexRoute: ComputeCenterIndexRoute,
+  ComputeMarketIndexRoute: ComputeMarketIndexRoute,
   DatasetCenterIndexRoute: DatasetCenterIndexRoute,
   KnowledgeBaseIndexRoute: KnowledgeBaseIndexRoute,
+  KnowledgeIndexRoute: KnowledgeIndexRoute,
   PricingIndexRoute: PricingIndexRoute,
   ProductsIndexRoute: ProductsIndexRoute,
   RankingsIndexRoute: RankingsIndexRoute,
   SetupIndexRoute: SetupIndexRoute,
+  BusinessWWorkspace_idRouteRoute: BusinessWWorkspace_idRouteRouteWithChildren,
   ProductsAitokenAboutRoute: ProductsAitokenAboutRoute,
   PricingModelIdIndexRoute: PricingModelIdIndexRoute,
 }
