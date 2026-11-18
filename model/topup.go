@@ -20,12 +20,12 @@ type TopUp struct {
 	TradeNo         string  `json:"trade_no" gorm:"unique;type:varchar(255);index"`
 	PaymentMethod   string  `json:"payment_method" gorm:"type:varchar(50)"`
 	PaymentProvider string  `json:"payment_provider" gorm:"type:varchar(50);default:''"`
-	// TeamId > 0 credits the team wallet instead of the purchaser's personal
-	// wallet on completion (team pay-as-you-go top-up).
-	TeamId     int    `json:"team_id" gorm:"index;default:0"`
-	CreateTime int64  `json:"create_time"`
-	CompleteTime    int64  `json:"complete_time"`
-	Status          string `json:"status"`
+	// TeamId preserves historical orders. Late payments credit the team owner's
+	// personal wallet; new top-ups must use the personal wallet.
+	TeamId       int    `json:"team_id" gorm:"index;default:0"`
+	CreateTime   int64  `json:"create_time"`
+	CompleteTime int64  `json:"complete_time"`
+	Status       string `json:"status"`
 }
 
 const (
@@ -119,10 +119,8 @@ func creditTopUpQuota(tx *gorm.DB, userId int, creditedQuota int, updates map[st
 	return ErrTopUpQuotaLimitExceeded
 }
 
-
-// applyTopUpCredit routes credited quota to the team wallet when the top-up
-// targets a team (TeamId > 0), otherwise to the personal wallet with the
-// wallet-ceiling predicate. Team wallets have no Redis cache and no ceiling.
+// applyTopUpCredit credits personal wallets, including the team owner for
+// historical team orders. Every credit enforces the wallet monetary ceiling.
 func applyTopUpCredit(tx *gorm.DB, topUp *TopUp, creditedQuota int, updates map[string]any) error {
 	if topUp.TeamId > 0 {
 		return IncreaseTeamQuotaTx(tx, topUp.TeamId, int64(creditedQuota))
