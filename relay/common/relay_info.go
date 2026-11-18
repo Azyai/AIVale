@@ -81,9 +81,9 @@ type TokenCountMeta struct {
 }
 
 type RelayInfo struct {
-	TokenId           int
-	TokenKey          string
-	TokenGroup        string
+	TokenId    int
+	TokenKey   string
+	TokenGroup string
 	// TokenTeamId > 0 marks a team-scoped token: billing draws exclusively
 	// from the team's subscription pool / team wallet, never personal quota.
 	TokenTeamId       int
@@ -98,6 +98,7 @@ type RelayInfo struct {
 	IsStream               bool
 	IsGeminiBatchEmbedding bool
 	IsPlayground           bool
+	IsAccountWallet        bool // authenticated account wallet; no API token quota
 	UsePrice               bool
 	RelayMode              int
 	OriginModelName        string
@@ -635,6 +636,7 @@ func genBaseRelayInfo(c *gin.Context, request dto.Request) *RelayInfo {
 		RequestURLPath:  c.Request.URL.String(),
 		RequestHeaders:  cloneRequestHeaders(c),
 		IsStream:        isStream,
+		IsAccountWallet: common.GetContextKeyBool(c, constant.ContextKeyAccountWallet),
 
 		StartTime:         startTime,
 		FirstResponseTime: startTime.Add(-time.Second),
@@ -661,6 +663,11 @@ func genBaseRelayInfo(c *gin.Context, request dto.Request) *RelayInfo {
 	userSetting, ok := common.GetContextKeyType[dto.UserSetting](c, constant.ContextKeyUserSetting)
 	if ok {
 		info.UserSetting = userSetting
+	}
+	if info.IsAccountWallet {
+		info.TokenId, info.TokenTeamId, info.TokenKey = 0, 0, ""
+		info.TokenUnlimited, info.IsPlayground = false, false
+		info.UserSetting.BillingPreference = "wallet_only"
 	}
 
 	return info
