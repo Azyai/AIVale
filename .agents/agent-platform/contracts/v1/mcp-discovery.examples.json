@@ -1,0 +1,155 @@
+{
+  "contract_version": "1.0.0",
+  "task_id": "P04-T04",
+  "examples": [
+    {
+      "name": "create-no-auth",
+      "schema": "createRequest",
+      "request": {
+        "name": "Research tools",
+        "endpoint_url": "https://mcp.customer.example/mcp",
+        "transport": "http",
+        "auth_mode": "none"
+      }
+    },
+    {
+      "name": "create-bearer-reference",
+      "schema": "createRequest",
+      "request": {
+        "name": "Authorized research",
+        "endpoint_url": "https://mcp.customer.example/mcp",
+        "transport": "http",
+        "auth_mode": "bearer",
+        "credential_id": "9001"
+      }
+    },
+    {
+      "name": "create-api-key-reference",
+      "schema": "createRequest",
+      "request": {
+        "name": "API key service",
+        "endpoint_url": "https://mcp.customer.example/mcp",
+        "transport": "http",
+        "auth_mode": "api_key",
+        "credential_id": "9002"
+      }
+    },
+    {
+      "name": "revision-fenced-probe",
+      "schema": "revisionRequest",
+      "request": {
+        "expected_revision": 1
+      }
+    },
+    {
+      "name": "catalog-delta",
+      "schema": "discoveryResponse",
+      "response": {
+        "success": true,
+        "code": "OK",
+        "message": "",
+        "request_id": "example-only-request",
+        "data": {
+          "connection_id": "101",
+          "revision": 2,
+          "discovery_revision": 1,
+          "added": 2,
+          "changed": 0,
+          "removed": 0,
+          "unchanged": 0,
+          "requires_review": true
+        }
+      }
+    },
+    {
+      "name": "metadata",
+      "schema": "connectionResponse",
+      "response": {
+        "success": true,
+        "code": "OK",
+        "message": "",
+        "request_id": "example-only-request",
+        "data": {
+          "id": "101",
+          "name": "Research tools",
+          "endpoint_url": "https://mcp.customer.example/mcp",
+          "transport": "http",
+          "auth_mode": "none",
+          "credential_id": null,
+          "status": "disabled",
+          "revision": 2,
+          "discovery_revision": 1,
+          "policy_epoch": 1,
+          "protocol_version": "2025-11-25",
+          "last_checked_at": 1794700000000,
+          "last_error_code": null,
+          "created_at": 1794700000000,
+          "updated_at": 1794700000000
+        }
+      }
+    },
+    {
+      "name": "test-handshake",
+      "schema": "testResponse",
+      "response": {
+        "success": true,
+        "code": "OK",
+        "message": "",
+        "request_id": "example-only-request",
+        "data": {
+          "connection": {
+            "id": "101",
+            "name": "Research tools",
+            "endpoint_url": "https://mcp.customer.example/mcp",
+            "transport": "http",
+            "auth_mode": "none",
+            "credential_id": null,
+            "status": "disabled",
+            "revision": 2,
+            "discovery_revision": 1,
+            "policy_epoch": 1,
+            "protocol_version": "2025-11-25",
+            "last_checked_at": 1794700000000,
+            "last_error_code": null,
+            "created_at": 1794700000000,
+            "updated_at": 1794700000000
+          },
+          "protocol_version": "2025-11-25",
+          "capabilities": {
+            "tools": {
+              "listChanged": true
+            }
+          }
+        }
+      }
+    }
+  ],
+  "compatibility": [
+    {
+      "name": "json-http",
+      "protocol": "2025-11-25",
+      "response": "application/json",
+      "supported": true
+    },
+    {
+      "name": "post-sse",
+      "protocol": "2025-11-25",
+      "response": "text/event-stream",
+      "supported": true
+    },
+    {
+      "name": "bad-auth",
+      "expected_code": "AG_MCP_AUTHENTICATION_FAILED",
+      "automatic_oauth_requests": 0
+    },
+    {
+      "name": "unsupported-protocol",
+      "expected_code": "AG_MCP_PROTOCOL_UNSUPPORTED"
+    },
+    {
+      "name": "invalid-schema-or-incomplete-pagination",
+      "expected_code": "AG_MCP_DISCOVERY_INVALID",
+      "replace_prior_catalog": false
+    }
+  ]
+}

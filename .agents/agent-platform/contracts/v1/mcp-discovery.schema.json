@@ -1,0 +1,830 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:aivale:agent-platform:mcp-discovery:1.0.0",
+  "title": "AIVale remote MCP catalog 1.0.0",
+  "x-contract": {
+    "version": "1.0.0",
+    "task_id": "P04-T04",
+    "api_ids": [
+      "API-066",
+      "API-067",
+      "API-068",
+      "API-069",
+      "API-070",
+      "API-071",
+      "API-072",
+      "API-073",
+      "API-075"
+    ],
+    "authentication": "Live dashboard session. Current mcp:read for GET; current workspace administrator mcp:manage for writes. Model tokens and PATs are not accepted.",
+    "feature_gate": "agent_setting.enabled and mcp_enabled; runtime_ready remains false.",
+    "transport": "Official Go SDK v1.8.0 Streamable HTTP only. Requests 2025-11-25; accepts 2025-06-18 and 2025-03-26 negotiation. No legacy HTTP+SSE fallback, 2024, 2026-only, OAuth or stdio. JSON and POST SSE supported.",
+    "authentication_modes": {
+      "none": "No credential and no auth header.",
+      "bearer": "Encrypted same-workspace bearer credential, exact approved host, Authorization: Bearer.",
+      "api_key": "Encrypted same-workspace api_key credential, exact approved host, X-API-Key only."
+    },
+    "network": "AGENT_MCP_EGRESS_POLICY_FILE, default deny; all SDK requests including teardown use the shared guarded transport. HTTP credentials only in explicitly allowed development loopback fixtures. Production targets require verified HTTPS.",
+    "bounds": {
+      "operation_timeout_seconds": 20,
+      "best_effort_session_close_seconds": 5,
+      "discovery_pages": 8,
+      "discovered_tools": 128,
+      "retained_tools": 1024,
+      "rpc_events": 64,
+      "aggregate_rpc_bytes": 2097152,
+      "http_requests": 24,
+      "request_body_bytes": 8192,
+      "probe_body_bytes": 1024
+    },
+    "pagination": "GET lists use after_id (positive int64 decimal string, omit for first page) and limit 1..100, default20. A full page returns next_after_id; a final empty page is valid. Search, page and changed_only parameters are not yet supported. Tool summaries omit schema; fetch a detail to read schema.",
+    "writes": "Strict unique known JSON fields, no nulls or query, expected_revision safe integer CAS. PATCH keeps omitted values; auth_mode=none removes credential reference. Connection edits invalidate catalog approval. Disable accepts expected_revision. Enable/tool-policy APIs follow in P04-T05/T07.",
+    "idempotency": "Create and discover require visible ASCII Idempotency-Key length16..128. Successful receipts persist atomically for at least24h and are scoped to current actor/workspace/operation. Same intent replays without remote calls; changed intent409. Every replay reauthorizes. Concurrent read-only probes may both reach the server but commit one catalog revision. Failed probes are never automatically retried; explicit retry requires current revision.",
+    "test": "Handshake only; no tools/list or tools/call. Returns negotiated protocol/capability summary. Updates last_checked_at and revision; does not create a catalog or enable execution.",
+    "discovery": "Commit only a complete, valid snapshot after current session/workspace/connection epoch/revision and credential secret version recheck. Failed discovery marks connection error and blocks new use, preserves last complete catalog and immutable bindings. Successful recovery leaves an errored connection disabled. Changed/reappearing tools lose approval; absent tools remain present=false. Requires_review is a catalog delta, and frozen Agent hashes still require explicit rebind/publish.",
+    "redaction": "No secrets, ciphertext, raw upstream errors, instructions or arbitrary capability metadata in responses/audits. Tool descriptions and annotations are untrusted; hints never authorize execution.",
+    "limits": "No tool invocation, Agent tool binding UI, OAuth, streaming model answers or production runtime readiness is delivered by this contract."
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[0-1][0-9]{17}|92[0-1][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[0-1][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-6]|9223372036854775807)$",
+      "maxLength": 19,
+      "description": "Canonical positive signed-int64 decimal string, maximum 9223372036854775807."
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "createRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "endpoint_url": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+        },
+        "transport": {
+          "const": "http"
+        },
+        "auth_mode": {
+          "enum": [
+            "none",
+            "bearer",
+            "api_key"
+          ]
+        },
+        "credential_id": {
+          "$ref": "#/$defs/id"
+        }
+      },
+      "required": [
+        "name",
+        "endpoint_url",
+        "transport",
+        "auth_mode"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "auth_mode": {
+                "const": "none"
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "required": [
+                "credential_id"
+              ]
+            }
+          },
+          "else": {
+            "required": [
+              "credential_id"
+            ]
+          }
+        }
+      ]
+    },
+    "updateRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "expected_revision": {
+          "$ref": "#/$defs/revision"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "endpoint_url": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+        },
+        "transport": {
+          "const": "http"
+        },
+        "auth_mode": {
+          "enum": [
+            "none",
+            "bearer",
+            "api_key"
+          ]
+        },
+        "credential_id": {
+          "$ref": "#/$defs/id"
+        }
+      },
+      "required": [
+        "expected_revision"
+      ],
+      "minProperties": 2
+    },
+    "revisionRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "expected_revision": {
+          "$ref": "#/$defs/revision"
+        }
+      },
+      "required": [
+        "expected_revision"
+      ]
+    },
+    "connection": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "endpoint_url": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+        },
+        "transport": {
+          "const": "http"
+        },
+        "auth_mode": {
+          "enum": [
+            "none",
+            "bearer",
+            "api_key"
+          ]
+        },
+        "credential_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "status": {
+          "enum": [
+            "disabled",
+            "active",
+            "error"
+          ]
+        },
+        "revision": {
+          "$ref": "#/$defs/revision"
+        },
+        "discovery_revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "policy_epoch": {
+          "$ref": "#/$defs/revision"
+        },
+        "protocol_version": {
+          "anyOf": [
+            {
+              "enum": [
+                "2025-11-25",
+                "2025-06-18",
+                "2025-03-26"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "last_checked_at": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "last_error_code": {
+          "anyOf": [
+            {
+              "enum": [
+                "AG_MCP_AUTHENTICATION_FAILED",
+                "AG_MCP_PROTOCOL_UNSUPPORTED",
+                "AG_MCP_DISCOVERY_INVALID",
+                "AG_MCP_EGRESS_BLOCKED",
+                "AG_TOOL_UPSTREAM_ERROR",
+                "AG_STEP_TIMEOUT"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "created_at": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "updated_at": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "endpoint_url",
+        "transport",
+        "auth_mode",
+        "credential_id",
+        "status",
+        "revision",
+        "discovery_revision",
+        "policy_epoch",
+        "protocol_version",
+        "last_checked_at",
+        "last_error_code",
+        "created_at",
+        "updated_at"
+      ]
+    },
+    "toolSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "connection_id": {
+          "$ref": "#/$defs/id"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "title": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 256
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 8192
+        },
+        "schema_hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "risk_level": {
+          "enum": [
+            "unknown",
+            "read_only",
+            "write",
+            "destructive"
+          ]
+        },
+        "approval_policy": {
+          "const": "always"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "present": {
+          "type": "boolean"
+        },
+        "revision": {
+          "$ref": "#/$defs/revision"
+        },
+        "discovery_revision": {
+          "$ref": "#/$defs/revision"
+        }
+      },
+      "required": [
+        "id",
+        "connection_id",
+        "name",
+        "title",
+        "description",
+        "schema_hash",
+        "risk_level",
+        "approval_policy",
+        "enabled",
+        "present",
+        "revision",
+        "discovery_revision"
+      ]
+    },
+    "tool": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "connection_id": {
+          "$ref": "#/$defs/id"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "title": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 256
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 8192
+        },
+        "schema_hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "risk_level": {
+          "enum": [
+            "unknown",
+            "read_only",
+            "write",
+            "destructive"
+          ]
+        },
+        "approval_policy": {
+          "const": "always"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "present": {
+          "type": "boolean"
+        },
+        "revision": {
+          "$ref": "#/$defs/revision"
+        },
+        "discovery_revision": {
+          "$ref": "#/$defs/revision"
+        },
+        "input_schema": {
+          "type": "object"
+        },
+        "output_schema": {
+          "type": "object"
+        },
+        "annotations": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "connection_id",
+        "name",
+        "title",
+        "description",
+        "schema_hash",
+        "risk_level",
+        "approval_policy",
+        "enabled",
+        "present",
+        "revision",
+        "discovery_revision",
+        "input_schema",
+        "output_schema",
+        "annotations"
+      ]
+    },
+    "discovery": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "connection_id": {
+          "$ref": "#/$defs/id"
+        },
+        "revision": {
+          "$ref": "#/$defs/revision"
+        },
+        "discovery_revision": {
+          "$ref": "#/$defs/revision"
+        },
+        "added": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1024
+        },
+        "changed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1024
+        },
+        "removed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1024
+        },
+        "unchanged": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1024
+        },
+        "requires_review": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "connection_id",
+        "revision",
+        "discovery_revision",
+        "added",
+        "changed",
+        "removed",
+        "unchanged",
+        "requires_review"
+      ]
+    },
+    "connectionResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "success": {
+          "const": true
+        },
+        "code": {
+          "const": "OK"
+        },
+        "message": {
+          "const": ""
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "data": {
+          "$ref": "#/$defs/connection"
+        }
+      },
+      "required": [
+        "success",
+        "code",
+        "message",
+        "request_id",
+        "data"
+      ]
+    },
+    "testResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "success": {
+          "const": true
+        },
+        "code": {
+          "const": "OK"
+        },
+        "message": {
+          "const": ""
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "data": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection": {
+              "$ref": "#/$defs/connection"
+            },
+            "protocol_version": {
+              "enum": [
+                "2025-11-25",
+                "2025-06-18",
+                "2025-03-26"
+              ]
+            },
+            "capabilities": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "tools": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "listChanged": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "listChanged"
+                  ]
+                }
+              },
+              "required": [
+                "tools"
+              ]
+            }
+          },
+          "required": [
+            "connection",
+            "protocol_version",
+            "capabilities"
+          ]
+        }
+      },
+      "required": [
+        "success",
+        "code",
+        "message",
+        "request_id",
+        "data"
+      ]
+    },
+    "discoveryResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "success": {
+          "const": true
+        },
+        "code": {
+          "const": "OK"
+        },
+        "message": {
+          "const": ""
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "data": {
+          "$ref": "#/$defs/discovery"
+        }
+      },
+      "required": [
+        "success",
+        "code",
+        "message",
+        "request_id",
+        "data"
+      ]
+    },
+    "toolResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "success": {
+          "const": true
+        },
+        "code": {
+          "const": "OK"
+        },
+        "message": {
+          "const": ""
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "data": {
+          "$ref": "#/$defs/tool"
+        }
+      },
+      "required": [
+        "success",
+        "code",
+        "message",
+        "request_id",
+        "data"
+      ]
+    },
+    "connectionsResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "success": {
+          "const": true
+        },
+        "code": {
+          "const": "OK"
+        },
+        "message": {
+          "const": ""
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "data": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "items": {
+              "type": "array",
+              "maxItems": 100,
+              "items": {
+                "$ref": "#/$defs/connection"
+              }
+            },
+            "next_after_id": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/id"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "items",
+            "next_after_id"
+          ]
+        }
+      },
+      "required": [
+        "success",
+        "code",
+        "message",
+        "request_id",
+        "data"
+      ]
+    },
+    "toolsResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "success": {
+          "const": true
+        },
+        "code": {
+          "const": "OK"
+        },
+        "message": {
+          "const": ""
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "data": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "items": {
+              "type": "array",
+              "maxItems": 100,
+              "items": {
+                "$ref": "#/$defs/toolSummary"
+              }
+            },
+            "next_after_id": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/id"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "items",
+            "next_after_id"
+          ]
+        }
+      },
+      "required": [
+        "success",
+        "code",
+        "message",
+        "request_id",
+        "data"
+      ]
+    },
+    "errorResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "success": {
+          "const": false
+        },
+        "code": {
+          "type": "string",
+          "pattern": "^(AG_[A-Z_]+|CALL_OUTCOME_UNKNOWN)$"
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "data": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "field_errors": {
+              "type": "array",
+              "maxItems": 100,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "path": {
+                    "type": "string"
+                  },
+                  "message": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "path",
+                  "message"
+                ]
+              }
+            },
+            "retryable": {
+              "const": false
+            }
+          },
+          "required": [
+            "field_errors",
+            "retryable"
+          ]
+        }
+      },
+      "required": [
+        "success",
+        "code",
+        "message",
+        "request_id",
+        "data"
+      ]
+    }
+  }
+}
