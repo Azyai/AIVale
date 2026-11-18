@@ -97,7 +97,8 @@ func replaceAgentDefinitionDraft(tx *gorm.DB, current *AgentDefinition, actorID,
 }
 
 func agentDraftWriteScopeValid(tx *gorm.DB, facts *AgentWorkspaceWriteFacts) bool {
-	if tx == nil || tx.Statement == nil || facts == nil || facts.TeamID <= 0 || facts.UserID <= 0 ||
+	if tx == nil || tx.Statement == nil || facts == nil || facts.TeamID < 0 || facts.UserID <= 0 ||
+		facts.TeamID == 0 && !facts.PersonalOwner() ||
 		facts.Workspace == nil || facts.Workspace.ID <= 0 || facts.Workspace.TeamID != facts.TeamID ||
 		facts.Workspace.Status != AgentWorkspaceStatusActive || facts.Workspace.ArchivedAt != nil {
 		return false

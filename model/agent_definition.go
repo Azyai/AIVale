@@ -11,8 +11,10 @@ import (
 	"unicode/utf8"
 
 	"github.com/QuantumNous/new-api/common"
+	agenttypes "github.com/QuantumNous/new-api/types/agent"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
+	"gorm.io/gorm/logger"
 )
 
 const (
@@ -104,7 +106,7 @@ func (definition *AgentDefinition) BeforeCreate(tx *gorm.DB) error {
 	if definition.Status == "" {
 		definition.Status = AgentDefinitionStatusActive
 	}
-	if definition.ID != 0 || definition.TeamID <= 0 || definition.WorkspaceID <= 0 || definition.CreatedBy <= 0 ||
+	if definition.ID != 0 || definition.TeamID < 0 || definition.WorkspaceID <= 0 || definition.CreatedBy <= 0 ||
 		definition.UpdatedBy != nil || definition.CurrentVersionID != nil || definition.ArchivedAt != nil ||
 		!agentWorkspaceSlug.MatchString(definition.Slug) || !agentDefinitionTextValid(definition.Name, 128, 512, false) ||
 		!agentDefinitionTextValid(definition.Description, 4096, 4096, true) ||
@@ -164,7 +166,7 @@ func (version *AgentVersion) BeforeCreate(tx *gorm.DB) error {
 	if version.SchemaVersion == 0 {
 		version.SchemaVersion = 1
 	}
-	if version.ID != 0 || version.TeamID <= 0 || version.WorkspaceID <= 0 || version.AgentID <= 0 || version.CreatedBy <= 0 ||
+	if version.ID != 0 || version.TeamID < 0 || version.WorkspaceID <= 0 || version.AgentID <= 0 || version.CreatedBy <= 0 ||
 		version.VersionNo <= 0 || version.VersionNo > agentDefinitionMaxInteger ||
 		version.SourceDraftRevision <= 0 || version.SourceDraftRevision > agentDefinitionMaxInteger || version.SchemaVersion != 1 ||
 		version.RevokedAt != nil || version.RevokedBy != nil || version.RevocationReason != nil ||
@@ -243,13 +245,14 @@ func CreateAgentDefinition(db *gorm.DB, definition *AgentDefinition) error {
 func agentDefinitionScopedQuery(db *gorm.DB, teamID, workspaceID int64) *gorm.DB {
 	return db.Model(&AgentDefinition{}).
 		Joins("JOIN ag_workspaces ON ag_workspaces.id = ag_agents.workspace_id AND ag_workspaces.team_id = ag_agents.team_id").
-		Joins("JOIN teams ON teams.id = ag_agents.team_id").
+		Joins("LEFT JOIN teams ON teams.id = ag_agents.team_id").
+		Where("(ag_workspaces.team_id > 0 AND teams.id IS NOT NULL AND ag_workspaces.owner_user_id IS NULL) OR (ag_workspaces.team_id = 0 AND ag_workspaces.owner_user_id > 0)").
 		Joins("LEFT JOIN ag_agent_versions AS published ON published.id = ag_agents.current_version_id AND published.agent_id = ag_agents.id AND published.workspace_id = ag_agents.workspace_id AND published.team_id = ag_agents.team_id AND "+agentWorkspaceExactColumn(db, "published.version_kind")+" = ? AND published.published_at > 0", AgentVersionKindRelease).
 		Where("ag_agents.team_id = ? AND ag_agents.workspace_id = ? AND (ag_agents.current_version_id IS NULL OR published.id IS NOT NULL)", teamID, workspaceID)
 }
 
 func GetAgentDefinition(db *gorm.DB, teamID, workspaceID, agentID int64) (*AgentDefinition, error) {
-	if db == nil || teamID <= 0 || workspaceID <= 0 || agentID <= 0 {
+	if db == nil || teamID < 0 || workspaceID <= 0 || agentID <= 0 {
 		return nil, ErrAgentDefinitionInvalid
 	}
 	var definition AgentDefinition
@@ -262,7 +265,7 @@ func GetAgentDefinition(db *gorm.DB, teamID, workspaceID, agentID int64) (*Agent
 
 // ListAgentDefinitions reads bounded metadata, never the private draft JSON.
 func ListAgentDefinitions(db *gorm.DB, teamID, workspaceID int64, offset, limit int) ([]AgentDefinition, error) {
-	if db == nil || teamID <= 0 || workspaceID <= 0 || offset < 0 || offset > 10000 || limit < 1 || limit > 100 {
+	if db == nil || teamID < 0 || workspaceID <= 0 || offset < 0 || offset > 10000 || limit < 1 || limit > 100 {
 		return nil, ErrAgentDefinitionInvalid
 	}
 	items := make([]AgentDefinition, 0)
@@ -298,6 +301,20 @@ func UpdateAgentDefinitionDraft(db *gorm.DB, teamID, workspaceID, agentID, actor
 // CreateAgentVersion appends a draft snapshot and advances the allocator. It
 // never changes the public pointer or claims publish-time business validation.
 func CreateAgentVersion(db *gorm.DB, version *AgentVersion) error {
+	return createAgentVersion(db, version, nil)
+}
+
+// CreateAgentVersionWithMCPBindings is a storage assembly point for the later
+// publish adapter, not a management API. Bindings are frozen with a NEW version
+// and included in its config hash; published versions cannot gain new bindings.
+func CreateAgentVersionWithMCPBindings(db *gorm.DB, version *AgentVersion, selections []agenttypes.MCPToolSelection) error {
+	if db == nil || len(selections) == 0 {
+		return ErrAgentMCPInvalid
+	}
+	return createAgentVersion(db.Session(&gorm.Session{Logger: logger.Discard}), version, selections)
+}
+
+func createAgentVersion(db *gorm.DB, version *AgentVersion, selections []agenttypes.MCPToolSelection) error {
 	if db == nil || version == nil || version.AgentID <= 0 {
 		return ErrAgentDefinitionInvalid
 	}
@@ -319,8 +336,18 @@ func CreateAgentVersion(db *gorm.DB, version *AgentVersion) error {
 		if version.ConfigJSON != definition.DraftJSON || version.ConfigHash != definition.DraftHash {
 			return ErrAgentDefinitionRevision
 		}
+		bindings, err := prepareAgentMCPBindings(tx, version, selections)
+		if err != nil {
+			return err
+		}
 		if err := tx.Create(version).Error; err != nil {
 			return err
+		}
+		for _, binding := range bindings {
+			binding.AgentVersionID = version.ID
+			if err := tx.Create(binding).Error; err != nil {
+				return err
+			}
 		}
 		updated := tx.Session(&gorm.Session{SkipHooks: true}).Model(&AgentDefinition{}).
 			Where("team_id = ? AND workspace_id = ? AND id = ? AND next_version = ? AND draft_revision = ?", definition.TeamID, definition.WorkspaceID, definition.ID, definition.NextVersion, definition.DraftRevision).
@@ -339,12 +366,13 @@ func agentVersionScopedQuery(db *gorm.DB, teamID, workspaceID, agentID int64) *g
 	return db.Model(&AgentVersion{}).
 		Joins("JOIN ag_agents ON ag_agents.id = ag_agent_versions.agent_id AND ag_agents.workspace_id = ag_agent_versions.workspace_id AND ag_agents.team_id = ag_agent_versions.team_id").
 		Joins("JOIN ag_workspaces ON ag_workspaces.id = ag_agents.workspace_id AND ag_workspaces.team_id = ag_agents.team_id").
-		Joins("JOIN teams ON teams.id = ag_agents.team_id").
+		Joins("LEFT JOIN teams ON teams.id = ag_agents.team_id").
+		Where("(ag_workspaces.team_id > 0 AND teams.id IS NOT NULL AND ag_workspaces.owner_user_id IS NULL) OR (ag_workspaces.team_id = 0 AND ag_workspaces.owner_user_id > 0)").
 		Where("ag_agent_versions.team_id = ? AND ag_agent_versions.workspace_id = ? AND ag_agent_versions.agent_id = ?", teamID, workspaceID, agentID)
 }
 
 func GetAgentVersion(db *gorm.DB, teamID, workspaceID, agentID, versionID int64) (*AgentVersion, error) {
-	if db == nil || teamID <= 0 || workspaceID <= 0 || agentID <= 0 || versionID <= 0 {
+	if db == nil || teamID < 0 || workspaceID <= 0 || agentID <= 0 || versionID <= 0 {
 		return nil, ErrAgentDefinitionInvalid
 	}
 	var version AgentVersion
@@ -358,7 +386,7 @@ func GetAgentVersion(db *gorm.DB, teamID, workspaceID, agentID, versionID int64)
 // Version metadata includes debug snapshots. Authorization and the public
 // release-only view must be added explicitly by the future version service.
 func ListAgentVersions(db *gorm.DB, teamID, workspaceID, agentID int64, offset, limit int) ([]AgentVersion, error) {
-	if db == nil || teamID <= 0 || workspaceID <= 0 || agentID <= 0 || offset < 0 || offset > 10000 || limit < 1 || limit > 100 {
+	if db == nil || teamID < 0 || workspaceID <= 0 || agentID <= 0 || offset < 0 || offset > 10000 || limit < 1 || limit > 100 {
 		return nil, ErrAgentDefinitionInvalid
 	}
 	items := make([]AgentVersion, 0)
@@ -407,8 +435,19 @@ func SetAgentCurrentVersion(db *gorm.DB, teamID, workspaceID, agentID, versionID
 }
 
 func lockAgentDefinitionParents(tx *gorm.DB, teamID, workspaceID, actorID int64) error {
-	if teamID <= 0 || workspaceID <= 0 || actorID <= 0 {
+	if teamID < 0 || workspaceID <= 0 || actorID <= 0 {
 		return ErrAgentDefinitionInvalid
+	}
+	if teamID == 0 {
+		var personal AgentWorkspace
+		if err := lockForUpdate(tx).Where("id = ? AND team_id = 0 AND owner_user_id = ? AND archived_at IS NULL AND status = ?", workspaceID, actorID, AgentWorkspaceStatusActive).Take(&personal).Error; err != nil {
+			return errors.Join(ErrAgentDefinitionReference, err)
+		}
+		var user User
+		if err := tx.Select("id").Where("id = ? AND status = ? AND deleted_at IS NULL", actorID, common.UserStatusEnabled).Take(&user).Error; err != nil {
+			return errors.Join(ErrAgentDefinitionReference, err)
+		}
+		return nil
 	}
 	var team Team
 	if err := lockForUpdate(tx).Select("id").Where("id = ?", teamID).Take(&team).Error; err != nil {

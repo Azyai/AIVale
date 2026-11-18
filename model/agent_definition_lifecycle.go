@@ -1,8 +1,12 @@
 package model
 
 import (
+	"strconv"
+	"strings"
 	"time"
 
+	"github.com/QuantumNous/new-api/common"
+	agenttypes "github.com/QuantumNous/new-api/types/agent"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 )
@@ -66,8 +70,100 @@ func SetLockedAgentDefinitionStatus(tx *gorm.DB, facts *AgentWorkspaceWriteFacts
 	return result, nil
 }
 
+// AgentDefinitionArchiveDependenciesAvailable checks only this Agent's live
+// executions. Callers hold the workspace and Agent locks through archival, as
+// admission, workflow scheduling and worker transitions also lock the workspace.
+// Terminal history and unused published workflow references remain intact.
+func AgentDefinitionArchiveDependenciesAvailable(tx *gorm.DB, facts *AgentWorkspaceWriteFacts, current *AgentDefinition) (bool, error) {
+	if !agentDraftWriteScopeValid(tx, facts) || current == nil || current.ID <= 0 ||
+		current.TeamID != facts.TeamID || current.WorkspaceID != facts.Workspace.ID {
+		return false, ErrAgentDefinitionInvalid
+	}
+	tables, err := tx.Migrator().GetTables()
+	if err != nil {
+		return false, err
+	}
+	var runs, workflows bool
+	for _, table := range tables {
+		switch strings.ToLower(table) {
+		case "ag_runs":
+			runs = true
+		case "ag_workflow_runs":
+			workflows = true
+		case "ag_schedules", "ag_schedule_fires":
+			// Scheduled triggers still need their own stopping protocol.
+			return false, nil
+		}
+	}
+	tx = tx.Session(&gorm.Session{Logger: logger.Discard})
+	terminal := []string{AgentRunStatusSucceeded, AgentRunStatusFailed, AgentRunStatusCancelled, AgentRunStatusTimedOut}
+	if runs {
+		var live []AgentRun
+		// A locking read sees admissions committed while we waited for the
+		// workspace lock, including under MySQL REPEATABLE READ. Unknown states
+		// fail closed; expiry, cancellation requests and slot counts are not
+		// proof of a terminal execution.
+		err := lockForUpdate(tx).Select("id").Where("team_id = ? AND workspace_id = ? AND agent_id = ?", facts.TeamID, facts.Workspace.ID, current.ID).
+			Where("status IS NULL OR "+agentWorkspaceExactColumn(tx, "status")+" NOT IN ?", terminal).Limit(1).Find(&live).Error
+		if err != nil {
+			return false, err
+		}
+		if len(live) != 0 {
+			return false, agenttypes.NewError(agenttypes.ResourceInUse, nil)
+		}
+	}
+	if workflows {
+		// A pending/ready workflow node may not have an ag_runs row yet.
+		// Inspect the frozen graph, not the editable workflow or current release.
+		for after := int64(0); ; {
+			var roots []AgentWorkflowRun
+			err := lockForUpdate(tx).Select("id", "workflow_id", "version_id", "state_json").
+				Where("team_id = ? AND workspace_id = ? AND id > ?", facts.TeamID, facts.Workspace.ID, after).
+				Where("status IS NULL OR "+agentWorkspaceExactColumn(tx, "status")+" NOT IN ?", terminal).
+				Order("id").Limit(32).Find(&roots).Error
+			if err != nil {
+				return false, err
+			}
+			for _, root := range roots {
+				var version AgentWorkflowVersion
+				if err := lockForUpdate(tx).Select("graph_json").Where("team_id = ? AND workspace_id = ? AND workflow_id = ? AND id = ?",
+					facts.TeamID, facts.Workspace.ID, root.WorkflowID, root.VersionID).Take(&version).Error; err != nil {
+					return false, err
+				}
+				var graph agenttypes.WorkflowGraph
+				if err := common.UnmarshalJsonStr(version.GraphJSON, &graph); err != nil {
+					return false, err
+				}
+				if graph.SchemaVersion != 1 || len(graph.Nodes) == 0 {
+					return false, ErrAgentRunInvalid
+				}
+				states, err := root.States()
+				if err != nil {
+					return false, err
+				}
+				for _, node := range graph.Nodes {
+					if node.AgentID != strconv.FormatInt(current.ID, 10) {
+						continue
+					}
+					switch states[node.ID].Status {
+					case "succeeded", "failed", "cancelled", "timed_out", "skipped":
+					default:
+						return false, agenttypes.NewError(agenttypes.ResourceInUse, nil)
+					}
+				}
+				after = root.ID
+			}
+			if len(roots) < 32 {
+				break
+			}
+		}
+	}
+	return true, nil
+}
+
 // ArchiveLockedAgentDefinition retains historical configuration and references.
-// The application must first check the current phase's dependency adapter.
+// The application first checks AgentDefinitionArchiveDependenciesAvailable in
+// this same workspace transaction. Archival never cancels or deletes executions.
 func ArchiveLockedAgentDefinition(tx *gorm.DB, facts *AgentWorkspaceWriteFacts, current *AgentDefinition, expectedRevision int64) (*AgentDefinition, error) {
 	if current == nil {
 		return nil, ErrAgentDefinitionInvalid
