@@ -244,6 +244,10 @@ func (c *AdvancedCustomConfig) MatchPath(requestPath string) (AdvancedCustomRout
 			return route, true
 		}
 	}
+	// Playground uses the chat protocol; an explicit playground route wins.
+	if requestPath == "/pg/chat/completions" {
+		return c.MatchPath(advancedCustomEndpointPathOpenAIChat)
+	}
 	return AdvancedCustomRoute{}, false
 }
 
@@ -259,6 +263,10 @@ func (c *AdvancedCustomConfig) MatchPathForModel(requestPath string, model strin
 			matchAdvancedCustomRouteModel(route.Models, model) {
 			return route, true
 		}
+	}
+	// Apply the alias only after checking explicit routes and their model rules.
+	if requestPath == "/pg/chat/completions" {
+		return c.MatchPathForModel(advancedCustomEndpointPathOpenAIChat, model)
 	}
 	return AdvancedCustomRoute{}, false
 }
