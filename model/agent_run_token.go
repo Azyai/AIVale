@@ -91,7 +91,7 @@ func loadAgentRunTokenFacts(db *gorm.DB, identity AgentModelTokenIdentity, works
 			"g.created_at AS grant_created_at, g.updated_at AS grant_updated_at, g.expires_at AS grant_expires_at, g.revoked_at AS grant_revoked_at").
 		Joins("JOIN users ON users.id = tokens.user_id AND users.deleted_at IS NULL AND users.status = ? AND users.auth_version > 0 AND users.role IN ?",
 			common.UserStatusEnabled, []int{common.RoleCommonUser, common.RoleAdminUser, common.RoleRootUser}).
-		Joins("LEFT JOIN teams ON teams.id = tokens.team_id AND tokens.team_id > 0").
+		Joins("LEFT JOIN teams ON teams.id = tokens.team_id AND tokens.team_id > 0 AND EXISTS (SELECT 1 FROM users team_owner WHERE team_owner.id = teams.owner_user_id AND team_owner.site_id = users.site_id AND team_owner.deleted_at IS NULL)").
 		Joins("LEFT JOIN team_members ON team_members.team_id = teams.id AND team_members.user_id = tokens.user_id").
 		Joins("LEFT JOIN ag_workspaces ON ag_workspaces.team_id = teams.id AND ag_workspaces.id = ?", workspaceID).
 		Joins("LEFT JOIN ag_workspace_members ON ag_workspace_members.team_id = teams.id AND ag_workspace_members.workspace_id = ag_workspaces.id AND ag_workspace_members.user_id = tokens.user_id").

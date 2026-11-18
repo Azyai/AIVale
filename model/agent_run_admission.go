@@ -26,6 +26,7 @@ type AgentRunExecutionAuth struct {
 	AgentID         string `json:"agent_id"`
 	AgentVersionID  string `json:"agent_version_id"`
 	FundingTokenID  string `json:"funding_token_id"`
+	PersonalFunding bool   `json:"personal_funding,omitempty"`
 	Mode            string `json:"mode,omitempty"`
 	SessionID       string `json:"session_id,omitempty"`
 	SessionVersion  string `json:"session_version,omitempty"`
@@ -37,11 +38,18 @@ type AgentRunExecutionAuth struct {
 	KeyDigest       string `json:"key_digest,omitempty"`
 }
 
-func AgentRunExecutionAuthSnapshot(run *AgentRun, session AuthSessionIdentity, token AgentModelTokenIdentity, grant *AgentRunTokenFacts) (string, error) {
-	if run == nil {
+func AgentRunExecutionAuthSnapshot(run *AgentRun, session AuthSessionIdentity, token AgentModelTokenIdentity, grant *AgentRunTokenFacts, personalFunding bool) (string, error) {
+	if run == nil || personalFunding && (run.TeamID <= 0 || token.Valid() || run.CallerTokenID != nil) {
 		return "", ErrAgentRunInvalid
 	}
 	auth := AgentRunExecutionAuth{SchemaVersion: 2, Admission: "execution", SubjectType: "session", SubjectID: strconv.FormatInt(run.CreatedBy, 10), TeamID: strconv.FormatInt(run.TeamID, 10), WorkspaceID: strconv.FormatInt(run.WorkspaceID, 10), AgentID: strconv.FormatInt(run.AgentID, 10), AgentVersionID: strconv.FormatInt(run.AgentVersionID, 10), FundingTokenID: strconv.FormatInt(run.FundingTokenID, 10), Mode: run.Mode}
+	auth.PersonalFunding = personalFunding
+	if run.FundingTokenID == 0 {
+		if token.Valid() || run.CallerTokenID != nil || personalFunding != (run.TeamID > 0) {
+			return "", ErrAgentRunInvalid
+		}
+		auth.SchemaVersion = 3
+	}
 	if token.Valid() {
 		if grant == nil || grant.GrantID == nil || token.tokenID != run.FundingTokenID || run.CallerTokenID == nil || *run.CallerTokenID != token.tokenID || token.userID != run.CreatedBy || token.teamID != run.TeamID {
 			return "", ErrAgentRunInvalid
@@ -86,18 +94,21 @@ func ReadAgentRunExecutionAuth(run *AgentRun) (*AgentRunExecutionAuth, error) {
 		value int64
 	}{{"subject_id", run.CreatedBy}, {"team_id", run.TeamID}, {"workspace_id", run.WorkspaceID}, {"agent_id", run.AgentID}, {"agent_version_id", run.AgentVersionID}, {"funding_token_id", run.FundingTokenID}} {
 		encoded, _ := common.Marshal(strconv.FormatInt(ref.value, 10))
-		if ref.value <= 0 || !bytes.Equal(bytes.TrimSpace(fields[ref.name]), encoded) {
+		if (ref.value < 0 || ref.value == 0 && ref.name != "team_id" && !(ref.name == "funding_token_id" && auth.SchemaVersion == 3)) || !bytes.Equal(bytes.TrimSpace(fields[ref.name]), encoded) {
 			return nil, ErrAgentRunInvalid
 		}
 	}
 	if auth.SchemaVersion == 1 {
-		if len(fields) != 9 || auth.SubjectType != "session" || run.CallerTokenID != nil || run.Mode != "production" ||
+		if run.TeamID == 0 || len(fields) != 9 || auth.SubjectType != "session" || run.CallerTokenID != nil || run.Mode != "production" ||
 			!bytes.Equal(bytes.TrimSpace(fields["schema_version"]), []byte("1")) || !bytes.Equal(bytes.TrimSpace(fields["admission"]), []byte(`"execution"`)) || !bytes.Equal(bytes.TrimSpace(fields["subject_type"]), []byte(`"session"`)) {
 			return nil, ErrAgentRunInvalid
 		}
 		return &auth, nil
 	}
-	if auth.SchemaVersion != 2 || auth.Mode != run.Mode || (run.Mode != "production" && run.Mode != "debug") {
+	if (auth.SchemaVersion != 2 && auth.SchemaVersion != 3) || auth.Mode != run.Mode || (run.Mode != "production" && run.Mode != "debug") {
+		return nil, ErrAgentRunInvalid
+	}
+	if auth.SchemaVersion == 3 && (auth.SubjectType != "session" || run.FundingTokenID != 0 || run.CallerTokenID != nil || auth.PersonalFunding != (run.TeamID > 0)) {
 		return nil, ErrAgentRunInvalid
 	}
 	positive := func(s string) bool {
@@ -105,7 +116,14 @@ func ReadAgentRunExecutionAuth(run *AgentRun) (*AgentRunExecutionAuth, error) {
 		return e == nil && n > 0 && n <= agenttypes.MaxSafeInteger && strconv.FormatInt(n, 10) == s
 	}
 	if auth.SubjectType == "session" {
-		if len(fields) != 13 || run.CallerTokenID != nil || auth.SessionID == "" || len(auth.SessionID) > 64 || strings.HasPrefix(auth.SessionID, "pat:") || !positive(auth.SessionVersion) || !positive(auth.UserAuthVersion) {
+		fieldCount := 13
+		if auth.PersonalFunding {
+			if run.TeamID <= 0 {
+				return nil, ErrAgentRunInvalid
+			}
+			fieldCount++
+		}
+		if len(fields) != fieldCount || run.CallerTokenID != nil || auth.SessionID == "" || len(auth.SessionID) > 64 || strings.HasPrefix(auth.SessionID, "pat:") || !positive(auth.SessionVersion) || !positive(auth.UserAuthVersion) {
 			return nil, ErrAgentRunInvalid
 		}
 	} else if auth.SubjectType == "model_token" {
@@ -130,6 +148,49 @@ func ReadAgentRunExecutionAuth(run *AgentRun) (*AgentRunExecutionAuth, error) {
 	return &auth, nil
 }
 
+// AgentRunUsesAccountWallet accepts only the versioned server-created session
+// snapshot. A zero token reference alone is never an authorization signal.
+func AgentRunUsesAccountWallet(run *AgentRun) bool {
+	auth, err := ReadAgentRunExecutionAuth(run)
+	return err == nil && auth.SchemaVersion == 3
+}
+
+// AgentRunFundingTeamID derives the wallet from the immutable admission ceiling.
+// Old snapshots omit personal_funding and keep their original resource-Team wallet.
+func AgentRunFundingTeamID(run *AgentRun) (int64, error) {
+	auth, err := ReadAgentRunExecutionAuth(run)
+	if err != nil {
+		return 0, err
+	}
+	if auth.PersonalFunding {
+		return 0, nil
+	}
+	return run.TeamID, nil
+}
+
+func lockAgentRunExecutionFundingToken(tx *gorm.DB, run *AgentRun) error {
+	fundingTeamID, err := AgentRunFundingTeamID(run)
+	if err != nil {
+		return err
+	}
+	if AgentRunUsesAccountWallet(run) {
+		return RecheckAgentRunExecutionAuthority(tx, run)
+	}
+	var token AgentRunFundingToken
+	err = lockForUpdate(tx).Table("tokens").Select("id", "status", "expired_time").
+		Where("id = ? AND user_id = ? AND team_id = ? AND deleted_at IS NULL", run.FundingTokenID, run.CreatedBy, fundingTeamID).Take(&token).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return ErrAgentRunReference
+	}
+	if err != nil {
+		return err
+	}
+	if token.Status != common.TokenStatusEnabled || token.ExpiredTime != -1 && token.ExpiredTime <= time.Now().Unix() {
+		return ErrAgentRunReference
+	}
+	return nil
+}
+
 // RecheckAgentRunExecutionAuthority runs for Start and each broker action.
 // It does not check available money: an already dispatched call may have
 // legitimately consumed the last quota before the final funding-key lookup.
@@ -142,11 +203,18 @@ func RecheckAgentRunExecutionAuthority(db *gorm.DB, run *AgentRun) error {
 		return nil
 	}
 	db = db.Session(&gorm.Session{NewDB: true, Logger: logger.Discard})
+	if err := CheckSiteEnabled(db, run.SiteID); err != nil {
+		return ErrAgentModelBrokerDenied
+	}
+	var actor User
+	if err := db.Select("id", "site_id").Where("id = ? AND site_id = ?", run.CreatedBy, run.SiteID).Take(&actor).Error; err != nil {
+		return ErrAgentModelBrokerDenied
+	}
 	if auth.SubjectType == "session" {
 		sv, _ := strconv.ParseInt(auth.SessionVersion, 10, 64)
 		uv, _ := strconv.ParseInt(auth.UserAuthVersion, 10, 64)
 		var count int64
-		err := db.Table("user_sessions AS s").Joins("JOIN users AS u ON u.id = s.user_id AND u.deleted_at IS NULL").Where(agentWorkspaceExactColumn(db, "s.sid")+" = ? AND s.user_id = ? AND s.version = ? AND s.user_auth_version = ? AND "+agentWorkspaceExactColumn(db, "s.status")+" = ? AND s.revoked_at = 0 AND s.expires_at > ? AND u.auth_version = ? AND u.status = ?", auth.SessionID, run.CreatedBy, sv, uv, UserSessionStatusActive, time.Now().Unix(), uv, common.UserStatusEnabled).Count(&count).Error
+		err := db.Table("user_sessions AS s").Joins("JOIN users AS u ON u.id = s.user_id AND u.deleted_at IS NULL").Where("s.site_id = ? AND u.site_id = s.site_id", run.SiteID).Where(agentWorkspaceExactColumn(db, "s.sid")+" = ? AND s.user_id = ? AND s.version = ? AND s.user_auth_version = ? AND "+agentWorkspaceExactColumn(db, "s.status")+" = ? AND s.revoked_at = 0 AND s.expires_at > ? AND u.auth_version = ? AND u.status = ?", auth.SessionID, run.CreatedBy, sv, uv, UserSessionStatusActive, time.Now().Unix(), uv, common.UserStatusEnabled).Count(&count).Error
 		if err != nil {
 			return err
 		}
@@ -186,10 +254,13 @@ func WithAgentRunTokenWriteFacts(db *gorm.DB, identity AgentModelTokenIdentity, 
 	}
 	return WithAgentRunJournal(db, func(tx *gorm.DB) error {
 		var user User
-		if err := lockForUpdate(tx).Select("id", "role", "status", "auth_version", "group").Where("id = ? AND deleted_at IS NULL", identity.userID).Take(&user).Error; err != nil {
+		if err := lockForUpdate(tx).Select("id", "role", "status", "auth_version", "group", "site_id").Where("id = ? AND deleted_at IS NULL", identity.userID).Take(&user).Error; err != nil {
 			return err
 		}
 		if user.Status != common.UserStatusEnabled || user.AuthVersion < 1 || !common.IsValidateRole(user.Role) {
+			return ErrTokenInvalid
+		}
+		if err := CheckSiteEnabled(tx, user.SiteID); err != nil {
 			return ErrTokenInvalid
 		}
 		var member TeamMember
@@ -204,7 +275,7 @@ func WithAgentRunTokenWriteFacts(db *gorm.DB, identity AgentModelTokenIdentity, 
 		if err := tx.Select("id", "workspace_id").Where("team_id = ? AND id = ? AND archived_at IS NULL", identity.teamID, agentID).Take(&definition).Error; err != nil {
 			return err
 		}
-		facts := &AgentWorkspaceWriteFacts{UserID: identity.userID, ActorRole: user.Role, AgentModelGroup: user.Group, TeamID: identity.teamID, TeamOwnerUserID: int64(team.OwnerUserId), TeamMemberRole: member.Role}
+		facts := &AgentWorkspaceWriteFacts{SiteID: user.SiteID, UserID: identity.userID, ActorRole: user.Role, AgentModelGroup: user.Group, TeamID: identity.teamID, TeamOwnerUserID: int64(team.OwnerUserId), TeamMemberRole: member.Role}
 		if err := LockAgentWorkspaceWriteTarget(tx, facts, definition.WorkspaceID); err != nil {
 			return err
 		}
@@ -238,9 +309,10 @@ func CreateLockedAgentRunExecution(tx *gorm.DB, facts *AgentWorkspaceWriteFacts,
 		return ErrAgentRunInvalid
 	}
 	auth, err := ReadAgentRunExecutionAuth(run)
-	if err != nil || auth.SchemaVersion != 2 {
+	if err != nil || (auth.SchemaVersion != 2 && auth.SchemaVersion != 3) {
 		return ErrAgentRunInvalid
 	}
+	run.SiteID = facts.SiteID
 	return tx.Session(&gorm.Session{Logger: logger.Discard}).Create(run).Error
 }
 

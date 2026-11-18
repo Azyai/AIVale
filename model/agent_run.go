@@ -32,6 +32,7 @@ var (
 // creates metadata only: no worker, run-ready event or execution permit exists.
 // P06/P10 add conversation, checkpoint, parent and root execution fields later.
 type AgentRun struct {
+	SiteID              int     `json:"-" gorm:"not null;default:0;index"`
 	ID                  int64   `json:"-" gorm:"primaryKey;index:idx_ag_runs_workspace_created_id,priority:3;index:idx_ag_runs_workspace_agent_created_id,priority:4;index:idx_ag_runs_status_available_id,priority:3;index:idx_ag_runs_status_lease_id,priority:3;comment:Run主键，由GORM生成"` // Run主键，由GORM生成。
 	CreatedAt           int64   `json:"-" gorm:"type:bigint;not null;autoCreateTime:false;index:idx_ag_runs_workspace_created_id,priority:2;index:idx_ag_runs_workspace_agent_created_id,priority:3;comment:创建时间，UTC毫秒"`                                                                   // 创建时间，UTC毫秒。
 	UpdatedAt           int64   `json:"-" gorm:"type:bigint;not null;autoUpdateTime:false;comment:最后变更时间，UTC毫秒"`                                                                                                                                                                           // 最后变更时间，UTC毫秒。
@@ -120,11 +121,11 @@ func (run *AgentRun) BeforeCreate(tx *gorm.DB) error {
 	execution := AgentRunExecutionSnapshotValid(run)
 	if execution {
 		auth, err := ReadAgentRunExecutionAuth(run)
-		if err != nil || auth.SchemaVersion != 2 {
+		if err != nil || (auth.SchemaVersion != 2 && auth.SchemaVersion != 3) {
 			return ErrAgentRunInvalid
 		}
 	}
-	if run.ID != 0 || run.TeamID <= 0 || run.WorkspaceID <= 0 || run.AgentID <= 0 || run.AgentVersionID <= 0 || run.CreatedBy <= 0 || run.FundingTokenID <= 0 ||
+	if run.ID != 0 || run.TeamID < 0 || run.WorkspaceID <= 0 || run.AgentID <= 0 || run.AgentVersionID <= 0 || run.CreatedBy <= 0 || (run.FundingTokenID <= 0 && !AgentRunUsesAccountWallet(run)) ||
 		run.CreatedAt != 0 || run.UpdatedAt != 0 || run.Revision != 0 && run.Revision != 1 || run.RetryOfRunID != nil || !execution && run.CallerTokenID != nil ||
 		run.Status != AgentRunStatusQueued || run.TriggerType != "manual" || run.Mode != "production" && (!execution || run.Mode != "debug") || run.BudgetPolicy != "strict" || run.UsageState != "pending" ||
 		run.ResultJSON != nil || run.ErrorCode != nil || run.ErrorMessage != nil || run.Priority != 0 || run.StartedAt != nil || run.FinishedAt != nil ||
@@ -204,7 +205,15 @@ func (run *AgentRun) BeforeCreate(tx *gorm.DB) error {
 		return ErrAgentRunReference
 	}
 	facts := &AgentWorkspaceWriteFacts{TeamID: run.TeamID, UserID: run.CreatedBy, Workspace: &AgentWorkspace{ID: run.WorkspaceID, TeamID: run.TeamID, Status: AgentWorkspaceStatusActive}}
-	if _, err := LockAgentRunFundingToken(tx, facts, run.FundingTokenID); err != nil {
+	if run.TeamID == 0 {
+		owner := run.CreatedBy
+		facts.Workspace.OwnerUserID = &owner // Parent ownership was checked under lock above.
+	}
+	if execution {
+		if err := lockAgentRunExecutionFundingToken(tx, run); err != nil {
+			return err
+		}
+	} else if _, err := LockAgentRunFundingToken(tx, facts, run.FundingTokenID); err != nil {
 		return err
 	}
 	run.CreatedAt, run.UpdatedAt, run.Revision = now, now, 1
@@ -253,5 +262,6 @@ func CreateLockedAgentRunMetadata(tx *gorm.DB, facts *AgentWorkspaceWriteFacts, 
 	if !agentDraftWriteScopeValid(tx, facts) || run == nil || run.TeamID != facts.TeamID || run.WorkspaceID != facts.Workspace.ID || run.CreatedBy != facts.UserID {
 		return ErrAgentRunInvalid
 	}
+	run.SiteID = facts.SiteID
 	return tx.Session(&gorm.Session{Logger: logger.Discard}).Create(run).Error
 }
