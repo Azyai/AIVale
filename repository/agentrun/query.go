@@ -161,7 +161,10 @@ func (repo *QueryRepository) Detail(ctx context.Context, workspaceID, runID int6
 	}
 	if usage {
 		detail.ConsumedQuota, detail.ReservedQuota = &run.BudgetConsumedQuota, &run.BudgetReservedQuota
-		detail.FundingTokenID, detail.CallerTokenID = &run.FundingTokenID, run.CallerTokenID
+		detail.CallerTokenID = run.CallerTokenID
+		if run.FundingTokenID > 0 {
+			detail.FundingTokenID = &run.FundingTokenID
+		}
 	}
 	currentContent, currentUsage, err := repo.authorizeRunRead(ctx, db, run, workspaceID)
 	if err != nil {

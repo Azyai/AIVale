@@ -127,6 +127,15 @@ func (repo *MetadataRepository) WithMetadataWorkspace(ctx context.Context, works
 // This permits only metadata persistence for the live candidate role. It does
 // not change RunCreate.RequiresResourceCheck or issue a reusable capability.
 func authorizeMetadataCreation(facts *model.AgentWorkspaceWriteFacts) error {
+	if facts.PersonalOwner() {
+		if facts.Workspace.ArchivedAt != nil {
+			return agenttypes.NewError(agenttypes.ResourceNotFound, nil)
+		}
+		if facts.Workspace.Status != model.AgentWorkspaceStatusActive {
+			return agenttypes.NewError(agenttypes.PermissionDenied, nil)
+		}
+		return nil
+	}
 	if facts == nil || facts.UserID <= 0 || facts.TeamID <= 0 || facts.TeamOwnerUserID <= 0 ||
 		facts.Workspace == nil || facts.Workspace.TeamID != facts.TeamID || facts.Workspace.ArchivedAt != nil {
 		return agenttypes.NewError(agenttypes.ResourceNotFound, nil)
