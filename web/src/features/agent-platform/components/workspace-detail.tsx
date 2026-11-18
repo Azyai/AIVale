@@ -243,6 +243,21 @@ export function WorkspaceDetail(props: {
           </Link>
         </div>
       )}
+      {result?.kind === 'ready' &&
+        result.workspace.effective_permissions.includes(
+          'credential:manage'
+        ) && (
+          <div className='mt-4'>
+            <Link
+              to='/agent-platform/w/$workspace_id/credentials'
+              params={{ workspace_id: props.workspaceId }}
+              search={{ page: 1, page_size: 20, type: '', status: '' }}
+              className={buttonVariants({ variant: 'outline' })}
+            >
+              {t('Manage credentials')}
+            </Link>
+          </div>
+        )}
       {session &&
         validId &&
         !held &&
