@@ -24,6 +24,9 @@ type UserQuotaAdjustment struct {
 }
 
 func AdjustUserQuota(userID, operatorRole int, mode string, value int) (*UserQuotaAdjustment, error) {
+	if operatorRole != common.RoleRootUser {
+		return nil, ErrUserQuotaPermission
+	}
 	if userID <= 0 || (mode != "add" && mode != "subtract" && mode != "override") {
 		return nil, ErrInvalidUserQuotaAdjustment
 	}

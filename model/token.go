@@ -30,8 +30,7 @@ type Token struct {
 	Group              string  `json:"group" gorm:"default:''"`
 	CrossGroupRetry    bool    `json:"cross_group_retry"` // 跨分组重试，仅auto分组有效
 	AutoGroups         string  `json:"-" gorm:"type:text"`
-	// TeamId scopes the token to a team's billing resources (team subscription
-	// pool + team wallet). 0 = personal token billed to the owner's wallet.
+	// TeamId scopes resource access; requests use the token owner's personal wallet.
 	TeamId    int            `json:"team_id" gorm:"index;default:0"`
 	DeletedAt gorm.DeletedAt `gorm:"index"`
 }
