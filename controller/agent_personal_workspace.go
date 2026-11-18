@@ -3,6 +3,7 @@ package controller
 import (
 	"bytes"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/QuantumNous/new-api/middleware"
@@ -18,10 +19,11 @@ type agentPersonalWorkspaceResponse struct {
 }
 
 type agentPersonalWorkspaceView struct {
-	Name        string `json:"name"`
-	Description string `json:"description"`
-	Revision    int64  `json:"revision"`
-	UpdatedAt   int64  `json:"updated_at"`
+	WorkspaceID *string `json:"workspace_id"`
+	Name        string  `json:"name"`
+	Description string  `json:"description"`
+	Revision    int64   `json:"revision"`
+	UpdatedAt   int64   `json:"updated_at"`
 }
 
 func GetAgentPersonalWorkspace(c *gin.Context) {
@@ -94,6 +96,10 @@ func writeAgentPersonalWorkspace(c *gin.Context, workspace *model.AgentPersonalW
 	if workspace != nil {
 		result.Workspace = &agentPersonalWorkspaceView{
 			Name: workspace.Name, Description: workspace.Description, Revision: workspace.Revision, UpdatedAt: workspace.UpdatedAt,
+		}
+		if workspace.WorkspaceID != nil {
+			id := strconv.FormatInt(*workspace.WorkspaceID, 10)
+			result.Workspace.WorkspaceID = &id
 		}
 	}
 	agentapi.WriteSuccess(c, http.StatusOK, "OK", result)

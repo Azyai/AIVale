@@ -134,6 +134,9 @@ func agentWorkspaceSummary(value agent.WorkspaceView) (dto.AgentWorkspaceSummary
 		permissions = append(permissions, string(action))
 	}
 	approved := agent.WorkspaceEffectivePermissions(value.Role, value.Status)
+	if value.Personal {
+		approved = agent.PersonalWorkspaceEffectivePermissions(value.Role, value.Status)
+	}
 	if len(approved) != len(permissions) || !seen[agent.WorkspaceRead] {
 		return dto.AgentWorkspaceSummary{}, agenttypes.NewError(agenttypes.InternalError, nil)
 	}
@@ -142,7 +145,7 @@ func agentWorkspaceSummary(value agent.WorkspaceView) (dto.AgentWorkspaceSummary
 			return dto.AgentWorkspaceSummary{}, agenttypes.NewError(agenttypes.InternalError, nil)
 		}
 	}
-	return dto.AgentWorkspaceSummary{ID: strconv.FormatInt(value.ID, 10), Slug: value.Slug, Name: value.Name, Status: value.Status,
+	return dto.AgentWorkspaceSummary{Personal: value.Personal, ID: strconv.FormatInt(value.ID, 10), Slug: value.Slug, Name: value.Name, Status: value.Status,
 		CurrentRole: value.Role, CreatedAt: value.CreatedAt, UpdatedAt: value.UpdatedAt, Revision: value.Revision, EffectivePermissions: permissions}, nil
 }
 
