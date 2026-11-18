@@ -119,6 +119,9 @@ func (workspace *publicationWorkspace) PublishDefinition(agentID, expectedDraftR
 	if workspace.current == nil || workspace.current.ID != agentID {
 		return application.PublishedVersion{}, agenttypes.NewError(agenttypes.InternalError, nil)
 	}
+	if err := validateKnowledgeBindings(workspace.tx, workspace.facts, configJSON); err != nil {
+		return application.PublishedVersion{}, err
+	}
 	version, err := model.PublishLockedAgentDefinition(workspace.tx, workspace.facts, workspace.current, expectedDraftRevision, configJSON, inputSchemaJSON, outputSchemaJSON, releaseNote)
 	if err != nil {
 		return application.PublishedVersion{}, err

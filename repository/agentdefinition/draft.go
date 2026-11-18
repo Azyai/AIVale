@@ -82,6 +82,9 @@ func (workspace *draftWorkspace) ReplaceDraft(agentID, expectedRevision int64, c
 	if workspace.current == nil || workspace.current.ID != agentID {
 		return 0, agenttypes.NewError(agenttypes.InternalError, nil)
 	}
+	if err := validateKnowledgeBindings(workspace.tx, workspace.facts, config); err != nil {
+		return 0, err
+	}
 	record, err := model.UpdateLockedAgentDraft(workspace.tx, workspace.facts, workspace.current, expectedRevision, config)
 	if err != nil {
 		return 0, err
@@ -170,4 +173,23 @@ func creationReceiptJSON(agentID int64) (string, error) {
 		Config   *agenttypes.AgentConfig `json:"config"`
 	}{ID: strconv.FormatInt(agentID, 10), Revision: 1})
 	return string(wire), err
+}
+
+func validateKnowledgeBindings(tx *gorm.DB, facts *model.AgentWorkspaceWriteFacts, config string) error {
+	var parsed agenttypes.AgentConfig
+	if common.UnmarshalJsonStr(config, &parsed) != nil {
+		return agenttypes.NewError(agenttypes.InvalidArgument, nil)
+	}
+	if len(parsed.KnowledgeBaseIDs) == 0 {
+		return nil
+	}
+	ids := make([]int64, 0, len(parsed.KnowledgeBaseIDs))
+	for _, ref := range parsed.KnowledgeBaseIDs {
+		n, err := strconv.ParseInt(ref, 10, 64)
+		if err != nil {
+			return agenttypes.NewError(agenttypes.InvalidArgument, nil)
+		}
+		ids = append(ids, n)
+	}
+	return model.ValidateAgentKnowledgeReferences(tx, model.AgentScope{WorkspaceID: facts.Workspace.ID, TeamID: facts.TeamID}, ids)
 }
