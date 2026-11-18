@@ -20,13 +20,13 @@ import { ArrowUpDown, Check, Filter } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { PillTabs } from '@/components/pill-tabs'
 import { DataTableViewModeToggle } from '@/components/data-table'
 import {
   sideDrawerContentClassName,
   sideDrawerFormClassName,
   sideDrawerHeaderClassName,
 } from '@/components/drawer-layout'
+import { PillTabs } from '@/components/pill-tabs'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -133,9 +133,7 @@ export function PricingToolbar(props: PricingToolbarProps) {
           value={props.searchInput}
           onChange={props.onSearchChange}
           onClear={props.onSearchClear}
-          placeholder={t(
-            'Search model name, provider, endpoint, or tag...'
-          )}
+          placeholder={t('Search model name, provider, endpoint, or tag...')}
           className='w-44 sm:w-56'
         />
 

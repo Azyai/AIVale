@@ -30,10 +30,7 @@ import { useSystemConfigStore } from '@/stores/system-config-store'
 
 import { DEFAULT_TOKEN_UNIT } from '../constants'
 import { useBillingTime } from '../hooks/use-billing-time'
-import {
-  MAX_COMPARE_MODELS,
-  useCompareStore,
-} from '../hooks/use-compare'
+import { MAX_COMPARE_MODELS, useCompareStore } from '../hooks/use-compare'
 import {
   getCardExamplePrice,
   getDynamicDisplayGroupRatio,
@@ -94,9 +91,11 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
     e.stopPropagation()
     const accepted = toggleCompare(props.model.model_name)
     if (!accepted) {
-      toast.info(t('You can compare up to {{count}} models', {
-        count: MAX_COMPARE_MODELS,
-      }))
+      toast.info(
+        t('You can compare up to {{count}} models', {
+          count: MAX_COMPARE_MODELS,
+        })
+      )
     }
   }
 
@@ -284,7 +283,7 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
   return (
     <Card
       onClick={() => props.onClick(props.model.model_name || '')}
-      className='group hover:ring-foreground/20 hover:shadow-lg hover:-translate-y-1.5 relative h-full min-w-0 cursor-pointer gap-0 overflow-hidden rounded-2xl py-0 transition-all duration-300'
+      className='group hover:ring-foreground/20 relative h-full min-w-0 cursor-pointer gap-0 overflow-hidden rounded-2xl py-0 transition-all duration-300 hover:-translate-y-1.5 hover:shadow-lg'
     >
       <div className='flex flex-col gap-3 p-4 sm:p-5'>
         <div className='flex items-start gap-3'>
@@ -453,9 +452,7 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
       </div>
 
       {/* Details CTA: static footer row on touch, hover-revealed band on sm+. */}
-      <div
-        className='bg-gradient-to-t from-card via-card/95 to-card/0 border-border/60 flex items-center justify-end gap-2 border-t px-4 py-2.5 transition-all duration-300 sm:pointer-events-none sm:absolute sm:inset-x-0 sm:bottom-0 sm:translate-y-2 sm:border-transparent sm:pt-10 sm:pb-4 sm:opacity-0 sm:invisible sm:group-hover:pointer-events-auto sm:group-hover:translate-y-0 sm:group-hover:opacity-100 sm:group-hover:visible'
-      >
+      <div className='from-card via-card/95 to-card/0 border-border/60 flex items-center justify-end gap-2 border-t bg-gradient-to-t px-4 py-2.5 transition-all duration-300 sm:pointer-events-none sm:invisible sm:absolute sm:inset-x-0 sm:bottom-0 sm:translate-y-2 sm:border-transparent sm:pt-10 sm:pb-4 sm:opacity-0 sm:group-hover:pointer-events-auto sm:group-hover:visible sm:group-hover:translate-y-0 sm:group-hover:opacity-100'>
         <Button
           size='sm'
           onClick={(e) => {

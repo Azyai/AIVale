@@ -20,7 +20,6 @@ import { ChevronDown, RotateCcw } from 'lucide-react'
 import { memo, useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { formatBillingCurrencyFromUSD } from '@/lib/currency'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
   Collapsible,
@@ -28,6 +27,7 @@ import {
   CollapsibleTrigger,
 } from '@/components/ui/collapsible'
 import { Slider } from '@/components/ui/slider'
+import { formatBillingCurrencyFromUSD } from '@/lib/currency'
 import { getLobeIcon } from '@/lib/lobe-icon'
 import { cn } from '@/lib/utils'
 
@@ -426,7 +426,7 @@ export const PricingSidebar = memo(function PricingSidebar(
           onClick={props.onClearFilters}
           disabled={!props.hasActiveFilters}
           title={t('Reset')}
-          className='text-muted-foreground hover:text-foreground hover:bg-muted/60 enabled:cursor-pointer flex size-7 items-center justify-center rounded-full transition-colors disabled:opacity-40'
+          className='text-muted-foreground hover:text-foreground hover:bg-muted/60 flex size-7 items-center justify-center rounded-full transition-colors enabled:cursor-pointer disabled:opacity-40'
         >
           <RotateCcw className='size-3.5' />
         </button>
