@@ -99,7 +99,7 @@ func writeTaskArtifacts(c *gin.Context, task *model.Task, dashboard bool) {
 	}
 	items := make([]taskArtifactResponse, 0, len(artifacts))
 	for _, artifact := range artifacts {
-		contentURL, buildErr := service.BuildTaskArtifactContentURL(task.TaskID, artifact.Key)
+		contentURL, buildErr := service.BuildUserTaskArtifactContentURL(task.UserId, task.TaskID, artifact.Key, middleware.RequestSiteOrigin(c))
 		if buildErr != nil {
 			writeTaskArtifactError(c, http.StatusInternalServerError, "artifact_url_error", "Failed to build artifact content URL")
 			return
@@ -116,7 +116,7 @@ func writeTaskArtifacts(c *gin.Context, task *model.Task, dashboard bool) {
 		response["legacy_audio_clips"] = legacySunoAudioClips(task.Data)
 	}
 	if legacyVideoAvailable(task) {
-		legacyContentURL, buildErr := service.BuildTaskArtifactContentURL(task.TaskID, "video")
+		legacyContentURL, buildErr := service.BuildUserTaskArtifactContentURL(task.UserId, task.TaskID, "video", middleware.RequestSiteOrigin(c))
 		if buildErr != nil {
 			writeTaskArtifactError(c, http.StatusInternalServerError, "artifact_url_error", "Failed to build artifact content URL")
 			return
@@ -274,12 +274,15 @@ func getTaskForArtifactRequest(c *gin.Context, taskID string) (*model.Task, bool
 			return task, exists, err
 		}
 		owner, err := model.GetUserCache(task.UserId)
-		if err != nil || owner == nil || owner.Status != common.UserStatusEnabled {
+		if err != nil || owner == nil || owner.Status != common.UserStatusEnabled || owner.SiteID != c.GetInt("site_id") {
 			return nil, false, err
+		}
+		if err := model.CheckSiteEnabled(model.DB.WithContext(c.Request.Context()), owner.SiteID); err != nil {
+			return nil, false, nil
 		}
 		return task, true, nil
 	}
-	if c.GetInt("token_id") == 0 && c.GetInt("role") >= common.RoleAdminUser {
+	if c.GetInt("token_id") == 0 && c.GetInt("role") >= common.RoleRootUser {
 		return model.GetByOnlyTaskId(taskID)
 	}
 	return model.GetByTaskId(c.GetInt("id"), taskID)
@@ -461,7 +464,7 @@ func tasksToDto(tasks []*model.Task, fillUser bool, viewerRole int) []*dto.TaskD
 				item.FailReason = ""
 			}
 		}
-		if viewerRole >= common.RoleAdminUser {
+		if viewerRole >= common.RoleRootUser {
 			adminInfo := &dto.TaskAdminInfo{}
 			if execution := task.PrivateData.Execution; execution != nil {
 				adminInfo.RequestID = execution.RequestID

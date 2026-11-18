@@ -34,6 +34,15 @@ func RelayMidjourneyImage(c *gin.Context) {
 		})
 		return
 	}
+	// Image embedding stays anonymous, but the owning account and its site
+	// must still match the resolved request site before any upstream fetch.
+	owner, err := model.GetUserById(midjourneyTask.UserId, false)
+	if err != nil || owner == nil || owner.Status != common.UserStatusEnabled || owner.SiteID != c.GetInt("site_id") || model.CheckSiteEnabled(model.DB.WithContext(c.Request.Context()), owner.SiteID) != nil {
+		c.JSON(400, gin.H{
+			"error": "midjourney_task_not_found",
+		})
+		return
+	}
 	var httpClient *http.Client
 	var proxy string
 	if channel, err := model.CacheGetChannel(midjourneyTask.ChannelId); err == nil {

@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/setting/system_setting"
 )
 
@@ -96,6 +97,54 @@ func ValidateTaskArtifactBaseURL(raw string) error {
 // TaskPublicAddress wins when configured; ServerAddress is the only fallback.
 // Request Host headers are intentionally not involved.
 func BuildTaskArtifactContentURL(taskID, artifactKey string) (string, error) {
+	baseAddress := strings.TrimSpace(system_setting.TaskPublicAddress)
+	if baseAddress == "" {
+		baseAddress = strings.TrimSpace(system_setting.ServerAddress)
+	}
+	return buildTaskArtifactContentURL(taskID, artifactKey, baseAddress)
+}
+
+// BuildUserTaskArtifactContentURL selects only the persisted owner's canonical
+// site. Platform users retain the configured shared artifact origin.
+func BuildUserTaskArtifactContentURL(userID int, taskID, artifactKey string, requestOrigins ...string) (string, error) {
+	var user model.User
+	if userID <= 0 || model.DB == nil {
+		return "", ErrTaskArtifactAccessInvalid
+	}
+	if err := model.DB.Select("site_id").First(&user, userID).Error; err != nil {
+		return "", err
+	}
+	if user.SiteID == 0 {
+		return BuildTaskArtifactContentURL(taskID, artifactKey)
+	}
+	site, err := model.GetSiteByID(user.SiteID)
+	if err != nil || site.Status != model.SiteStatusEnabled {
+		return "", model.ErrSiteUnavailable
+	}
+	origin := "https://" + site.Domain
+	if len(requestOrigins) > 0 && strings.HasSuffix(site.Domain, ".localhost") {
+		candidate, err := url.Parse(requestOrigins[0])
+		if err == nil && candidate.Hostname() == site.Domain && candidate.User == nil && candidate.Path == "" && candidate.RawQuery == "" && candidate.Fragment == "" && (candidate.Scheme == "http" || candidate.Scheme == "https") {
+			origin = candidate.String()
+		}
+	}
+	return buildTaskArtifactContentURL(taskID, artifactKey, origin)
+}
+
+// BuildStoredTaskArtifactContentURL serves the plugin bridge's stable two-arg
+// interface while resolving ownership from the unique persisted public ID.
+func BuildStoredTaskArtifactContentURL(taskID, artifactKey string, requestOrigins ...string) (string, error) {
+	task, exists, err := model.GetUniqueByOnlyTaskId(taskID)
+	if err != nil {
+		return "", err
+	}
+	if !exists || task == nil {
+		return "", ErrTaskArtifactAccessInvalid
+	}
+	return BuildUserTaskArtifactContentURL(task.UserId, taskID, artifactKey, requestOrigins...)
+}
+
+func buildTaskArtifactContentURL(taskID, artifactKey, baseAddress string) (string, error) {
 	taskID = strings.TrimSpace(taskID)
 	artifactKey = strings.TrimSpace(artifactKey)
 	if taskID == "" || len(taskID) > maxTaskArtifactTaskIDLength ||
@@ -103,10 +152,6 @@ func BuildTaskArtifactContentURL(taskID, artifactKey string) (string, error) {
 		return "", ErrTaskArtifactAccessInvalid
 	}
 
-	baseAddress := strings.TrimSpace(system_setting.TaskPublicAddress)
-	if baseAddress == "" {
-		baseAddress = strings.TrimSpace(system_setting.ServerAddress)
-	}
 	if err := ValidateTaskArtifactBaseURL(baseAddress); err != nil {
 		return "", err
 	}
