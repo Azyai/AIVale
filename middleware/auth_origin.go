@@ -11,18 +11,27 @@ import (
 )
 
 // SessionCookieOriginGuard protects cookie-authenticated refresh/logout
-// endpoints when secure cookie mode is enabled. In insecure local development
-// mode it preserves the legacy behavior and intentionally performs no Origin
-// validation. It never adds CORS response headers and must not be installed on
-// relay routes.
+// endpoints. Registered sites always require their own canonical Origin;
+// insecure mode preserves the legacy bypass only for the platform site.
+// It never adds CORS headers and must not be installed on relay routes.
 func SessionCookieOriginGuard() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		if !common.SessionCookieSecure {
+		if !common.SessionCookieSecure && GetRequestSiteID(c) == 0 {
 			c.Next()
 			return
 		}
 		origin, ok := requestBrowserOrigin(c.Request)
-		if !ok || !isAllowedSessionOrigin(c.Request, origin) {
+		allowed := false
+		if ok && GetRequestSiteID(c) > 0 {
+			// ResolveSite already authenticated the hostname and loaded its active
+			// registration. TLS may terminate at the proxy; never infer a partner
+			// origin from upstream TLS or the platform's global trusted list.
+			canonical, err := common.NormalizeOrigin(RequestSiteOrigin(c))
+			allowed = err == nil && subtle.ConstantTimeCompare([]byte(origin), []byte(canonical)) == 1
+		} else if ok {
+			allowed = isAllowedSessionOrigin(c.Request, origin)
+		}
+		if !allowed {
 			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{
 				"success": false,
 				"code":    "AUTH_ORIGIN_FORBIDDEN",

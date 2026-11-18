@@ -194,6 +194,22 @@ func CriticalRateLimit() func(c *gin.Context) {
 	return defNext
 }
 
+// SessionRefreshRateLimit isolates routine refresh traffic from login attempts.
+// Refresh has three times the critical allowance within the same window.
+func SessionRefreshRateLimit() func(c *gin.Context) {
+	if common.CriticalRateLimitEnable {
+		maxRequests := common.CriticalRateLimitNum
+		maxInt := int(^uint(0) >> 1)
+		if maxRequests > maxInt/3 {
+			maxRequests = maxInt
+		} else if maxRequests > 0 {
+			maxRequests *= 3
+		}
+		return rateLimitFactory(maxRequests, common.CriticalRateLimitDuration, "AUTH_REFRESH")
+	}
+	return defNext
+}
+
 func UserCriticalRateLimit(scope string) func(c *gin.Context) {
 	if !common.CriticalRateLimitEnable {
 		return defNext
