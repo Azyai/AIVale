@@ -207,7 +207,7 @@ function Sidebar({
           data-sidebar='sidebar'
           data-slot='sidebar'
           data-mobile='true'
-          className='bg-sidebar text-sidebar-foreground pointer-events-auto z-60 w-(--sidebar-width) p-0 [&>button]:hidden dark:tech-glass-panel dark:m-2 dark:h-[calc(100%-1rem)] dark:overflow-hidden dark:bg-transparent'
+          className='bg-sidebar text-sidebar-foreground dark:tech-glass-panel pointer-events-auto z-60 w-(--sidebar-width) p-0 dark:m-2 dark:h-[calc(100%-1rem)] dark:overflow-hidden dark:bg-transparent [&>button]:hidden'
           style={
             {
               '--sidebar-width': SIDEBAR_WIDTH_MOBILE,
@@ -262,7 +262,7 @@ function Sidebar({
         <div
           data-sidebar='sidebar'
           data-slot='sidebar-inner'
-          className='bg-sidebar group-data-[variant=floating]:ring-sidebar-border flex size-full flex-col group-data-[variant=floating]:rounded-lg group-data-[variant=floating]:shadow-sm group-data-[variant=floating]:ring-1 dark:tech-glass-panel dark:bg-transparent dark:shadow-none dark:ring-0'
+          className='bg-sidebar group-data-[variant=floating]:ring-sidebar-border dark:tech-glass-panel flex size-full flex-col group-data-[variant=floating]:rounded-lg group-data-[variant=floating]:shadow-sm group-data-[variant=floating]:ring-1 dark:bg-transparent dark:shadow-none dark:ring-0'
         >
           {children}
         </div>

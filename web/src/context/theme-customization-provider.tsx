@@ -146,10 +146,7 @@ export function ThemeCustomizationProvider(props: {
   useEffect(() => {
     // Only the literal 'default' preset relies on :root variables; every named
     // preset (including the code default aurora-violet) needs its attribute.
-    applyAttribute(
-      'data-theme-preset',
-      preset === 'default' ? null : preset
-    )
+    applyAttribute('data-theme-preset', preset === 'default' ? null : preset)
   }, [preset])
 
   // Font is the one axis where we resolve before writing the attribute:
