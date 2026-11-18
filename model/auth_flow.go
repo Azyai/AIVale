@@ -43,6 +43,7 @@ var (
 // AuthFlow stores one-time, short-lived state for authentication ceremonies.
 // TokenHash is an HMAC of the opaque token; the token itself is never persisted.
 type AuthFlow struct {
+	SiteID     int        `json:"site_id" gorm:"type:bigint;not null;default:0;index"`
 	Id         int64      `json:"id" gorm:"primaryKey"`
 	TokenHash  string     `json:"-" gorm:"type:char(64);not null;uniqueIndex"`
 	Purpose    string     `json:"purpose" gorm:"type:varchar(32);not null;index:idx_auth_flow_purpose_expiry"`
@@ -80,6 +81,7 @@ type AuthFlowMatch struct {
 
 // AuthSessionIdentity binds an authentication flow to a specific session version.
 type AuthSessionIdentity struct {
+	SiteID          int    `json:"site_id"`
 	UserID          int    `json:"user_id"`
 	SessionID       string `json:"session_id"`
 	UserAuthVersion int64  `json:"auth_version"`
@@ -100,6 +102,9 @@ type AuthFlowAuthorization struct {
 // user/session locks until the caller's credential change or flow consumption commits.
 // Token-bound identities (pat:<id>) are checked against user_access_tokens instead.
 func ValidateAuthSessionWithTx(tx *gorm.DB, identity AuthSessionIdentity) error {
+	if err := CheckSiteEnabled(tx, identity.SiteID); err != nil {
+		return ErrUserSessionInactive
+	}
 	if tokenID, ok := ParseAccessTokenSessionID(identity.SessionID); ok {
 		return validateAccessTokenIdentityWithTx(tx, tokenID, identity)
 	}
@@ -110,14 +115,14 @@ func ValidateAuthSessionWithTx(tx *gorm.DB, identity AuthSessionIdentity) error 
 	if err := lockForUpdate(tx).First(&user, identity.UserID).Error; err != nil {
 		return err
 	}
-	if user.Status != common.UserStatusEnabled || user.AuthVersion != identity.UserAuthVersion {
+	if user.Status != common.UserStatusEnabled || user.AuthVersion != identity.UserAuthVersion || user.SiteID != identity.SiteID {
 		return ErrUserSessionInactive
 	}
 	var session UserSession
 	if err := lockForUpdate(tx).Where("sid = ? AND user_id = ?", identity.SessionID, identity.UserID).First(&session).Error; err != nil {
 		return err
 	}
-	if session.Status != UserSessionStatusActive || session.RevokedAt != 0 || session.ExpiresAt <= time.Now().Unix() || session.UserAuthVersion != identity.UserAuthVersion || session.Version != identity.SessionVersion {
+	if session.Status != UserSessionStatusActive || session.RevokedAt != 0 || session.ExpiresAt <= time.Now().Unix() || session.UserAuthVersion != identity.UserAuthVersion || session.Version != identity.SessionVersion || session.SiteID != identity.SiteID {
 		return ErrUserSessionInactive
 	}
 	return nil
@@ -166,6 +171,13 @@ func createAuthFlowWithTx(tx *gorm.DB, input AuthFlowCreate) (string, *AuthFlow,
 		SessionId: input.SessionId,
 		Payload:   input.Payload,
 		ExpiresAt: input.ExpiresAt,
+	}
+	if input.UserId > 0 {
+		var user User
+		if err := tx.Select("site_id").First(&user, input.UserId).Error; err != nil {
+			return "", nil, err
+		}
+		flow.SiteID = user.SiteID
 	}
 	if err := tx.Create(flow).Error; err != nil {
 		return "", nil, err
