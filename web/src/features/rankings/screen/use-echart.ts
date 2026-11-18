@@ -16,9 +16,9 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { useCallback, useEffect, useRef, useState } from 'react'
 import * as echarts from 'echarts'
 import type { EChartsOption } from 'echarts'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 /**
  * Minimal ECharts wrapper for the big screen. The layout is fluid (panels

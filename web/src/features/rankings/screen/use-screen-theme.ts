@@ -76,7 +76,8 @@ export function useScreenTheme(): ScreenChartTheme {
     document.body.getAttribute('data-theme-preset')
   )
   useEffect(() => {
-    const sync = () => setPreset(document.body.getAttribute('data-theme-preset'))
+    const sync = () =>
+      setPreset(document.body.getAttribute('data-theme-preset'))
     sync()
     const observer = new MutationObserver(sync)
     observer.observe(document.body, {
@@ -88,7 +89,8 @@ export function useScreenTheme(): ScreenChartTheme {
 
   return useMemo(() => {
     const cs = getComputedStyle(document.body)
-    const read = (name: string) => normalizeColor(cs.getPropertyValue(name).trim())
+    const read = (name: string) =>
+      normalizeColor(cs.getPropertyValue(name).trim())
     return {
       mode,
       preset,

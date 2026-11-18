@@ -51,8 +51,9 @@ export function CountUpNumber(props: CountUpNumberProps) {
     const from = Number.parseFloat(el.dataset.numeric ?? '0') || 0
     el.dataset.numeric = String(to)
 
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
-      .matches
+    const reduced = window.matchMedia(
+      '(prefers-reduced-motion: reduce)'
+    ).matches
     if (reduced || from === to) {
       el.textContent = formatRef.current(to)
       return
