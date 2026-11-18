@@ -37,6 +37,8 @@ var (
 // AgentWorkspace 是Team下的资源空间。它只保存配置和归属，不代表调用者已获授权。
 // 对外接口须使用独立DTO处理字符串ID与额度，不能直接序列化本模型。
 type AgentWorkspace struct {
+	// Personal ownership is explicit; zero TeamID never implies public access.
+	OwnerUserID           *int64 `json:"-" gorm:"type:bigint;uniqueIndex:ux_ag_workspaces_personal_owner"`
 	ID                    int64  `json:"-" gorm:"primaryKey;index:idx_ag_workspaces_team_status_id,priority:3"`                                                             // 工作区有符号64位主键，由GORM生成。
 	TeamID                int64  `json:"-" gorm:"type:bigint;not null;uniqueIndex:ux_ag_workspaces_team_slug,priority:1;index:idx_ag_workspaces_team_status_id,priority:1"` // 所属现有Team，不接受客户端声明作为授权。
 	Slug                  string `json:"-" gorm:"type:varchar(64);not null;uniqueIndex:ux_ag_workspaces_team_slug,priority:2"`                                              // Team内唯一的小写ASCII稳定标识，归档不回收。
@@ -76,7 +78,9 @@ func (workspace *AgentWorkspace) BeforeCreate(_ *gorm.DB) error {
 	if workspace.DefaultMemberRole == "" {
 		workspace.DefaultMemberRole = AgentWorkspaceRoleViewer
 	}
-	if workspace.ID != 0 || workspace.TeamID <= 0 || workspace.CreatedBy <= 0 ||
+	if workspace.ID != 0 || workspace.TeamID < 0 || workspace.CreatedBy <= 0 ||
+		workspace.TeamID == 0 && (workspace.OwnerUserID == nil || *workspace.OwnerUserID != workspace.CreatedBy) ||
+		workspace.TeamID > 0 && workspace.OwnerUserID != nil ||
 		workspace.UpdatedBy != nil && *workspace.UpdatedBy <= 0 ||
 		workspace.Revision != 0 && workspace.Revision != 1 ||
 		!agentWorkspaceSlug.MatchString(workspace.Slug) ||

@@ -10,6 +10,7 @@ import (
 // AgentWorkspaceAccessRecord 是单次主库查询得到的授权事实，不是可复用令牌。
 // 它只包含判定所需的当前归属、状态和角色，不读取策略正文、用户秘密或费用。
 type AgentWorkspaceAccessRecord struct {
+	OwnerUserID           *int64 `json:"-"`
 	UserID                int64  `json:"-"`
 	TeamID                int64  `json:"-"`
 	WorkspaceID           int64  `json:"-"`
@@ -29,12 +30,17 @@ type AgentWorkspaceAccessRecord struct {
 // agentWorkspaceSessionQuery 不使用User/Session缓存；调用者传入本次WithContext连接。
 // 查询包含启用且未删除的用户、当前会话及两种版本，旧会话不能保留已撤销权限。
 func agentWorkspaceSessionQuery(db *gorm.DB, identity AuthSessionIdentity) *gorm.DB {
-	return db.Table("users").
+	query := db.Table("users").
 		Joins("JOIN user_sessions ON user_sessions.user_id = users.id").
+		Where("users.site_id = ? AND user_sessions.site_id = users.site_id", identity.SiteID).
 		Where("users.id = ? AND users.status = ? AND users.deleted_at IS NULL AND users.auth_version = ?",
 			identity.UserID, common.UserStatusEnabled, identity.UserAuthVersion).
 		Where(agentWorkspaceExactColumn(db, "user_sessions.sid")+" = ? AND "+agentWorkspaceExactColumn(db, "user_sessions.status")+" = ? AND user_sessions.revoked_at = ? AND user_sessions.expires_at > ? AND user_sessions.version = ? AND user_sessions.user_auth_version = ?",
 			identity.SessionID, UserSessionStatusActive, 0, time.Now().Unix(), identity.SessionVersion, identity.UserAuthVersion)
+	if identity.SiteID > 0 {
+		query = query.Where("EXISTS (SELECT 1 FROM sites WHERE sites.id = users.site_id AND sites.status = ?)", SiteStatusEnabled)
+	}
+	return query
 }
 
 // agentWorkspaceExactColumn只接收内部固定列名，不接收任何请求字段。
@@ -59,18 +65,21 @@ func LoadAgentWorkspaceAccess(db *gorm.DB, identity AuthSessionIdentity, workspa
 		return nil, ErrAgentWorkspaceInvalid
 	}
 	var record AgentWorkspaceAccessRecord
-	err := agentWorkspaceSessionQuery(db, identity).
-		Select("users.id AS user_id, teams.id AS team_id, ag_workspaces.id AS workspace_id, teams.owner_user_id AS team_owner_user_id, team_members.role AS team_member_role, ag_workspaces.status AS workspace_status, ag_workspaces.archived_at AS workspace_archived_at, ag_workspace_members.id AS workspace_member_id, COALESCE(ag_workspace_members.role, '') AS workspace_member_role, COALESCE(ag_workspace_members.status, '') AS workspace_member_status, "+
-			db.Statement.Quote("users.group")+" AS agent_model_group, ag_workspaces.default_run_budget_quota, ag_workspaces.max_run_budget_quota, ag_workspaces.max_run_seconds").
-		Joins("JOIN team_members ON team_members.user_id = users.id").
-		Joins("JOIN teams ON teams.id = team_members.team_id").
-		Joins("JOIN ag_workspaces ON ag_workspaces.team_id = teams.id AND ag_workspaces.id = ?", workspaceID).
-		Joins("LEFT JOIN ag_workspace_members ON ag_workspace_members.team_id = teams.id AND ag_workspace_members.workspace_id = ag_workspaces.id AND ag_workspace_members.user_id = users.id").
-		Take(&record).Error
-	if err != nil {
-		return nil, err
+	var err error
+	for _, personal := range []bool{false, true} {
+		err = agentWorkspaceVisibleQuery(db, identity, personal).
+			Select("users.id AS user_id, ag_workspaces.team_id, ag_workspaces.owner_user_id, ag_workspaces.id AS workspace_id, COALESCE(teams.owner_user_id, 0) AS team_owner_user_id, COALESCE(team_members.role, '') AS team_member_role, ag_workspaces.status AS workspace_status, ag_workspaces.archived_at AS workspace_archived_at, ag_workspace_members.id AS workspace_member_id, COALESCE(ag_workspace_members.role, '') AS workspace_member_role, COALESCE(ag_workspace_members.status, '') AS workspace_member_status, "+
+				db.Statement.Quote("users.group")+" AS agent_model_group, ag_workspaces.default_run_budget_quota, ag_workspaces.max_run_budget_quota, ag_workspaces.max_run_seconds").
+			Where("ag_workspaces.id = ?", workspaceID).
+			Take(&record).Error
+		if err == nil {
+			return &record, nil
+		}
+		if err != gorm.ErrRecordNotFound {
+			return nil, err
+		}
 	}
-	return &record, nil
+	return nil, err
 }
 
 // AgentWorkspaceSessionActive 仅在范围查询未命中时区分失效身份和不可见资源。

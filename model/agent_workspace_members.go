@@ -25,6 +25,7 @@ type AgentWorkspaceMemberRecord struct {
 func agentWorkspaceEligibleTeamUsers(tx *gorm.DB, teamID int64) *gorm.DB {
 	return tx.Table("team_members").
 		Joins("JOIN users ON users.id = team_members.user_id").
+		Where("EXISTS (SELECT 1 FROM teams JOIN users team_owner ON team_owner.id = teams.owner_user_id WHERE teams.id = team_members.team_id AND team_owner.site_id = users.site_id AND team_owner.deleted_at IS NULL)").
 		Where("team_members.team_id = ? AND users.deleted_at IS NULL AND users.status = ? AND users.auth_version > 0 AND users.role IN ?",
 			teamID, common.UserStatusEnabled, []int{common.RoleCommonUser, common.RoleAdminUser, common.RoleRootUser})
 }
