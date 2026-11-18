@@ -14,6 +14,7 @@ import (
 	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/dto"
 	"github.com/QuantumNous/new-api/logger"
+	"github.com/QuantumNous/new-api/middleware"
 	"github.com/QuantumNous/new-api/model"
 	pluginruntime "github.com/QuantumNous/new-api/pkg/jsplugin"
 	"github.com/QuantumNous/new-api/relay"
@@ -55,7 +56,11 @@ type pluginProtocolBridgeDeps struct {
 // seconds, so a short interval keeps the synchronous response prompt.
 const taskPluginImagePollInterval = 3 * time.Second
 
-func defaultPluginProtocolBridgeDeps() pluginProtocolBridgeDeps {
+func defaultPluginProtocolBridgeDeps(contexts ...*gin.Context) pluginProtocolBridgeDeps {
+	origin := ""
+	if len(contexts) > 0 && contexts[0] != nil {
+		origin = middleware.RequestSiteOrigin(contexts[0])
+	}
 	timeout := time.Duration(constant.TaskPluginProtocolTimeoutSeconds) * time.Second
 	if timeout <= 0 {
 		timeout = 10 * time.Minute
@@ -74,12 +79,14 @@ func defaultPluginProtocolBridgeDeps() pluginProtocolBridgeDeps {
 		loadTimeout = halfHeartbeat
 	}
 	return pluginProtocolBridgeDeps{
-		submit:             executeTaskSubmission,
-		loadTask:           model.GetTaskForProtocolObservation,
-		now:                time.Now,
-		admissions:         pluginProtocolObservationAdmissions,
-		protocolLimits:     relay.DefaultPluginProtocolLimits(),
-		artifactContentURL: service.BuildTaskArtifactContentURL,
+		submit:         executeTaskSubmission,
+		loadTask:       model.GetTaskForProtocolObservation,
+		now:            time.Now,
+		admissions:     pluginProtocolObservationAdmissions,
+		protocolLimits: relay.DefaultPluginProtocolLimits(),
+		artifactContentURL: func(taskID, artifactKey string) (string, error) {
+			return service.BuildStoredTaskArtifactContentURL(taskID, artifactKey, origin)
+		},
 		submissionTimeout:  timeout,
 		observationTimeout: timeout,
 		loadTimeout:        loadTimeout,
@@ -940,7 +947,7 @@ func renderTaskPluginProtocolEventsResponse(
 }
 
 func RetrieveTaskPluginResponse(c *gin.Context) {
-	retrieveTaskPluginResponse(c, defaultPluginProtocolBridgeDeps())
+	retrieveTaskPluginResponse(c, defaultPluginProtocolBridgeDeps(c))
 }
 
 func retrieveTaskPluginResponse(c *gin.Context, deps pluginProtocolBridgeDeps) {
