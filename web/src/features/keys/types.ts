@@ -46,8 +46,7 @@ export const apiKeySchema = z.object({
   model_limits_enabled: z.boolean(),
   model_limits: z.string().nullish().default(''),
   allow_ips: z.string().nullish().default(''),
-  // Team billing scope: 0 = personal token, >0 = team token billed from
-  // the team's shared subscription pool / team wallet.
+  // Resource scope only. Every request is billed from the caller's wallet.
   team_id: z.number().optional(),
 })
 
