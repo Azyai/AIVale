@@ -438,6 +438,9 @@ func findOrCreateOAuthUser(c *gin.Context, provider oauth.Provider, oauthUser *o
 			return nil, nil, err
 		}
 		if user.Id != 0 {
+			if user.SiteID != middleware.GetRequestSiteID(c) {
+				return nil, nil, service.ErrAuthTokenInvalid
+			}
 			state, err := model.GetUserVerificationState(user.Id)
 			if err != nil {
 				return nil, nil, err
@@ -524,7 +527,7 @@ func findOrCreateOAuthUser(c *gin.Context, provider oauth.Provider, oauthUser *o
 	// Handle affiliate code
 	inviterId := 0
 	if affiliateCode != "" {
-		inviterId, _ = model.GetUserIdByAffCode(affiliateCode)
+		inviterId, _ = model.GetUserIdByAffCode(affiliateCode, middleware.GetRequestSiteID(c))
 	}
 
 	// Use transaction to ensure user creation and OAuth binding are atomic

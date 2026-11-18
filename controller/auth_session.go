@@ -22,7 +22,7 @@ func RefreshAuth(c *gin.Context) {
 		writeAuthSessionError(c, service.ErrRefreshTokenInvalid)
 		return
 	}
-	bundle, user, err := service.RefreshLoginSession(rawRefreshToken, c.GetHeader("X-Auth-Session"), c.ClientIP(), c.Request.UserAgent())
+	bundle, user, err := service.RefreshLoginSession(rawRefreshToken, c.GetHeader("X-Auth-Session"), c.ClientIP(), c.Request.UserAgent(), middleware.GetRequestSiteID(c))
 	if err != nil {
 		if errors.Is(err, service.ErrRefreshTokenInvalid) || errors.Is(err, service.ErrLoginSessionRevoked) {
 			service.ClearRefreshCookie(c)
@@ -56,6 +56,10 @@ func AuthLogout(c *gin.Context) {
 
 	if rawAccessToken, ok := dashboardBearer(c.GetHeader("Authorization")); ok {
 		if identity, err := service.ParseAccessToken(rawAccessToken); err == nil {
+			if identity.SiteID != middleware.GetRequestSiteID(c) {
+				writeAuthSessionError(c, service.ErrLoginSessionMismatch)
+				return
+			}
 			if expectedSID != "" && expectedSID != identity.SessionID {
 				writeAuthSessionError(c, service.ErrLoginSessionMismatch)
 				return
@@ -66,7 +70,7 @@ func AuthLogout(c *gin.Context) {
 			}
 			cookieCleared := false
 			if cookieErr == nil && hasCookieSID && cookieSID == identity.SessionID {
-				if err := service.RevokeByRefreshToken(rawRefreshToken, identity.SessionID, "logout"); err != nil {
+				if err := service.RevokeByRefreshToken(rawRefreshToken, identity.SessionID, "logout", middleware.GetRequestSiteID(c)); err != nil {
 					writeAuthSessionError(c, err)
 					return
 				}
@@ -86,7 +90,7 @@ func AuthLogout(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"success": true, "message": ""})
 		return
 	}
-	if err := service.RevokeByRefreshToken(rawRefreshToken, expectedSID, "logout"); err != nil {
+	if err := service.RevokeByRefreshToken(rawRefreshToken, expectedSID, "logout", middleware.GetRequestSiteID(c)); err != nil {
 		writeAuthSessionError(c, err)
 		return
 	}

@@ -391,7 +391,7 @@ func PasskeyLoginFinish(c *gin.Context) {
 			return nil, fmt.Errorf("用户信息获取失败: %w", err)
 		}
 
-		if user.Status != common.UserStatusEnabled {
+		if user.Status != common.UserStatusEnabled || user.SiteID != middleware.GetRequestSiteID(c) {
 			return nil, model.ErrUserSessionInactive
 		}
 
