@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -30,7 +31,10 @@ import (
 	kitutil "github.com/QuantumNous/new-api/relaykit/relayconvert/kitutil"
 	"github.com/QuantumNous/new-api/router"
 	"github.com/QuantumNous/new-api/service"
+	credentialvault "github.com/QuantumNous/new-api/service/agentcredential/vault"
+	mcpconnector "github.com/QuantumNous/new-api/service/agentmcp/connector"
 	"github.com/QuantumNous/new-api/service/authz"
+	"github.com/QuantumNous/new-api/setting/agent_setting"
 	_ "github.com/QuantumNous/new-api/setting/performance_setting"
 	"github.com/QuantumNous/new-api/setting/ratio_setting"
 
@@ -140,8 +144,7 @@ func main() {
 	// Codex credential auto-refresh check every 10 minutes, refresh when expires within 1 day
 	service.StartCodexCredentialAutoRefreshTask()
 
-	// Subscription quota reset task (daily/weekly/monthly/custom)
-	service.StartSubscriptionQuotaResetTask()
+	// Legacy subscription balances are migrated once; periodic grants are retired.
 
 	// Feishu departed-user reconciliation: disable accounts whose Feishu user
 	// has resigned/frozen/left the org (default every 24h).
@@ -229,7 +232,7 @@ func main() {
 		return
 	}
 	srv := &http.Server{
-		Addr:    ":" + port,
+		Addr:    net.JoinHostPort(os.Getenv("HTTP_LISTEN_HOST"), port),
 		Handler: server,
 	}
 
@@ -361,6 +364,12 @@ func InitResources() error {
 		}
 	}
 	model.InitOptionMap()
+	if err := credentialvault.Initialize(agent_setting.Snapshot().MCPEnabled); err != nil {
+		return errors.New("agent credential key configuration is unavailable or invalid")
+	}
+	if err := mcpconnector.Initialize(); err != nil {
+		return err
+	}
 
 	// 清理旧的磁盘缓存文件
 	common.CleanupOldCacheFiles()
