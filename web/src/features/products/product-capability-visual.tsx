@@ -34,7 +34,7 @@ import { cn } from '@/lib/utils'
 
 export type CapabilityProductId = Exclude<
   ProductDefinition['id'],
-  'aitoken' | 'model-library'
+  'aitoken' | 'model-library' | 'knowledge' | 'compute'
 >
 
 export function ProductCapabilityVisual(props: {

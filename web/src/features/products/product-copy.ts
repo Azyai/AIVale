@@ -26,9 +26,9 @@ export const PRODUCT_SCOPE = {
         'Use a single gateway address to connect supported models. Keep keys, usage, and charges in the existing console.',
     },
     {
-      titleKey: 'Usage and plans',
+      titleKey: 'Usage and billing',
       descriptionKey:
-        'Compare the plans configured for this site and use the existing wallet and subscription flows.',
+        'View model unit prices, recharge your wallet and pay for actual usage.',
     },
   ],
   workbench: [
@@ -57,18 +57,18 @@ export const PRODUCT_SCOPE = {
   ],
   datasets: [
     {
-      titleKey: 'Planned dataset management',
+      titleKey: 'Workspace datasets',
       descriptionKey:
-        'The planned service will organize dataset versions and files for retrieval and evaluation.',
+        'Create personal or team datasets, organize their purpose, and manage access through workspace roles.',
     },
     {
-      titleKey: 'Concept preview only',
+      titleKey: 'Files and immutable versions',
       descriptionKey:
-        'The dataset preview uses examples. Uploads, processing, and training are not available there.',
+        'Import UTF-8 TXT, Markdown, CSV, or JSONL files up to 2 MiB. Preview and download saved versions.',
     },
   ],
 } as const satisfies Record<
-  Exclude<ProductDefinition['id'], 'model-library'>,
+  Exclude<ProductDefinition['id'], 'model-library' | 'knowledge' | 'compute'>,
   readonly { titleKey: string; descriptionKey: string }[]
 >
 

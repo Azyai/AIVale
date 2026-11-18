@@ -28,6 +28,8 @@ import {
   BreadcrumbSeparator,
 } from '@/components/ui/breadcrumb'
 import { buttonVariants } from '@/components/ui/button'
+import { ResourceHallOverview } from '@/features/agent-platform/library/overview'
+import { KnowledgeOverview } from '@/features/knowledge/overview'
 import {
   usePlatformCatalog,
   type ProductDefinition,
@@ -35,6 +37,7 @@ import {
 import { cn } from '@/lib/utils'
 
 import { AITokenLanding } from './aitoken-landing'
+import { ComputeLanding } from './compute-landing'
 import { ModelLibraryLanding } from './model-library-landing'
 import {
   ProductCapabilityVisual,
@@ -47,22 +50,11 @@ import {
   ProductPortal,
   ProductStage,
 } from './product-portal'
+import { WorkbenchLanding } from './workbench-landing'
 
-type IndependentProductId = Exclude<CapabilityProductId, 'model-library'>
-
-const PREVIEW_LINKS = {
-  workbench: { href: '/agent-demo', titleKey: 'View agent demo' },
-  datasets: { href: '/dataset-center', titleKey: 'View dataset concept' },
-} as const
+type IndependentProductId = Exclude<CapabilityProductId, 'workbench'>
 
 const PRODUCT_ACCENTS = {
-  workbench: {
-    text: 'text-violet-800 dark:text-violet-200',
-    surface:
-      'from-violet-100/90 via-background to-cyan-100/50 dark:from-violet-950/55 dark:via-background dark:to-cyan-950/30',
-    border: 'border-violet-300/70 dark:border-violet-400/25',
-    wash: 'bg-violet-500/8',
-  },
   'agent-scheduling': {
     text: 'text-emerald-800 dark:text-emerald-200',
     surface:
@@ -80,29 +72,6 @@ const PRODUCT_ACCENTS = {
 } as const
 
 const PRODUCT_PRESENTATION = {
-  workbench: {
-    benefitKey: 'A shared home for your Agents.',
-    journeyKey: 'From workspace to controlled access',
-    steps: [
-      {
-        titleKey: 'Workspace management',
-        descriptionKey:
-          'Open an authorized workspace to manage its details and member roles.',
-      },
-      {
-        titleKey: 'Workspace members',
-        descriptionKey:
-          'Use your existing account. Workspace roles control who can view and manage workspace resources.',
-      },
-      {
-        titleKey: 'Agents',
-        descriptionKey:
-          'The workbench demo illustrates the experience. It does not create workspaces or run real agent tasks.',
-      },
-    ],
-    relatedLink: { to: '/business' },
-    relatedTitleKey: 'Business hall',
-  },
   'agent-scheduling': {
     benefitKey: 'Connect triggers, runs, and decisions.',
     journeyKey: 'From request to a reviewed result',
@@ -130,22 +99,22 @@ const PRODUCT_PRESENTATION = {
   },
   datasets: {
     benefitKey: 'A versioned foundation for your AI data.',
-    journeyKey: 'From source files to reusable knowledge',
+    journeyKey: 'From a text file to a traceable version',
     steps: [
       {
         titleKey: 'File',
         descriptionKey:
-          'The dataset demo uses example data. Dataset storage, versioning, and upload are planned.',
+          'Import UTF-8 TXT, Markdown, CSV, or JSONL files up to 2 MiB.',
       },
       {
         titleKey: 'Versions',
         descriptionKey:
-          'The planned service will organize dataset versions and files for retrieval and evaluation.',
+          'Each successful import creates an immutable version with a file digest and record count.',
       },
       {
-        titleKey: 'Data and knowledge',
+        titleKey: 'Preview and download',
         descriptionKey:
-          'The dataset preview uses examples. Uploads, processing, and training are not available there.',
+          'Inspect saved records, compare version metadata, and download the original text file.',
       },
     ],
     relatedLink: {
@@ -178,6 +147,14 @@ export function ProductDetailPage(props: { product: ProductDefinition }) {
   const access = products.find((item) => item.id === product.id)
   const productId = product.id
 
+  if (productId === 'compute') {
+    return <ComputeLanding product={product} />
+  }
+
+  if (productId === 'knowledge') {
+    return <KnowledgeOverview product={product} />
+  }
+
   if (productId === 'aitoken') {
     return <AITokenLanding product={product} access={access} />
   }
@@ -186,13 +163,23 @@ export function ProductDetailPage(props: { product: ProductDefinition }) {
     return <ModelLibraryLanding product={product} />
   }
 
+  if (productId === 'workbench') {
+    return <WorkbenchLanding product={product} access={access} />
+  }
+
+  if (productId === 'agent-scheduling') {
+    return (
+      <ProductPortal product={product} fullBleed>
+        <div className='pt-20'>
+          <ResourceHallOverview />
+        </div>
+      </ProductPortal>
+    )
+  }
+
   const scope = PRODUCT_SCOPE[productId]
   const presentation = PRODUCT_PRESENTATION[productId]
   const accent = PRODUCT_ACCENTS[productId]
-  const preview =
-    productId === 'workbench' || productId === 'datasets'
-      ? PREVIEW_LINKS[productId]
-      : null
 
   return (
     <ProductPortal product={product} fullBleed>
@@ -246,26 +233,14 @@ export function ProductDetailPage(props: { product: ProductDefinition }) {
                   hash={access.operation.hash}
                   className={cn(
                     buttonVariants({ size: 'lg' }),
-                    'hero-cta h-auto min-h-12 max-w-full gap-3 px-5 py-3 whitespace-normal'
+                    'hero-cta bg-foreground text-background hover:bg-foreground/90 h-auto min-h-12 max-w-full gap-3 px-5 py-3 whitespace-normal'
                   )}
                 >
                   {t(access.operation.titleKey)}
                   <ProductArrow />
                 </Link>
               )}
-              {preview && (
-                <Link
-                  to={preview.href}
-                  className={cn(
-                    buttonVariants({ size: 'lg', variant: 'outline' }),
-                    'h-auto min-h-12 max-w-full gap-3 px-5 py-3 whitespace-normal'
-                  )}
-                >
-                  {t(preview.titleKey)}
-                  <ProductArrow />
-                </Link>
-              )}
-              {!access?.operation && !preview && (
+              {!access?.operation && (
                 <a
                   href='#product-scope-heading'
                   className={cn(
