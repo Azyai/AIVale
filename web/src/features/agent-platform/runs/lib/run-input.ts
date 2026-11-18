@@ -128,3 +128,10 @@ export function parseRunInput(
     return undefined
   }
 }
+
+/** Text uses the same object contract, byte limit and schema as JSON input. */
+export function parseRunSubmission(value: string, format: 'text' | 'json') {
+  if (format === 'json') return parseRunInput(value)
+  if (!value.trim()) return undefined
+  return parseRunInput(JSON.stringify({ text: value }))
+}

@@ -174,7 +174,7 @@ const metadataSchema = z
   )
 const creationFields = {
   input: runInputSchema,
-  funding_token_id: runIdSchema,
+  funding_token_id: runIdSchema.optional(),
   limits: runLimitReductionsSchema.optional(),
   metadata: metadataSchema.optional(),
 }
@@ -273,6 +273,36 @@ export const runReceiptSchema = z.strictObject({
     events: z.string().max(256),
   }),
 })
+export const runCancelInputSchema = z.strictObject({
+  reason: z
+    .string()
+    .refine((value) => isAgentText(value, 1024) && value.trim() !== ''),
+})
+export const runCancellationSchema = z
+  .strictObject({
+    id: runIdSchema,
+    status: z.enum([
+      'cancelling',
+      'succeeded',
+      'failed',
+      'cancelled',
+      'timed_out',
+    ]),
+    updated_at: safeInteger.min(1),
+    cancel_requested_at: safeInteger.min(1).nullable(),
+    links: z.strictObject({
+      run: z.string().max(256),
+      events: z.string().max(256),
+    }),
+  })
+  .refine(
+    (value) =>
+      (value.status !== 'cancelling' || value.cancel_requested_at !== null) &&
+      (value.cancel_requested_at === null ||
+        value.cancel_requested_at <= value.updated_at)
+  )
+export type RunCancelInput = z.infer<typeof runCancelInputSchema>
+export type RunCancellation = z.infer<typeof runCancellationSchema>
 export const runEventSchema = z.strictObject({
   schema_version: z.literal(1),
   run_id: runIdSchema,

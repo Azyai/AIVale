@@ -37,6 +37,8 @@ import {
 import {
   debugRunInputSchema,
   publishedRunInputSchema,
+  runCancelInputSchema,
+  runCancellationSchema,
   runDetailSchema,
   runErrorCodeSchema,
   runIdSchema,
@@ -46,6 +48,8 @@ import {
   type DebugRunInput,
   type PublishedRunInput,
   type RunAdmissionReceipt,
+  type RunCancelInput,
+  type RunCancellation,
   type RunDetail,
   type RunListSearch,
   type RunPage,
@@ -126,6 +130,7 @@ const publicFields = new Set([
   'idempotency_key',
   'cursor',
   'query',
+  'reason',
 ])
 export function decodeRunProblem(
   data: unknown,
@@ -281,6 +286,32 @@ export async function getRun(
   }
   return run
 }
+export async function cancelRun(
+  workspaceId: string,
+  runId: string,
+  input: RunCancelInput,
+  session: WorkspaceWriteSession,
+  signal?: AbortSignal
+): Promise<RunCancellation> {
+  const path = runDetailPath(workspaceId, runId)
+  const parsed = runCancelInputSchema.safeParse(input)
+  if (!parsed.success) {
+    throw new AgentRunApiError('AG_INVALID_ARGUMENT', 400, ['reason'])
+  }
+  const receipt = readResponse(
+    await requestRun(`${path}/cancel`, session, signal, parsed.data),
+    runCancellationSchema,
+    true
+  )
+  if (
+    receipt.id !== runId ||
+    receipt.links.run !== path ||
+    receipt.links.events !== `${path}/events`
+  ) {
+    throw new AgentRunApiError('INVALID_RESPONSE', 202, [], true)
+  }
+  return receipt
+}
 export async function listRuns(
   workspaceId: string,
   search: RunListSearch,
@@ -321,7 +352,8 @@ async function createRun(
   key: string,
   session: WorkspaceWriteSession,
   debug: boolean,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  instructions = false
 ): Promise<RunAdmissionReceipt> {
   const collection = runCollectionPath(workspaceId).replace(
     /\/runs$/,
@@ -340,8 +372,10 @@ async function createRun(
   if (new TextEncoder().encode(JSON.stringify(parsed.data)).length > 61440) {
     throw new AgentRunApiError('AG_PAYLOAD_TOO_LARGE', 413)
   }
+  let endpoint = debug ? 'debug-runs' : 'runs'
+  if (instructions) endpoint = 'instruction-runs'
   const response = await requestRun(
-    `${collection}/${agentId}/${debug ? 'debug-runs' : 'runs'}`,
+    `${collection}/${agentId}/${endpoint}`,
     session,
     signal,
     parsed.data,
@@ -377,6 +411,25 @@ export function createDebugRun(
 ): Promise<RunAdmissionReceipt> {
   return createRun(workspaceId, agentId, input, key, session, true, signal)
 }
+export function createInstructionRun(
+  workspaceId: string,
+  agentId: string,
+  input: DebugRunInput,
+  key: string,
+  session: WorkspaceWriteSession,
+  signal?: AbortSignal
+) {
+  return createRun(
+    workspaceId,
+    agentId,
+    input,
+    key,
+    session,
+    true,
+    signal,
+    true
+  )
+}
 export function createPublishedRun(
   workspaceId: string,
   agentId: string,
@@ -388,82 +441,72 @@ export function createPublishedRun(
   return createRun(workspaceId, agentId, input, key, session, false, signal)
 }
 
-export type RunFundingTokenOption = { id: string; name: string }
+const fundingKeySchema = z
+  .strictObject({
+    id: runIdSchema,
+    name: z.string().max(1024),
+    available: z.boolean(),
+    reason: z.enum([
+      '',
+      'disabled',
+      'expired',
+      'exhausted',
+      'unsupported_policy',
+      'subscription',
+      'wallet_empty',
+    ]),
+  })
+  .refine((key) => key.available === (key.reason === ''))
+export type RunFundingTokenOption = z.infer<typeof fundingKeySchema>
 export type RunFundingTokenPage = {
   items: RunFundingTokenOption[]
   total: number
   hasMore: boolean
+  personal: boolean
 }
-const tokenOptionSchema = z.object({
-  id: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
-  name: z.string().max(1024),
-  team_id: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
-  status: z.number().int(),
-  remain_quota: z.number().finite(),
-  unlimited_quota: z.boolean(),
-  expired_time: z.number().int(),
-  group: z.string().nullish(),
-  auto_groups: z.array(z.string()).nullish(),
-  allow_ips: z.string().nullish(),
-})
 export async function listRunFundingTokens(
-  signal?: AbortSignal
+  workspaceId: string,
+  page = 1,
+  query = '',
+  signal?: AbortSignal,
+  purpose: 'agent' | 'relay' = 'agent'
 ): Promise<RunFundingTokenPage> {
-  const session = currentSession()
-  // Workspace authorization uses this same current Team membership. Project
-  // only its ID; invites, members, wallets and subscriptions stay out of state.
-  const teamResponse = await requestRun('/api/team/self', session, signal)
-  const team = z
-    .object({
-      success: z.literal(true),
-      data: z
-        .object({
-          team: z.object({
-            id: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
-          }),
-        })
-        .nullable(),
-    })
-    .safeParse(teamResponse.data)
-  if (teamResponse.status !== 200 || !team.success) {
-    throw new AgentRunApiError('INVALID_RESPONSE', teamResponse.status)
-  }
-  if (!team.data.data) return { items: [], total: 0, hasMore: false }
-  const teamId = String(team.data.data.team.id)
-  const response = await requestRun('/api/token/?p=1&size=100', session, signal)
-  // This legacy endpoint returns masked keys; project immediately and never retain them.
+  const params = new URLSearchParams({
+    page: String(page),
+    page_size: '25',
+    q: query,
+  })
+  if (purpose === 'relay') params.set('purpose', purpose)
+  const response = await requestRun(
+    `/api/agent-platform/workspaces/${runIdSchema.parse(workspaceId)}/funding-keys?${params}`,
+    currentSession(),
+    signal
+  )
   const parsed = z
-    .object({
+    .strictObject({
       success: z.literal(true),
-      data: z.object({
-        items: z.array(tokenOptionSchema).max(100),
+      code: z.literal('OK'),
+      message: z.literal(''),
+      request_id: z.string(),
+      data: z.strictObject({
+        items: z.array(fundingKeySchema).max(25),
         total: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
+        page: z.literal(page),
+        page_size: z.literal(25),
+        personal: z.boolean(),
       }),
     })
     .safeParse(response.data)
   if (
     response.status !== 200 ||
     !parsed.success ||
+    !workspaceWriteReceiptHeadersMatch(
+      response.headers,
+      parsed.data.request_id
+    ) ||
     parsed.data.data.total < parsed.data.data.items.length
   ) {
     throw new AgentRunApiError('INVALID_RESPONSE', response.status)
   }
-  const now = Date.now() / 1000
-  const items = parsed.data.data.items
-    .filter(
-      (token) =>
-        String(token.team_id) === teamId &&
-        token.status === 1 &&
-        (token.expired_time === -1 || token.expired_time > now) &&
-        (token.unlimited_quota || token.remain_quota > 0) &&
-        token.group !== 'auto' &&
-        !token.auto_groups?.length &&
-        !token.allow_ips?.trim()
-    )
-    .map((token) => ({ id: String(token.id), name: token.name }))
-  return {
-    items,
-    total: parsed.data.data.total,
-    hasMore: parsed.data.data.total > parsed.data.data.items.length,
-  }
+  return { ...parsed.data.data, hasMore: page * 25 < parsed.data.data.total }
 }
