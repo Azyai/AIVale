@@ -141,6 +141,27 @@ export function useUsersColumns(): ColumnDef<User>[] {
         meta: { mobileTitle: true },
       },
       {
+        accessorKey: 'organization_name',
+        header: t('Organization'),
+        cell: ({ row }) => (
+          <div className='min-w-32 text-sm'>
+            <LongText className='max-w-48'>
+              {row.original.organization_name || t('Personal account')}
+            </LongText>
+            <div className='text-muted-foreground text-xs'>
+              {row.original.parent_user_id
+                ? t('Parent administrator: #{{id}}', {
+                    id: row.original.parent_user_id,
+                  })
+                : t('Platform account')}
+            </div>
+          </div>
+        ),
+        enableSorting: false,
+        size: 180,
+        meta: { mobileOrder: 25 },
+      },
+      {
         accessorKey: 'status',
         header: t('Status'),
         cell: ({ row }) => {

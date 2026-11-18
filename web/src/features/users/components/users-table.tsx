@@ -30,10 +30,12 @@ import {
 } from '@/components/data-table'
 import { useMediaQuery } from '@/hooks'
 import { useTableUrlState } from '@/hooks/use-table-url-state'
+import { ROLE } from '@/lib/roles'
 import {
   createServerError,
   requireServerSuccess,
 } from '@/lib/server-error-message'
+import { useAuthStore } from '@/stores/auth-store'
 
 import { getGroups, getUsers, searchUsers } from '../api'
 import {
@@ -64,6 +66,7 @@ function isDisabledUserRow(user: User) {
 
 export function UsersTable() {
   const { t } = useTranslation()
+  const operator = useAuthStore((state) => state.auth.user)
   const columns = useUsersColumns()
   const { refreshTrigger } = useUsers()
   const isMobile = useMediaQuery('(max-width: 640px)')
@@ -102,7 +105,8 @@ export function UsersTable() {
       | undefined) ?? []
 
   const { data: groupsData } = useQuery({
-    queryKey: ['groups'],
+    queryKey: ['groups', operator?.id],
+    enabled: operator?.role === ROLE.SUPER_ADMIN,
     queryFn: async () => requireServerSuccess(await getGroups()),
     staleTime: 5 * 60 * 1000,
   })
@@ -133,6 +137,7 @@ export function UsersTable() {
   const { data, isLoading, isFetching } = useQuery({
     queryKey: [
       'users',
+      operator?.id,
       pagination.pageIndex + 1,
       pagination.pageSize,
       globalFilter,
@@ -177,7 +182,8 @@ export function UsersTable() {
         total: result.data?.total || 0,
       }
     },
-    placeholderData: (previousData) => previousData,
+    placeholderData: (previousData, previousQuery) =>
+      previousQuery?.queryKey[1] === operator?.id ? previousData : undefined,
   })
 
   const users = data?.items || []
