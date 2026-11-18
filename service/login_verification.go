@@ -101,7 +101,7 @@ func RequireLoginVerification(token, method string) (*LoginVerification, error) 
 	if err != nil {
 		return nil, err
 	}
-	if state.Status != common.UserStatusEnabled || state.AuthVersion != payload.AuthVersion {
+	if state.Status != common.UserStatusEnabled || state.AuthVersion != payload.AuthVersion || state.SiteID != flow.SiteID {
 		return nil, model.ErrUserSessionInactive
 	}
 	if err := requireLoginVerificationMethod(state, method); err != nil {
@@ -127,10 +127,13 @@ func requireLoginVerificationMethod(state *model.UserVerificationState, method s
 	return ErrProofMethod
 }
 
-func VerifyLoginCode(token, code, ip, userAgent string) (*AuthBundle, *LegacyGitHubMigration, error) {
+func VerifyLoginCode(token, code, ip, userAgent string, requestSiteIDs ...int) (*AuthBundle, *LegacyGitHubMigration, error) {
 	verification, err := RequireLoginVerification(token, VerificationMethodTwoFA)
 	if err != nil {
 		return nil, nil, err
+	}
+	if len(requestSiteIDs) > 0 && (verification.Flow.SiteID != requestSiteIDs[0] || verification.State.SiteID != requestSiteIDs[0]) {
+		return nil, nil, model.ErrAuthFlowInvalid
 	}
 	twoFA, err := model.GetTwoFAByUserId(verification.State.UserID)
 	if err != nil {

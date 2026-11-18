@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/middleware"
 	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/service"
 	passkeysvc "github.com/QuantumNous/new-api/service/passkey"
@@ -30,7 +31,7 @@ func VerifyLogin(c *gin.Context) {
 		writeSecurityOperationError(c, service.ErrProofMethod)
 		return
 	}
-	bundle, migration, err := service.VerifyLoginCode(request.FlowToken, request.Code, c.ClientIP(), c.Request.UserAgent())
+	bundle, migration, err := service.VerifyLoginCode(request.FlowToken, request.Code, c.ClientIP(), c.Request.UserAgent(), middleware.GetRequestSiteID(c))
 	if err != nil {
 		writeSecurityOperationError(c, err)
 		return
@@ -50,6 +51,10 @@ func LoginPasskeyBegin(c *gin.Context) {
 	verification, err := service.RequireLoginVerification(request.FlowToken, service.VerificationMethodPasskey)
 	if err != nil {
 		writeSecurityOperationError(c, err)
+		return
+	}
+	if verification.Flow.SiteID != middleware.GetRequestSiteID(c) {
+		writeSecurityOperationError(c, model.ErrAuthFlowInvalid)
 		return
 	}
 	credential, err := model.GetPasskeyByUserID(verification.State.UserID)
@@ -73,7 +78,7 @@ func LoginPasskeyBegin(c *gin.Context) {
 		return
 	}
 	token, expiresAt, err := passkeysvc.CreateSessionDataFlow(model.AuthFlowPurposeLoginPasskey, passkeysvc.FlowSecurity{
-		AuthSessionIdentity: model.AuthSessionIdentity{UserID: user.Id, UserAuthVersion: verification.State.AuthVersion},
+		AuthSessionIdentity: model.AuthSessionIdentity{SiteID: verification.State.SiteID, UserID: user.Id, UserAuthVersion: verification.State.AuthVersion},
 		LoginFlowID:         verification.Flow.Id, LoginExpiresAt: verification.Flow.ExpiresAt.Unix(),
 	}, sessionData)
 	if err != nil {
@@ -98,12 +103,16 @@ func LoginPasskeyFinish(c *gin.Context) {
 		writeSecurityOperationError(c, err)
 		return
 	}
+	if verification.Flow.SiteID != middleware.GetRequestSiteID(c) {
+		writeSecurityOperationError(c, model.ErrAuthFlowInvalid)
+		return
+	}
 	parsed, err := protocol.ParseCredentialRequestResponseBytes(request.Credential)
 	if err != nil {
 		writeSecurityOperationError(c, err)
 		return
 	}
-	identity := model.AuthSessionIdentity{UserID: verification.State.UserID, UserAuthVersion: verification.State.AuthVersion}
+	identity := model.AuthSessionIdentity{SiteID: verification.State.SiteID, UserID: verification.State.UserID, UserAuthVersion: verification.State.AuthVersion}
 	sessionData, security, err := passkeysvc.PopSessionDataFlow(request.PasskeyFlowToken, model.AuthFlowPurposeLoginPasskey, identity)
 	if err != nil {
 		writeSecurityOperationError(c, err)
