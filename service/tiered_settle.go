@@ -177,6 +177,11 @@ func PrepareTieredBillingForSelectedGroup(c *gin.Context, relayInfo *relaycommon
 	if snap == nil {
 		return nil
 	}
+	if IsAgentModelRelay(c) {
+		// Agent calls already reserve their full admitted bound. The following
+		// guard check rejects a changed group before any upstream dispatch.
+		return nil
+	}
 	if snap.GroupRatio == 0 {
 		// Paid-to-free keeps FreeModel as-is: FreeModel means "pre-consume was
 		// skipped", which is not true once a session exists, and settlement

@@ -449,6 +449,17 @@ func PostTextConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, us
 
 	internalAgent := IsAgentModelRelay(ctx)
 	if internalAgent {
+		guard := agentModelRelayGuard(ctx)
+		if len(summary.ToolSurchargeItems) != 0 ||
+			guard.MaxInputTokens > 0 && (!tieredBillingApplied || tieredResult == nil || relayInfo.QuotaClamp != nil || originUsage == nil || originUsage.BillingUsage != nil || originUsage.UsageSemantic != "" || originUsage.UsageSource != "") ||
+			!validAgentModelTokenUsage(ctx, billingUsage, tieredTokens) {
+			// Retain the reservation and mark settlement unconfirmed: malformed
+			// usage, pricing evaluation failure, or an unapproved surcharge
+			// cannot authorize a refund or an additional charge.
+			_ = enforceAgentModelSettlementBudget(ctx, relayInfo, -1)
+			logger.LogError(ctx, "agent model usage unconfirmed")
+			return
+		}
 		if err := SettleBilling(ctx, relayInfo, summary.Quota); err != nil {
 			logger.LogError(ctx, "agent model settlement unconfirmed")
 			observeAgentModelUsage(ctx, summary.PromptTokens, summary.CompletionTokens, nil)
