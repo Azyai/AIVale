@@ -17,7 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { Search, Copy, Check, ChevronLeft, ChevronRight } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Dialog } from '@/components/dialog'
@@ -73,15 +73,27 @@ export function BillingHistoryDialog({
     keyword,
     loading,
     completing,
-    isAdmin,
+    isPlatformAdmin,
+    userId,
     handlePageChange,
     handlePageSizeChange,
     handleSearch,
     handleCompleteOrder,
-  } = useBillingHistory()
+  } = useBillingHistory({ enabled: open })
 
-  const [confirmTradeNo, setConfirmTradeNo] = useState<string | null>(null)
+  const [pendingCompletion, setPendingCompletion] = useState<{
+    userId: number | undefined
+    tradeNo: string
+  } | null>(null)
+  const confirmTradeNo =
+    open && isPlatformAdmin && pendingCompletion?.userId === userId
+      ? pendingCompletion?.tradeNo
+      : undefined
   const { copyToClipboard, copiedText } = useCopyToClipboard({ notify: false })
+
+  useEffect(() => {
+    setPendingCompletion(null)
+  }, [isPlatformAdmin, open, userId])
 
   const totalPages = Math.ceil(total / pageSize)
 
@@ -89,7 +101,7 @@ export function BillingHistoryDialog({
     if (confirmTradeNo) {
       const success = await handleCompleteOrder(confirmTradeNo)
       if (success) {
-        setConfirmTradeNo(null)
+        setPendingCompletion(null)
       }
     }
   }
@@ -212,7 +224,7 @@ export function BillingHistoryDialog({
                                 <Copy className='h-3 w-3' />
                               )}
                             </Button>
-                            {isAdmin && record.user_id != null && (
+                            {isPlatformAdmin && record.user_id != null && (
                               <StatusBadge
                                 label={`${t('User ID')}: ${record.user_id}`}
                                 variant='neutral'
@@ -266,12 +278,17 @@ export function BillingHistoryDialog({
                       </div>
 
                       {/* Admin Actions */}
-                      {isAdmin && record.status === 'pending' && (
+                      {isPlatformAdmin && record.status === 'pending' && (
                         <div className='mt-4 flex justify-end'>
                           <Button
                             size='sm'
                             variant='outline'
-                            onClick={() => setConfirmTradeNo(record.trade_no)}
+                            onClick={() =>
+                              setPendingCompletion({
+                                userId,
+                                tradeNo: record.trade_no,
+                              })
+                            }
                             disabled={completing}
                           >
                             {t('Complete Order')}
@@ -296,6 +313,7 @@ export function BillingHistoryDialog({
                 <Button
                   variant='outline'
                   size='sm'
+                  aria-label={t('Previous')}
                   onClick={() => handlePageChange(page - 1)}
                   disabled={page <= 1}
                   className='h-8 w-8 p-0'
@@ -310,6 +328,7 @@ export function BillingHistoryDialog({
                 <Button
                   variant='outline'
                   size='sm'
+                  aria-label={t('Next')}
                   onClick={() => handlePageChange(page + 1)}
                   disabled={page >= totalPages}
                   className='h-8 w-8 p-0'
@@ -325,7 +344,7 @@ export function BillingHistoryDialog({
       {/* Confirm Complete Order Dialog */}
       <AlertDialog
         open={!!confirmTradeNo}
-        onOpenChange={(open) => !open && setConfirmTradeNo(null)}
+        onOpenChange={(open) => !open && setPendingCompletion(null)}
       >
         <AlertDialogContent>
           <AlertDialogHeader>

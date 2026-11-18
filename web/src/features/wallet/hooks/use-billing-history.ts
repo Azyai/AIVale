@@ -20,9 +20,10 @@ import i18next from 'i18next'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { toast } from 'sonner'
 
-import { useIsAdmin } from '@/hooks/use-admin'
 import { useDebounce } from '@/hooks/use-debounce'
 import { handleServerError } from '@/lib/handle-server-error'
+import { ROLE } from '@/lib/roles'
+import { useAuthStore } from '@/stores/auth-store'
 
 import {
   getUserBillingHistory,
@@ -37,6 +38,8 @@ import type { TopupRecord } from '../types'
 // ============================================================================
 
 interface UseBillingHistoryOptions {
+  /** Load history only while its view is open. */
+  enabled?: boolean
   /** Initial page number */
   initialPage?: number
   /** Initial page size */
@@ -44,8 +47,14 @@ interface UseBillingHistoryOptions {
 }
 
 export function useBillingHistory(options: UseBillingHistoryOptions = {}) {
-  const { initialPage = 1, initialPageSize = 10 } = options
-  const isAdmin = useIsAdmin()
+  const { enabled = true, initialPage = 1, initialPageSize = 10 } = options
+  const userId = useAuthStore((state) => state.auth.user?.id)
+  const isPlatformAdmin = useAuthStore(
+    (state) => state.auth.user?.role === ROLE.SUPER_ADMIN
+  )
+  const accountScope = `${userId}:${isPlatformAdmin}`
+  const [stateScope, setStateScope] = useState(accountScope)
+  const scopeMatches = stateScope === accountScope
 
   const [records, setRecords] = useState<TopupRecord[]>([])
   const [total, setTotal] = useState(0)
@@ -54,21 +63,53 @@ export function useBillingHistory(options: UseBillingHistoryOptions = {}) {
   const [keyword, setKeyword] = useState('')
   const debouncedKeyword = useDebounce(keyword)
   const requestIdRef = useRef(0)
+  const completionIdRef = useRef(0)
   const [loading, setLoading] = useState(false)
   const [completing, setCompleting] = useState(false)
+
+  // Clear account-owned state before loading a new user's history.
+  useEffect(() => {
+    setStateScope(accountScope)
+    setRecords([])
+    setTotal(0)
+    setPage(initialPage)
+    setPageSize(initialPageSize)
+    setKeyword('')
+    setLoading(false)
+    setCompleting(false)
+  }, [accountScope, initialPage, initialPageSize])
+
+  useEffect(() => {
+    setCompleting(false)
+    return () => {
+      requestIdRef.current += 1
+      completionIdRef.current += 1
+    }
+  }, [accountScope, enabled])
 
   /**
    * Fetch billing history
    */
   const fetchBillingHistory = useCallback(async () => {
+    if (!enabled || !userId || !scopeMatches || keyword !== debouncedKeyword) {
+      return
+    }
     const requestId = ++requestIdRef.current
+    const isCurrentRequest = () => {
+      const currentUser = useAuthStore.getState().auth.user
+      return (
+        requestId === requestIdRef.current &&
+        currentUser?.id === userId &&
+        (currentUser.role === ROLE.SUPER_ADMIN) === isPlatformAdmin
+      )
+    }
     setLoading(true)
     try {
-      const response = isAdmin
+      const response = isPlatformAdmin
         ? await getAllBillingHistory(page, pageSize, debouncedKeyword)
         : await getUserBillingHistory(page, pageSize, debouncedKeyword)
 
-      if (requestId !== requestIdRef.current) return
+      if (!isCurrentRequest()) return
 
       if (isApiSuccess(response) && response.data) {
         setRecords(response.data.items || [])
@@ -79,47 +120,74 @@ export function useBillingHistory(options: UseBillingHistoryOptions = {}) {
         setTotal(0)
       }
     } catch (error) {
-      if (requestId !== requestIdRef.current) return
+      if (!isCurrentRequest()) return
       handleServerError(error, i18next.t('Failed to load billing history'))
       setRecords([])
       setTotal(0)
     } finally {
-      if (requestId === requestIdRef.current) {
+      if (isCurrentRequest()) {
         setLoading(false)
       }
     }
-  }, [debouncedKeyword, isAdmin, page, pageSize])
+  }, [
+    debouncedKeyword,
+    enabled,
+    isPlatformAdmin,
+    keyword,
+    page,
+    pageSize,
+    scopeMatches,
+    userId,
+  ])
 
   /**
-   * Complete a pending order (admin only)
+   * Complete a pending order (platform administrator only).
    */
   const handleCompleteOrder = useCallback(
     async (tradeNo: string) => {
-      if (!isAdmin) {
+      const currentUser = useAuthStore.getState().auth.user
+      if (
+        !enabled ||
+        !scopeMatches ||
+        !isPlatformAdmin ||
+        currentUser?.id !== userId ||
+        currentUser?.role !== ROLE.SUPER_ADMIN
+      ) {
         toast.error(i18next.t('Admin access required'))
         return false
       }
 
+      const completionId = ++completionIdRef.current
+      const isCurrentCompletion = () => {
+        const actor = useAuthStore.getState().auth.user
+        return (
+          completionId === completionIdRef.current &&
+          actor?.id === userId &&
+          actor?.role === ROLE.SUPER_ADMIN
+        )
+      }
       setCompleting(true)
       try {
         const response = await completeOrder({ trade_no: tradeNo })
+        if (!isCurrentCompletion()) return false
         if (isApiSuccess(response)) {
           toast.success(i18next.t('Order completed successfully'))
           // Refresh the list
           await fetchBillingHistory()
-          return true
+          return isCurrentCompletion()
         } else {
           handleServerError(response, i18next.t('Failed to complete order'))
           return false
         }
       } catch (error) {
+        if (!isCurrentCompletion()) return false
         handleServerError(error, i18next.t('Failed to complete order'))
         return false
       } finally {
-        setCompleting(false)
+        if (isCurrentCompletion()) setCompleting(false)
       }
     },
-    [isAdmin, fetchBillingHistory]
+    [enabled, fetchBillingHistory, isPlatformAdmin, scopeMatches, userId]
   )
 
   /**
@@ -154,14 +222,15 @@ export function useBillingHistory(options: UseBillingHistoryOptions = {}) {
   }, [debouncedKeyword, fetchBillingHistory, keyword])
 
   return {
-    records,
-    total,
-    page,
-    pageSize,
-    keyword,
-    loading,
-    completing,
-    isAdmin,
+    records: scopeMatches ? records : [],
+    total: scopeMatches ? total : 0,
+    page: scopeMatches ? page : initialPage,
+    pageSize: scopeMatches ? pageSize : initialPageSize,
+    keyword: scopeMatches ? keyword : '',
+    loading: enabled && !!userId && (!scopeMatches || loading),
+    completing: scopeMatches && completing,
+    isPlatformAdmin,
+    userId,
     handlePageChange,
     handlePageSizeChange,
     handleSearch,
