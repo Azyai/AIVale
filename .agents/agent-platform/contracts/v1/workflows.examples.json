@@ -1,0 +1,163 @@
+{
+  "save": {
+    "name": "Research workflow",
+    "description": "One reusable Agent",
+    "expected_revision": 0,
+    "graph": {
+      "schema_version": 1,
+      "nodes": [
+        {
+          "id": "start",
+          "kind": "start",
+          "name": "Task",
+          "x": 0,
+          "y": 150
+        },
+        {
+          "id": "writer",
+          "kind": "agent",
+          "name": "Writer",
+          "agent_id": "2",
+          "version_id": "3",
+          "budget_quota": "10000",
+          "task": "Write a concise answer",
+          "x": 300,
+          "y": 150,
+          "input_template": "{{input}}"
+        },
+        {
+          "id": "output",
+          "kind": "output",
+          "name": "Answer",
+          "x": 600,
+          "y": 150,
+          "input_template": "## Answer\n{{nodes.writer.output}}"
+        }
+      ],
+      "edges": [
+        {
+          "id": "a",
+          "source": "start",
+          "target": "writer"
+        },
+        {
+          "id": "b",
+          "source": "writer",
+          "target": "output"
+        }
+      ]
+    }
+  },
+  "publish": {
+    "expected_revision": 1
+  },
+  "start": {
+    "version_id": "4",
+    "input": "Compare these options"
+  },
+  "fundingPage": {
+    "items": [
+      {
+        "id": "5",
+        "name": "My AIToken Key",
+        "available": true,
+        "reason": ""
+      }
+    ],
+    "total": 1,
+    "page": 1,
+    "page_size": 20,
+    "personal": true
+  },
+  "reviewInput": {
+    "node_id": "human_review",
+    "content_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "decision": "approve"
+  },
+  "reviewReceipt": {
+    "node_id": "human_review",
+    "content_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "decision": "approve",
+    "reviewed_at": 1794765600000
+  },
+  "knowledgeWorkflow": {
+    "name": "Answer from private product guides",
+    "description": "One reusable Agent",
+    "expected_revision": 0,
+    "graph": {
+      "schema_version": 1,
+      "nodes": [
+        {
+          "id": "start",
+          "kind": "start",
+          "name": "Task",
+          "x": 0,
+          "y": 150
+        },
+        {
+          "id": "knowledge",
+          "kind": "knowledge",
+          "name": "Find reference excerpts",
+          "knowledge_base_id": "8",
+          "knowledge_top_k": 4,
+          "input_template": "{{input}}",
+          "x": 200,
+          "y": 150
+        },
+        {
+          "id": "writer",
+          "kind": "agent",
+          "name": "Writer",
+          "agent_id": "2",
+          "version_id": "3",
+          "budget_quota": "10000",
+          "task": "Write a concise answer",
+          "x": 300,
+          "y": 150,
+          "input_template": "Question: {{input}}\nRetrieved reference excerpts: {{nodes.knowledge.output}}"
+        },
+        {
+          "id": "output",
+          "kind": "output",
+          "name": "Answer",
+          "x": 600,
+          "y": 150,
+          "input_template": "## Answer\n{{nodes.writer.output}}"
+        }
+      ],
+      "edges": [
+        {
+          "id": "a",
+          "source": "start",
+          "target": "knowledge"
+        },
+        {
+          "id": "b",
+          "source": "knowledge",
+          "target": "writer"
+        },
+        {
+          "id": "c",
+          "source": "writer",
+          "target": "output"
+        }
+      ]
+    }
+  },
+  "businessRunPage": {
+    "items": [
+      {
+        "id": "41",
+        "workspace_id": "7",
+        "workflow_id": "3",
+        "status": "running",
+        "created_at": 1794787200000,
+        "deadline_at": 1794789000000,
+        "awaiting_review": true
+      }
+    ],
+    "total": 1,
+    "page": 1,
+    "page_size": 20
+  }
+}
