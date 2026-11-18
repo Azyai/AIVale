@@ -42,7 +42,12 @@ import {
 } from '../personal-workspace-api'
 import { usePersonalWorkspace } from '../queries'
 
-export function PersonalWorkspacePage() {
+export function PersonalWorkspacePage(
+  props: {
+    onSaved?: (id: string) => void
+    onOpen?: () => void
+  } = {}
+) {
   const { t } = useTranslation()
   const { scope, query } = usePersonalWorkspace()
   const href = useLocation({ select: (location) => location.href })
@@ -88,6 +93,8 @@ export function PersonalWorkspacePage() {
         key={JSON.stringify([scope.userId, scope.sessionId])}
         query={query}
         session={{ userId: scope.userId, sessionId: scope.sessionId }}
+        onSaved={props.onSaved}
+        onOpen={props.onOpen}
       />
     )
   }
@@ -119,6 +126,8 @@ export function PersonalWorkspacePage() {
 function PersonalWorkspaceEditor(props: {
   query: ReturnType<typeof usePersonalWorkspace>['query']
   session: WorkspaceWriteSession
+  onSaved?: (id: string) => void
+  onOpen?: () => void
 }) {
   const { t } = useTranslation()
   const id = useId()
@@ -157,7 +166,7 @@ function PersonalWorkspaceEditor(props: {
     setPending(true)
     setNotice(undefined)
     try {
-      await savePersonalWorkspace(
+      const saved = await savePersonalWorkspace(
         {
           name: name.data,
           description: description.data,
@@ -170,6 +179,9 @@ function PersonalWorkspaceEditor(props: {
       setDraft(undefined)
       setNotice('saved')
       await query.refetch({ cancelRefetch: true })
+      if (attempt.current(controller) && saved.workspace_id) {
+        props.onSaved?.(saved.workspace_id)
+      }
     } catch (error) {
       if (!attempt.current(controller)) return
       if (
@@ -291,16 +303,34 @@ function PersonalWorkspaceEditor(props: {
           <h3 className='min-w-0 text-lg font-semibold break-words'>
             {current.name}
           </h3>
-          <Button
-            size='sm'
-            variant='outline'
-            onClick={() => {
-              setDraft(current)
-              setNotice(undefined)
-            }}
-          >
-            {t('Edit workspace')}
-          </Button>
+          <div className='flex flex-wrap gap-2'>
+            {current.workspace_id && (
+              <Button
+                size='sm'
+                render={
+                  <Link
+                    to='/agent-platform/w/$workspace_id/agents'
+                    params={{ workspace_id: current.workspace_id }}
+                    onClick={props.onOpen}
+                  />
+                }
+              >
+                {t('Open my Agents')}
+              </Button>
+            )}
+            <Button
+              size='sm'
+              variant='outline'
+              onClick={() => {
+                setDraft(current)
+                setNotice(undefined)
+              }}
+            >
+              {current.workspace_id
+                ? t('Edit workspace')
+                : t('Activate personal workspace')}
+            </Button>
+          </div>
         </div>
         {current.description && (
           <p className='text-muted-foreground mt-2 text-sm leading-relaxed break-words whitespace-pre-wrap'>
