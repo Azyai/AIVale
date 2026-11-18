@@ -37,8 +37,8 @@ type AgentDefinitionReadFilters struct {
 // Keep the repository's parent and release-pointer integrity joins, but also
 // verify live session and membership in each statement, including COUNT.
 func visibleAgentDefinitionQuery(db *gorm.DB, identity AuthSessionIdentity, teamID, workspaceID int64) *gorm.DB {
-	workspaceVisible := agentWorkspaceVisibleQuery(db.Session(&gorm.Session{NewDB: true}), identity).
-		Select("1").Where("teams.id = ? AND ag_workspaces.id = ?", teamID, workspaceID)
+	workspaceVisible := agentWorkspaceVisibleQuery(db.Session(&gorm.Session{NewDB: true}), identity, teamID == 0).
+		Select("1").Where("ag_workspaces.team_id = ? AND ag_workspaces.id = ?", teamID, workspaceID)
 	return agentDefinitionScopedQuery(db, teamID, workspaceID).
 		Where("EXISTS (?)", workspaceVisible).
 		Where(agentWorkspaceExactColumn(db, "ag_agents.status")+" IN ?", []string{AgentDefinitionStatusActive, AgentDefinitionStatusDisabled, AgentDefinitionStatusArchived})
@@ -47,7 +47,7 @@ func visibleAgentDefinitionQuery(db *gorm.DB, identity AuthSessionIdentity, team
 // ReadAgentDefinitionPage applies live visibility and the same filters before
 // both COUNT and pagination. Huge offsets beyond total never reach SQL.
 func ReadAgentDefinitionPage(db *gorm.DB, identity AuthSessionIdentity, teamID, workspaceID int64, filters AgentDefinitionReadFilters, offset int64, limit int, orders []string) ([]AgentDefinitionReadRecord, int64, error) {
-	if db == nil || identity.UserID <= 0 || teamID <= 0 || workspaceID <= 0 || offset < 0 ||
+	if db == nil || identity.UserID <= 0 || teamID < 0 || workspaceID <= 0 || offset < 0 ||
 		limit < 1 || limit > 100 || len(orders) < 1 || len(orders) > 2 {
 		return nil, 0, ErrAgentDefinitionInvalid
 	}
@@ -105,7 +105,7 @@ func ReadAgentDefinitionPage(db *gorm.DB, identity AuthSessionIdentity, teamID, 
 
 // ReadAgentDefinitionMetadata fetches one visible metadata projection.
 func ReadAgentDefinitionMetadata(db *gorm.DB, identity AuthSessionIdentity, teamID, workspaceID, agentID int64) (*AgentDefinitionReadRecord, error) {
-	if db == nil || identity.UserID <= 0 || teamID <= 0 || workspaceID <= 0 || agentID <= 0 {
+	if db == nil || identity.UserID <= 0 || teamID < 0 || workspaceID <= 0 || agentID <= 0 {
 		return nil, ErrAgentDefinitionInvalid
 	}
 	var item AgentDefinitionReadRecord

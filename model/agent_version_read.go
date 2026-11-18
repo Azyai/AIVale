@@ -36,8 +36,11 @@ const agentVersionReadMetadataColumns = "ag_agent_versions.id, ag_agent_versions
 // The content predicate is deliberately in SQL as well as in the application
 // authorizer: a metadata reader must never select a private snapshot.
 func agentVersionReadWorkspaceQuery(db *gorm.DB, identity AuthSessionIdentity, teamID, workspaceID int64, content bool) *gorm.DB {
-	visible := agentWorkspaceVisibleQuery(db.Session(&gorm.Session{NewDB: true}), identity).
-		Select("1").Where("teams.id = ? AND ag_workspaces.id = ?", teamID, workspaceID)
+	visible := agentWorkspaceVisibleQuery(db.Session(&gorm.Session{NewDB: true}), identity, teamID == 0).
+		Select("1").Where("ag_workspaces.team_id = ? AND ag_workspaces.id = ?", teamID, workspaceID)
+	if content && teamID == 0 {
+		return visible.Where(agentWorkspaceExactColumn(db, "ag_workspaces.status")+" = ?", AgentWorkspaceStatusActive)
+	}
 	if content {
 		visible = visible.Where(agentWorkspaceExactColumn(db, "ag_workspaces.status")+" = ?", AgentWorkspaceStatusActive).
 			Where("((teams.owner_user_id = users.id AND "+agentWorkspaceExactColumn(db, "team_members.role")+" = ?) OR "+
@@ -65,7 +68,7 @@ func visibleAgentVersionReadQuery(db *gorm.DB, identity AuthSessionIdentity, tea
 // ReadAgentVersionPage requires a visible parent even if it has no releases.
 // The same live predicates are applied before COUNT and row pagination.
 func ReadAgentVersionPage(db *gorm.DB, identity AuthSessionIdentity, teamID, workspaceID, agentID, offset int64, limit int, orders []string) ([]AgentVersionReadRecord, int64, error) {
-	if db == nil || identity.UserID <= 0 || teamID <= 0 || workspaceID <= 0 || agentID <= 0 || offset < 0 || limit < 1 || limit > 100 ||
+	if db == nil || identity.UserID <= 0 || teamID < 0 || workspaceID <= 0 || agentID <= 0 || offset < 0 || limit < 1 || limit > 100 ||
 		len(orders) < 1 || len(orders) > 2 ||
 		!slices.Contains([]string{"ag_agent_versions.id ASC", "ag_agent_versions.id DESC"}, orders[len(orders)-1]) ||
 		len(orders) == 2 && !slices.Contains([]string{"ag_agent_versions.created_at ASC", "ag_agent_versions.created_at DESC"}, orders[0]) {
@@ -95,7 +98,7 @@ func ReadAgentVersionPage(db *gorm.DB, identity AuthSessionIdentity, teamID, wor
 // ReadAgentVersionContent scopes both the parent Agent and the requested
 // release. Revoked historical releases remain readable but never activatable.
 func ReadAgentVersionContent(db *gorm.DB, identity AuthSessionIdentity, teamID, workspaceID, agentID, versionID int64) (*AgentVersionReadRecord, error) {
-	if db == nil || identity.UserID <= 0 || teamID <= 0 || workspaceID <= 0 || agentID <= 0 || versionID <= 0 {
+	if db == nil || identity.UserID <= 0 || teamID < 0 || workspaceID <= 0 || agentID <= 0 || versionID <= 0 {
 		return nil, ErrAgentDefinitionInvalid
 	}
 	db = db.Session(&gorm.Session{Logger: logger.Discard})
