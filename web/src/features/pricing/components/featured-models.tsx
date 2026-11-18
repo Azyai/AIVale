@@ -25,8 +25,8 @@ import { useSystemConfigStore } from '@/stores/system-config-store'
 
 import { DEFAULT_TOKEN_UNIT } from '../constants'
 import { useBillingTime } from '../hooks/use-billing-time'
-import { parseTags } from '../lib/filters'
 import { MAX_FEATURED_MODELS } from '../lib/featured'
+import { parseTags } from '../lib/filters'
 import { getModelPriceDisplay } from '../lib/price-pair'
 import type { PricingModel, TokenUnit } from '../types'
 
@@ -137,7 +137,7 @@ function FeaturedCard({
       type='button'
       onClick={onClick}
       title={model.model_name}
-      className='border-border/60 bg-card/80 hover:border-border hover:shadow-md group flex w-full cursor-pointer flex-col gap-2 rounded-2xl border p-4 text-left shadow-xs backdrop-blur-sm transition-all duration-300'
+      className='border-border/60 bg-card/80 hover:border-border group flex w-full cursor-pointer flex-col gap-2 rounded-2xl border p-4 text-left shadow-xs backdrop-blur-sm transition-all duration-300 hover:shadow-md'
     >
       {/* The row wraps the price under the name once the card gets too narrow,
           which is what keeps four across from overflowing at small widths. */}
@@ -234,7 +234,7 @@ export const FeaturedModels = memo(function FeaturedModels(
   return (
     <section
       aria-label={t('Featured Models')}
-      className='from-blue-500/10 via-violet-500/5 to-purple-500/10 rounded-3xl bg-gradient-to-br p-4 shadow-xs backdrop-blur-sm md:p-5'
+      className='rounded-3xl bg-gradient-to-br from-blue-500/10 via-violet-500/5 to-purple-500/10 p-4 shadow-xs backdrop-blur-sm md:p-5'
     >
       <div className='mb-3 flex items-center gap-2 px-1'>
         <Sparkles aria-hidden className='text-primary size-4' />

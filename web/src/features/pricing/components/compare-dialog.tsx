@@ -20,8 +20,6 @@ import { useQuery } from '@tanstack/react-query'
 import { useMemo, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { getPerfMetricsSummary } from '@/features/performance-metrics/api'
-import { formatLatency } from '@/features/performance-metrics/lib/format'
 import {
   Dialog,
   DialogContent,
@@ -29,14 +27,16 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { getPerfMetricsSummary } from '@/features/performance-metrics/api'
+import { formatLatency } from '@/features/performance-metrics/lib/format'
 import { getLobeIcon } from '@/lib/lobe-icon'
 import { requireServerSuccess } from '@/lib/server-error-message'
 import { cn } from '@/lib/utils'
 
 import { DEFAULT_TOKEN_UNIT } from '../constants'
 import { parseTags } from '../lib/filters'
-import { getModelPriceDisplay } from '../lib/price-pair'
 import { formatPrice } from '../lib/price'
+import { getModelPriceDisplay } from '../lib/price-pair'
 import type { PricingModel, TokenUnit } from '../types'
 import { ModelBillingModeBadge } from './model-billing-mode-badge'
 
@@ -70,7 +70,10 @@ export function CompareDialog(props: CompareDialogProps) {
   })
 
   const perfMap = useMemo(() => {
-    const map = new Map<string, { avg_latency_ms?: number; success_rate?: number }>()
+    const map = new Map<
+      string,
+      { avg_latency_ms?: number; success_rate?: number }
+    >()
     for (const model of perfQuery.data?.data?.models ?? []) {
       map.set(model.model_name, model)
     }
@@ -235,7 +238,14 @@ export function CompareDialog(props: CompareDialogProps) {
     ],
     // Price strings read the currency config indirectly through the formatter.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [t, tokenUnit, perfMap, props.priceRate, props.usdExchangeRate, props.showRechargePrice]
+    [
+      t,
+      tokenUnit,
+      perfMap,
+      props.priceRate,
+      props.usdExchangeRate,
+      props.showRechargePrice,
+    ]
   )
 
   const columns = props.models.length
