@@ -2,12 +2,15 @@ package router
 
 import (
 	"embed"
+	"html"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/controller"
 	"github.com/QuantumNous/new-api/middleware"
+	"github.com/QuantumNous/new-api/model"
 	"github.com/gin-contrib/gzip"
 	"github.com/gin-gonic/gin"
 )
@@ -40,8 +43,43 @@ func SetWebRouter(router *gin.Engine, assets WebAssets, pluginDispatcher gin.Han
 				controller.RelayNotFound(c)
 				return
 			}
-			c.Header("Cache-Control", "no-cache")
-			c.Data(http.StatusOK, "text/html; charset=utf-8", assets.IndexPage)
+			c.Header("Cache-Control", "no-store")
+			page := string(assets.IndexPage)
+			bootstrap := `<meta name="site-id" content="` + strconv.Itoa(c.GetInt("site_id")) + `">`
+			if value, ok := c.Get("site"); ok {
+				site, valid := value.(*model.Site)
+				if !valid {
+					c.AbortWithStatus(http.StatusServiceUnavailable)
+					return
+				}
+				brand, err := site.GetBrand()
+				if err != nil {
+					c.AbortWithStatus(http.StatusServiceUnavailable)
+					return
+				}
+				name := brand.SystemName
+				if name == "" {
+					name = site.Name
+				}
+				if start, end := strings.Index(page, "<title>"), strings.Index(page, "</title>"); start >= 0 && end > start {
+					page = page[:start] + "<title>" + html.EscapeString(name) + page[end:]
+				}
+				page = strings.ReplaceAll(page, `name="title" content="京西智库"`, `name="title" content="`+html.EscapeString(name)+`"`)
+				favicon := brand.Favicon
+				if favicon == "" {
+					favicon = "/site-logo.svg"
+				}
+				icon := `<link rel="icon" href="` + html.EscapeString(favicon) + `">`
+				if start := strings.Index(page, `<link rel="icon"`); start >= 0 {
+					if end := strings.IndexByte(page[start:], '>'); end >= 0 {
+						page = page[:start] + icon + page[start+end+1:]
+					}
+				} else {
+					bootstrap += icon
+				}
+			}
+			page = strings.Replace(page, "</head>", bootstrap+"</head>", 1)
+			c.Data(http.StatusOK, "text/html; charset=utf-8", []byte(page))
 		},
 	)
 }
