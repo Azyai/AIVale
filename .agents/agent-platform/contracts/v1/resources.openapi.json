@@ -1,0 +1,875 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "AIVale resource hall and personal resources",
+    "version": "1.1.0",
+    "description": "Bundled official resources and user-authored Skills, pure Tool pipelines, and credential-free MCP templates. Anonymous public catalog is independent of execution availability. Management operations require an explicit current Bearer session and the platform feature. Uploaded resources default private. Private execution is restricted to the owning user in their personal workspace. Public content may be read and reused by others. Retraction and deletion revoke future admission; published payloads remain immutable. No uploaded scripts are executed. Writes are not automatically replayed."
+  },
+  "paths": {
+    "/api/agent-platform/resources/preview": {
+      "post": {
+        "summary": "Preview an available built-in tool or authored pure pipeline",
+        "security": [
+          {
+            "managementSession": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "tool_id",
+                  "input"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "tool_id": {
+                    "type": "string",
+                    "description": "An available bundled tool ID or user-N pipeline ID."
+                  },
+                  "input": {
+                    "type": "string",
+                    "maxLength": 32768,
+                    "description": "At most 32768 UTF-8 bytes. Empty text is valid when accepted by the selected tool."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Authorized, no-store response with matching X-Oneapi-Request-Id",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              },
+              "X-Oneapi-Request-Id": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "code": {
+                      "const": "OK"
+                    },
+                    "message": {
+                      "const": ""
+                    },
+                    "request_id": {
+                      "type": "string",
+                      "pattern": "^[a-zA-Z0-9_.:-]{1,64}$"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "output": {
+                          "type": "string",
+                          "maxLength": 32768,
+                          "description": "At most 32768 UTF-8 bytes."
+                        }
+                      },
+                      "required": [
+                        "output"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "code",
+                    "message",
+                    "request_id",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Common Agent error envelope: invalid tool input or unavailable tool 400, missing session 401, unavailable feature 503. Query parameters, null/duplicate/unknown fields and non-JSON bodies are rejected."
+          }
+        }
+      }
+    },
+    "/api/agent-platform/resources/public": {
+      "get": {
+        "summary": "List official and public community resources",
+        "security": [],
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "schema": {
+              "enum": [
+                "skill",
+                "tool",
+                "mcp"
+              ]
+            }
+          },
+          {
+            "name": "origin",
+            "in": "query",
+            "schema": {
+              "enum": [
+                "official",
+                "community"
+              ]
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "description": "Literal substring; at most 100 UTF-8 bytes."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 100,
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 0,
+              "minimum": 0,
+              "maximum": 100000
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "No-store resource response with server request ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "success",
+                    "code",
+                    "message",
+                    "request_id",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "code": {
+                      "const": "OK"
+                    },
+                    "message": {
+                      "const": ""
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/ResourcePage"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Common Agent error envelope; invalid input 400, missing or revoked session 401, unavailable or non-owned resource 404, stale revision 409, owner resource cap 429, unavailable management feature 503. Unknown/duplicate/null fields are rejected. No provenance, owner, kind, ID or revision is accepted as editable metadata."
+          }
+        }
+      }
+    },
+    "/api/agent-platform/resources/public/{resource_id}": {
+      "get": {
+        "summary": "Read one public resource",
+        "security": [],
+        "parameters": [
+          {
+            "name": "resource_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Stable bundled ID or server-created user-N identifier."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "No-store resource response with server request ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "success",
+                    "code",
+                    "message",
+                    "request_id",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "code": {
+                      "const": "OK"
+                    },
+                    "message": {
+                      "const": ""
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Resource"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Common Agent error envelope; invalid input 400, missing or revoked session 401, unavailable or non-owned resource 404, stale revision 409, owner resource cap 429, unavailable management feature 503. Unknown/duplicate/null fields are rejected. No provenance, owner, kind, ID or revision is accepted as editable metadata."
+          }
+        }
+      }
+    },
+    "/api/agent-platform/resources": {
+      "get": {
+        "summary": "List available resources or the current user uploads",
+        "security": [
+          {
+            "managementSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "schema": {
+              "enum": [
+                "skill",
+                "tool",
+                "mcp"
+              ]
+            }
+          },
+          {
+            "name": "origin",
+            "in": "query",
+            "schema": {
+              "enum": [
+                "official",
+                "community"
+              ]
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "description": "Literal substring; at most 100 UTF-8 bytes."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 100,
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 0,
+              "minimum": 0,
+              "maximum": 100000
+            }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "schema": {
+              "enum": [
+                "available",
+                "mine"
+              ],
+              "default": "available"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]*$"
+            },
+            "description": "Optional available-list context. Own private content is included only for the matching personal workspace. Without context, includes own private content for resource management."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "No-store resource response with server request ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "success",
+                    "code",
+                    "message",
+                    "request_id",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "code": {
+                      "const": "OK"
+                    },
+                    "message": {
+                      "const": ""
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/ResourcePage"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Common Agent error envelope; invalid input 400, missing or revoked session 401, unavailable or non-owned resource 404, stale revision 409, owner resource cap 429, unavailable management feature 503. Unknown/duplicate/null fields are rejected. No provenance, owner, kind, ID or revision is accepted as editable metadata."
+          }
+        }
+      },
+      "post": {
+        "summary": "Create a personal resource, private by default",
+        "security": [
+          {
+            "managementSession": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateResource"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "No-store resource response with server request ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "success",
+                    "code",
+                    "message",
+                    "request_id",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "code": {
+                      "const": "OK"
+                    },
+                    "message": {
+                      "const": ""
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Resource"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Common Agent error envelope; invalid input 400, missing or revoked session 401, unavailable or non-owned resource 404, stale revision 409, owner resource cap 429, unavailable management feature 503. Unknown/duplicate/null fields are rejected. No provenance, owner, kind, ID or revision is accepted as editable metadata."
+          }
+        }
+      }
+    },
+    "/api/agent-platform/resources/{resource_id}": {
+      "parameters": [
+        {
+          "name": "resource_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "description": "Stable bundled ID or server-created user-N identifier."
+        }
+      ],
+      "get": {
+        "summary": "Read an available resource",
+        "security": [
+          {
+            "managementSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "No-store resource response with server request ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "success",
+                    "code",
+                    "message",
+                    "request_id",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "code": {
+                      "const": "OK"
+                    },
+                    "message": {
+                      "const": ""
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Resource"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Common Agent error envelope; invalid input 400, missing or revoked session 401, unavailable or non-owned resource 404, stale revision 409, owner resource cap 429, unavailable management feature 503. Unknown/duplicate/null fields are rejected. No provenance, owner, kind, ID or revision is accepted as editable metadata."
+          }
+        }
+      },
+      "patch": {
+        "summary": "Replace own resource metadata/content and visibility using revision CAS",
+        "security": [
+          {
+            "managementSession": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateResource"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "No-store resource response with server request ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "success",
+                    "code",
+                    "message",
+                    "request_id",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "code": {
+                      "const": "OK"
+                    },
+                    "message": {
+                      "const": ""
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Resource"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Common Agent error envelope; invalid input 400, missing or revoked session 401, unavailable or non-owned resource 404, stale revision 409, owner resource cap 429, unavailable management feature 503. Unknown/duplicate/null fields are rejected. No provenance, owner, kind, ID or revision is accepted as editable metadata."
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete an owned resource using revision CAS",
+        "security": [
+          {
+            "managementSession": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteResource"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "No-store resource response with server request ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "success",
+                    "code",
+                    "message",
+                    "request_id",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "code": {
+                      "const": "OK"
+                    },
+                    "message": {
+                      "const": ""
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "id",
+                        "deleted"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "deleted": {
+                          "const": true
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Common Agent error envelope; invalid input 400, missing or revoked session 401, unavailable or non-owned resource 404, stale revision 409, owner resource cap 429, unavailable management feature 503. Unknown/duplicate/null fields are rejected. No provenance, owner, kind, ID or revision is accepted as editable metadata."
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "managementSession": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    },
+    "schemas": {
+      "Resource": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "publisher": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "license": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          },
+          "instruction": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "skill",
+              "tool",
+              "mcp"
+            ]
+          },
+          "origin": {
+            "enum": [
+              "official",
+              "community"
+            ]
+          },
+          "visibility": {
+            "enum": [
+              "public",
+              "private"
+            ]
+          },
+          "owner_id": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]*$"
+          },
+          "is_owner": {
+            "type": "boolean"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "created_at": {
+            "type": "integer"
+          },
+          "updated_at": {
+            "type": "integer"
+          },
+          "tool_steps": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "maxItems": 8
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "version",
+          "publisher",
+          "source",
+          "license",
+          "content",
+          "instruction",
+          "kind",
+          "origin",
+          "visibility",
+          "is_owner",
+          "revision",
+          "created_at",
+          "updated_at"
+        ],
+        "additionalProperties": false
+      },
+      "ResourcePage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Resource"
+            },
+            "maxItems": 100
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000
+          }
+        }
+      },
+      "CreateResource": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "name",
+          "description",
+          "content"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "Trimmed; at most 256 UTF-8 bytes; no control characters."
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 2000,
+            "description": "At most 2000 UTF-8 bytes."
+          },
+          "content": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32768,
+            "description": "At most 32768 UTF-8 bytes. Skill: Markdown instructions, optionally with YAML front matter. Tool: JSON object containing only steps, 1–8 existing built-in tool IDs. MCP: JSON object containing only transport=streamable_http and url, an HTTPS URL without credentials/query/fragment. Templates do not install or authorize a connection."
+          },
+          "visibility": {
+            "enum": [
+              "private",
+              "public"
+            ],
+            "default": "private"
+          },
+          "kind": {
+            "enum": [
+              "skill",
+              "tool",
+              "mcp"
+            ]
+          }
+        }
+      },
+      "UpdateResource": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "description",
+          "content",
+          "visibility",
+          "expected_revision"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "Trimmed; at most 256 UTF-8 bytes; no control characters."
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 2000,
+            "description": "At most 2000 UTF-8 bytes."
+          },
+          "content": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32768,
+            "description": "At most 32768 UTF-8 bytes. Skill: Markdown instructions, optionally with YAML front matter. Tool: JSON object containing only steps, 1–8 existing built-in tool IDs. MCP: JSON object containing only transport=streamable_http and url, an HTTPS URL without credentials/query/fragment. Templates do not install or authorize a connection."
+          },
+          "visibility": {
+            "enum": [
+              "private",
+              "public"
+            ],
+            "default": "private"
+          },
+          "expected_revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991,
+            "description": "Canonical JSON integer equal to the current resource revision."
+          }
+        }
+      },
+      "DeleteResource": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "expected_revision"
+        ],
+        "properties": {
+          "expected_revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991,
+            "description": "Canonical JSON integer equal to the current resource revision."
+          }
+        }
+      }
+    }
+  }
+}
