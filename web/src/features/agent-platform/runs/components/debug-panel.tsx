@@ -32,30 +32,72 @@ import {
 import { DebugRunFields } from './debug-fields'
 import { RunInspector } from './run-inspector'
 
-export function AgentDebugPanel(props: RunAdmissionOptions) {
+export function AgentDebugPanel(
+  props: RunAdmissionOptions & { presentation?: 'app' }
+) {
   const { t, i18n } = useTranslation()
   const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
   const admission = useRunAdmission(props)
+  const app = props.presentation === 'app'
+  let sendLabel = app ? t('Send task') : t('Start run')
+  if (admission.busy) sendLabel = t('Creating run...')
+  const unavailableCopy = app
+    ? t(
+        'This Agent cannot run right now. Check execution availability or contact its administrator.'
+      )
+    : t(
+        'You can edit, save and publish this Agent now. Running it requires the execution service and sufficient wallet balance.'
+      )
+  const result = admission.receipt && (
+    <div className={app ? 'mb-7' : 'mt-8'}>
+      <RunInspector
+        workspaceId={props.workspaceId}
+        runId={admission.receipt.id}
+        session={props.session}
+        compact
+        presentation={props.presentation}
+        onAccessLost={props.onAccessLost}
+      />
+      <div className='mt-3 flex justify-end'>
+        <Link
+          to='/agent-platform/w/$workspace_id/runs/$run_id'
+          params={{
+            workspace_id: props.workspaceId,
+            run_id: admission.receipt.id,
+          }}
+          className={buttonVariants({ variant: 'ghost', size: 'sm' })}
+        >
+          {t('Open run details')}
+        </Link>
+      </div>
+    </div>
+  )
   return (
-    <section className='min-w-0' aria-labelledby='agent-debug-title'>
-      <header className='mb-5 flex flex-wrap items-start justify-between gap-3'>
-        <div>
-          <h2 id='agent-debug-title' className='text-lg font-semibold'>
-            {t('Online debugging')}
-          </h2>
-          <p className='text-muted-foreground mt-1 max-w-prose text-sm'>
-            {t(
-              'Run a saved configuration with your input and inspect its progress and result.'
-            )}
-          </p>
-        </div>
-        <Badge variant='secondary'>
-          {t('Draft revision {{revision}}', {
-            revision: formatNumber(props.draftRevision, locale),
-          })}
-        </Badge>
-      </header>
-      {props.hasUnsavedChanges && (
+    <section
+      className='min-w-0'
+      aria-label={app ? t('Start a task') : undefined}
+      aria-labelledby={app ? undefined : 'agent-debug-title'}
+    >
+      {!app && (
+        <header className='mb-5 flex flex-wrap items-start justify-between gap-3'>
+          <div>
+            <h2 id='agent-debug-title' className='text-lg font-semibold'>
+              {t('Online debugging')}
+            </h2>
+            <p className='text-muted-foreground mt-1 max-w-prose text-sm'>
+              {t(
+                'Run a saved configuration with your input and inspect its progress and result.'
+              )}
+            </p>
+          </div>
+          <Badge variant='secondary'>
+            {t('Draft revision {{revision}}', {
+              revision: formatNumber(props.draftRevision, locale),
+            })}
+          </Badge>
+        </header>
+      )}
+      {props.hasUnsavedChanges && admission.runtimeAvailable && (
         <Alert className='mb-5'>
           <AlertTitle>{t('Save your changes before running')}</AlertTitle>
           <AlertDescription>
@@ -69,9 +111,7 @@ export function AgentDebugPanel(props: RunAdmissionOptions) {
         <Alert className='mb-5'>
           <AlertTitle>{t('Agent execution is unavailable')}</AlertTitle>
           <AlertDescription>
-            {t(
-              'Run execution is not enabled. Contact your administrator to start runs.'
-            )}
+            {unavailableCopy}
             <div className='mt-3'>
               <Button
                 type='button'
@@ -94,12 +134,19 @@ export function AgentDebugPanel(props: RunAdmissionOptions) {
               : t('Unable to create this run')}
           </AlertTitle>
           <AlertDescription>
+            {admission.failure === 'funding' && (
+              <p>
+                {t(
+                  'Your wallet balance is insufficient. Top up your wallet and try again.'
+                )}
+              </p>
+            )}
             {admission.unresolved
               ? t(
                   'Keep this page open. Recover the original request to check whether it was accepted without starting a second run.'
                 )
               : t(
-                  'Check the saved revision, funding API Key and current permissions before running again.'
+                  'Check the saved revision, wallet balance and current permissions before running again.'
                 )}
             {admission.failure === 'expired' && (
               <p className='mt-2'>
@@ -111,20 +158,24 @@ export function AgentDebugPanel(props: RunAdmissionOptions) {
           </AlertDescription>
         </Alert>
       )}
-      <form noValidate onSubmit={(event) => void admission.submit(event)}>
+      {app && result}
+      <form
+        hidden={!admission.runtimeAvailable && !admission.unresolved}
+        noValidate
+        onSubmit={(event) => void admission.submit(event)}
+      >
         <DebugRunFields
           form={admission.form}
           disabled={
             admission.busy || admission.unresolved || !admission.allowed
           }
           currentVersionId={props.currentVersionId}
-          funding={admission.funding}
-          fundingLive={admission.fundingLive}
+          publishedOnly={props.publishedOnly}
         />
         <div className='mt-5 flex flex-wrap items-center justify-between gap-3'>
           <p className='text-muted-foreground max-w-prose text-sm'>
             {t(
-              'Each accepted run may consume API Key quota. Saved limits apply, and displayed reservations are not final charges.'
+              'Model usage is charged to your wallet. Saved limits apply; displayed reservations are not final charges.'
             )}
           </p>
           {admission.unresolved ? (
@@ -147,39 +198,16 @@ export function AgentDebugPanel(props: RunAdmissionOptions) {
               disabled={
                 admission.busy ||
                 !admission.allowed ||
-                !admission.fundingLive ||
                 (admission.form.watch('mode') === 'production' &&
                   !props.currentVersionId)
               }
             >
-              {admission.busy ? t('Creating run...') : t('Start run')}
+              {sendLabel}
             </Button>
           )}
         </div>
       </form>
-      {admission.receipt && (
-        <div className='mt-8'>
-          <div className='mb-4 flex justify-end'>
-            <Link
-              to='/agent-platform/w/$workspace_id/runs/$run_id'
-              params={{
-                workspace_id: props.workspaceId,
-                run_id: admission.receipt.id,
-              }}
-              className={buttonVariants({ variant: 'outline', size: 'sm' })}
-            >
-              {t('Open run details')}
-            </Link>
-          </div>
-          <RunInspector
-            workspaceId={props.workspaceId}
-            runId={admission.receipt.id}
-            session={props.session}
-            compact
-            onAccessLost={props.onAccessLost}
-          />
-        </div>
-      )}
+      {!app && result}
     </section>
   )
 }
