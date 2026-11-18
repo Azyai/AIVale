@@ -1,3 +1,4 @@
+import { randomUUID } from '@/lib/random-id'
 import type { AxiosResponse } from 'axios'
 import type { z } from 'zod'
 
@@ -187,7 +188,7 @@ export async function connectionAction(
       session,
       signal,
       'post',
-      crypto.randomUUID()
+      randomUUID()
     )
   }
   return write(path, body, connectionSchema, session, signal)

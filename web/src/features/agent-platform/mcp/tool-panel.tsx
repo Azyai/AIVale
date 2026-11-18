@@ -1,3 +1,4 @@
+import { randomUUID } from '@/lib/random-id'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -174,7 +175,7 @@ function ToolControls(props: {
         intent.connection,
         intent.tool,
         intent.arguments,
-        crypto.randomUUID(),
+        randomUUID(),
         props.scope.session,
         signal
       )

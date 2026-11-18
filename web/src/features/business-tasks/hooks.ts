@@ -16,6 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { randomUUID } from '@/lib/random-id'
 import {
   CancelledError,
   useMutation,
@@ -177,7 +178,7 @@ export function useBusinessTaskWrite(props: {
       return
     }
     inFlight.current = true
-    mutation.mutate({ ...request, key: crypto.randomUUID() })
+    mutation.mutate({ ...request, key: randomUUID() })
   }
   const retry = () => {
     if (

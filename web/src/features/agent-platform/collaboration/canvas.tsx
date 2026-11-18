@@ -1,3 +1,4 @@
+import { randomUUID } from '@/lib/random-id'
 import {
   applyNodeChanges,
   applyEdgeChanges,
@@ -276,7 +277,7 @@ export function WorkflowCanvas(props: {
             edges: [
               ...props.graph.edges,
               {
-                id: `edge_${crypto.randomUUID().slice(0, 8)}`,
+                id: `edge_${randomUUID().slice(0, 8)}`,
                 source: connection.source,
                 target: connection.target,
                 ...(props.graph.nodes.find(

@@ -1,3 +1,4 @@
+import { randomUUID } from '@/lib/random-id'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { FileUp } from 'lucide-react'
 import { useId, useRef, useState } from 'react'
@@ -47,7 +48,7 @@ export function DocumentUpload(props: {
     options: string
     file: File
   }>()
-  const uploadKey = useRef(crypto.randomUUID())
+  const uploadKey = useRef(randomUUID())
   const previewMutation = useKnowledgeAction(
     props.scope,
     (values: SplitOptions, signal) => {
@@ -64,7 +65,7 @@ export function DocumentUpload(props: {
     (data) => {
       if (file) {
         setPreview({ data, options: JSON.stringify(form.getValues()), file })
-        uploadKey.current = crypto.randomUUID()
+        uploadKey.current = randomUUID()
       }
     }
   )
@@ -135,7 +136,7 @@ export function DocumentUpload(props: {
                 setProblem(error)
                 setFile(error ? undefined : next)
                 setPreview(undefined)
-                uploadKey.current = crypto.randomUUID()
+                uploadKey.current = randomUUID()
               }}
               aria-invalid={Boolean(problem)}
               aria-describedby={`${id}-file-help`}

@@ -16,6 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { randomUUID } from '@/lib/random-id'
 import { useQueryClient } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -110,7 +111,7 @@ export function UserQuotaDialog(props: UserQuotaDialogProps) {
           action: 'add_quota',
           mode: effectiveMode,
           value: quotaValue,
-          request_id: crypto.randomUUID(),
+          request_id: randomUUID(),
         },
       }
     }

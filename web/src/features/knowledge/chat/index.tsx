@@ -16,6 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { randomUUID } from '@/lib/random-id'
 import {
   ArrowUp,
   BookOpen,
@@ -140,7 +141,7 @@ function KnowledgeConversation(props: KnowledgeChatProps) {
     }
     const controller = attempt.begin()
     if (!controller) return
-    const turnId = crypto.randomUUID()
+    const turnId = randomUUID()
     active.current = { controller, id: turnId }
     setBusy(true)
     setValidation('')

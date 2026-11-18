@@ -1,3 +1,4 @@
+import { randomUUID } from '@/lib/random-id'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useId, useState } from 'react'
 import { useForm } from 'react-hook-form'
@@ -25,7 +26,7 @@ export function BaseEditor(props: {
 }) {
   const { t } = useTranslation()
   const id = useId()
-  const [key] = useState(() => crypto.randomUUID())
+  const [key] = useState(() => randomUUID())
   const form = useForm<KnowledgeBaseInput>({
     resolver: zodResolver(knowledgeBaseInputSchema),
     defaultValues: {

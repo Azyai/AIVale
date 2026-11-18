@@ -1,3 +1,4 @@
+import { randomUUID } from '@/lib/random-id'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Link } from '@tanstack/react-router'
 import { useRef, useState } from 'react'
@@ -37,7 +38,7 @@ export function ConnectionEditor(props: {
 }) {
   const { t } = useTranslation()
   const action = useMCPAction(props.scope)
-  const key = useRef(crypto.randomUUID())
+  const key = useRef(randomUUID())
   const [page, setPage] = useState(1)
   const form = useForm<ConnectionInput>({
     resolver: zodResolver(connectionInputSchema),

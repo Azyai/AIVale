@@ -1,3 +1,4 @@
+import { randomUUID } from '@/lib/random-id'
 import { Link } from '@tanstack/react-router'
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -33,7 +34,7 @@ export function KnowledgeRefinementResult(props: {
     props.runId,
     props.scope.session
   )
-  const key = useRef(crypto.randomUUID())
+  const key = useRef(randomUUID())
   const onDenied = props.scope.onDenied
   useEffect(() => {
     if (observation.unavailable) onDenied()

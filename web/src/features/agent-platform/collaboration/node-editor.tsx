@@ -1,3 +1,4 @@
+import { randomUUID } from '@/lib/random-id'
 import { Bot, Check, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -515,7 +516,7 @@ export function WorkflowNodeEditor(props: {
                   edges: [
                     ...props.graph.edges,
                     {
-                      id: `edge_${crypto.randomUUID().slice(0, 8)}`,
+                      id: `edge_${randomUUID().slice(0, 8)}`,
                       source: props.node.id,
                       target: event.target.value,
                       ...(props.node.kind === 'router'

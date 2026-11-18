@@ -16,6 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { randomUUID } from '@/lib/random-id'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { isAxiosError } from 'axios'
 import { useRef } from 'react'
@@ -99,7 +100,7 @@ export function CreateSiteDialog({
       const requestId =
         request.current?.payload === payload
           ? request.current.id
-          : crypto.randomUUID()
+          : randomUUID()
       request.current = { payload, id: requestId }
       const site = await createSite(
         {

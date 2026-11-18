@@ -16,6 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { randomUUID } from '@/lib/random-id'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
@@ -253,7 +254,7 @@ export function useRunAdmission(props: RunAdmissionOptions) {
       }
       // The server retains receipts for at least 24 hours. Stop before that floor.
       const reference = {
-        key: crypto.randomUUID(),
+        key: randomUUID(),
         recoverBefore: Date.now() + 23 * 60 * 60 * 1000,
       }
       let operation: RunIntent

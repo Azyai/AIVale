@@ -1,3 +1,4 @@
+import { randomUUID } from '@/lib/random-id'
 import { Link } from '@tanstack/react-router'
 import {
   Bot,
@@ -113,7 +114,7 @@ export function WorkflowEditor(props: {
   const [runID, setRunID] = useState('')
   const [planningID, setPlanningID] = useState('')
   const [planner, setPlanner] = useState('')
-  const createKey = useRef(crypto.randomUUID())
+  const createKey = useRef(randomUUID())
   const runIntent = useRef<{
     key: string
     workflow: string
@@ -338,7 +339,7 @@ export function WorkflowEditor(props: {
     if (!runIntent.current) {
       if (!saved?.published_version_id) return
       runIntent.current = {
-        key: crypto.randomUUID(),
+        key: randomUUID(),
         workflow: saved.id,
         input: {
           input: task,
@@ -375,7 +376,7 @@ export function WorkflowEditor(props: {
       ])
       const prompt = `Design an executable Agent workflow for this task: ${task}\nReturn only JSON using this schema and example: ${JSON.stringify(example)}\nChoose a single Agent for simple tasks; use sequential, parallel or router nodes for complex tasks. Use 3-12 nodes, one start and one output, a connected directed acyclic graph, no loops. Allowed kinds: start, agent, router, join, output. Only agent/router nodes may have agent_id, version_id, task, budget_quota. Pin only these available Agent versions: ${JSON.stringify(agents.map((item) => ({ id: item.id, version_id: item.current_version_id, name: item.name })))}. Set budget_quota to 10000 per Agent. Every router outgoing edge requires a unique ASCII route label. Use concise node names and tasks in the user's language. Do not claim tools or sources unavailable to these Agents.`
       planIntent.current = {
-        key: crypto.randomUUID(),
+        key: randomUUID(),
         agent: agent.id,
         input: {
           version_id: agent.current_version_id,
@@ -401,7 +402,7 @@ export function WorkflowEditor(props: {
     kind: 'agent' | 'router' | 'join' | 'tool' | 'review' | 'knowledge'
   ) {
     const agent = agents[0]
-    const id = `node_${crypto.randomUUID().slice(0, 8)}`
+    const id = `node_${randomUUID().slice(0, 8)}`
     const reference =
       ['agent', 'router'].includes(kind) && agent
         ? {
