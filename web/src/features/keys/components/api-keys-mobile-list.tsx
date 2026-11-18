@@ -29,19 +29,23 @@ import {
   EmptyTitle,
 } from '@/components/ui/empty'
 import { Skeleton } from '@/components/ui/skeleton'
-import { getUserGroups } from '@/lib/api'
 import { useMediaQuery } from '@/hooks'
-import { requireServerSuccess } from '@/lib/server-error-message'
+import { getUserGroups } from '@/lib/api'
 import { formatTimestampToDate } from '@/lib/format'
+import { requireServerSuccess } from '@/lib/server-error-message'
 import { cn } from '@/lib/utils'
 
 import { API_KEY_STATUSES } from '../constants'
 import type { ApiKey } from '../types'
 import { ApiKeyGroupCell } from './api-key-group-cell'
 import { ApiKeyQuotaCell } from './api-key-quota-cell'
-import { ApiKeyActivityCell } from './api-key-timestamp-cell'
 import { ApiKeyRowActions } from './api-key-row-actions'
-import { ApiKeyCell, IpRestrictionsCell, ModelLimitsCell } from './api-keys-cells'
+import { ApiKeyActivityCell } from './api-key-timestamp-cell'
+import {
+  ApiKeyCell,
+  IpRestrictionsCell,
+  ModelLimitsCell,
+} from './api-keys-cells'
 
 const EMPTY_GROUP_RATIOS: Record<string, number | string> = {}
 
@@ -215,7 +219,11 @@ export function ApiKeysMobileList({
 
             <div className='grid grid-cols-3 items-start gap-3 border-t pt-2'>
               <div className='col-span-2 min-w-0'>
-                <ApiKeyActivityCell apiKey={apiKey} now={now} layout='columns' />
+                <ApiKeyActivityCell
+                  apiKey={apiKey}
+                  now={now}
+                  layout='columns'
+                />
               </div>
               <div className='text-muted-foreground min-w-0 space-y-1'>
                 <div>{t('Expires')}</div>

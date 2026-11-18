@@ -22,7 +22,7 @@ import { ChevronLeft, ChevronRight, Database, Plus, Search } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { useMediaQuery } from '@/hooks'
+import { Button } from '@/components/ui/button'
 import {
   Empty,
   EmptyDescription,
@@ -30,21 +30,21 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from '@/components/ui/empty'
-import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useMediaQuery } from '@/hooks'
 import { formatQuotaWithCurrency } from '@/lib/currency'
-import { createServerError } from '@/lib/server-error-message'
 import { formatTimestampToDate } from '@/lib/format'
+import { createServerError } from '@/lib/server-error-message'
 
 import { getApiKeys, searchApiKeys } from '../api'
 import { ERROR_MESSAGES } from '../constants'
 import type { ApiKey } from '../types'
 import { ApiKeyRowActions } from './api-key-row-actions'
 import { ApiKeyStatusSwitch } from './api-key-status-switch'
-import { useApiKeys } from './api-keys-provider'
-import { ApiKeysMobileList } from './api-keys-mobile-list'
 import { ApiKeyCell } from './api-keys-cells'
+import { ApiKeysMobileList } from './api-keys-mobile-list'
+import { useApiKeys } from './api-keys-provider'
 
 const PAGE_SIZE = 100
 const SEARCH_DEBOUNCE_MS = 500
@@ -134,7 +134,9 @@ export function ApiKeysTable() {
         throw createServerError(
           result,
           t(
-            shouldSearch ? ERROR_MESSAGES.SEARCH_FAILED : ERROR_MESSAGES.LOAD_FAILED
+            shouldSearch
+              ? ERROR_MESSAGES.SEARCH_FAILED
+              : ERROR_MESSAGES.LOAD_FAILED
           )
         )
       }
@@ -216,7 +218,7 @@ export function ApiKeysTable() {
               <button
                 type='button'
                 onClick={() => handleViewSpend(apiKey)}
-                className='text-primary hover:underline cursor-pointer'
+                className='text-primary cursor-pointer hover:underline'
                 aria-label={t('查看费用')}
               >
                 {formatQuotaWithCurrency(apiKey.used_quota)}

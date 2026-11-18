@@ -16,13 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import {
-  Trash2,
-  ExternalLink,
-  ArrowRightLeft,
-  Copy,
-  Link,
-} from 'lucide-react'
+import { Trash2, ExternalLink, ArrowRightLeft, Copy, Link } from 'lucide-react'
 import { useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -61,8 +55,13 @@ function getServerAddress(): string {
 
 export function ApiKeyRowActions({ apiKey }: { apiKey: ApiKey }) {
   const { t } = useTranslation()
-  const { setOpen, setCurrentRow, setResolvedKey, resolveRealKey, loadingKeys } =
-    useApiKeys()
+  const {
+    setOpen,
+    setCurrentRow,
+    setResolvedKey,
+    resolveRealKey,
+    loadingKeys,
+  } = useApiKeys()
   const { chatPresets, serverAddress } = useChatPresets()
   const isRealKeyLoading = Boolean(loadingKeys[apiKey.id])
   const hasChatPresets = chatPresets.length > 0
