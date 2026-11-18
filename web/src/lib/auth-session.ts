@@ -77,7 +77,9 @@ const authClient = axios.create({
 })
 
 const refreshRaceDelays = [80, 200, 500] as const
+const transientRefreshBackoffMs = 5000
 let refreshPromise: Promise<RefreshOutcome> | null = null
+let transientRefresh: { outcome: RefreshOutcome; retryAt: number } | null = null
 let authEpoch = 0
 
 class AuthRefreshSupersededError extends Error {
@@ -153,6 +155,7 @@ export function applyAuthBundle(
 ): void {
   const previousSID = useAuthStore.getState().auth.session?.sid
   authEpoch += 1
+  transientRefresh = null
   useAuthStore.getState().auth.setBundle(bundle)
   if (synchronizeTabs && previousSID !== bundle.session.sid) {
     publishAuthSessionEvent('authenticated', bundle.session.sid)
@@ -190,6 +193,7 @@ export function clearAuthentication(
 ): void {
   const sid = useAuthStore.getState().auth.session?.sid
   authEpoch += 1
+  transientRefresh = null
   useAuthStore.getState().auth.reset(bootstrapState)
   if (synchronizeTabs && sid) {
     publishAuthSessionEvent('signed_out', sid)
@@ -333,11 +337,24 @@ async function performRefreshWithBrowserLock(
 }
 
 export function refreshAuthentication(): Promise<RefreshOutcome> {
+  if (transientRefresh && Date.now() < transientRefresh.retryAt) {
+    return Promise.resolve(transientRefresh.outcome)
+  }
   if (!refreshPromise) {
     const refreshEpoch = authEpoch
-    refreshPromise = performRefreshWithBrowserLock(refreshEpoch).finally(() => {
-      refreshPromise = null
-    })
+    refreshPromise = performRefreshWithBrowserLock(refreshEpoch)
+      .then((outcome) => {
+        if (outcome.kind === 'transient_error' && authEpoch === refreshEpoch) {
+          transientRefresh = {
+            outcome,
+            retryAt: Date.now() + transientRefreshBackoffMs,
+          }
+        }
+        return outcome
+      })
+      .finally(() => {
+        refreshPromise = null
+      })
   }
   return refreshPromise
 }

@@ -24,7 +24,10 @@ import { useAuthStore } from '@/stores/auth-store'
 export async function requireAuthenticatedRoute(href: string): Promise<void> {
   // Skipping refresh without a session hint optimizes public pages only.
   // Protected routes still resolve against the server on a cold session.
-  await resolveAuthentication()
+  const outcome = await resolveAuthentication()
+  if (outcome.kind === 'transient_error') {
+    throw outcome.error ?? new Error('Authentication is temporarily unavailable')
+  }
   const { auth } = useAuthStore.getState()
 
   if (!auth.user || !auth.accessToken) {
