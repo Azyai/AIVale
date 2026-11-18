@@ -45,28 +45,70 @@ type Adapter struct{}
 // of a constant price, rather than evaluating a dynamic expression at one
 // selected input and calling that value an upper bound.
 func (Adapter) Quote(ctx context.Context, identity agenttypes.ModelCallIdentity, modelName string) (application.ModelBrokerQuote, error) {
-	return (Adapter{}).quote(ctx, identity, modelName, false)
+	return (Adapter{}).quote(ctx, identity, modelName, false, false)
 }
 
-func (Adapter) quote(ctx context.Context, identity agenttypes.ModelCallIdentity, modelName string, alreadyReserved bool) (application.ModelBrokerQuote, error) {
+// QuoteRequest binds the quote to the canonical request already hashed by the
+// broker. The same immutable bytes are rechecked before relay and dispatch.
+func (adapter Adapter) QuoteRequest(ctx context.Context, identity agenttypes.ModelCallIdentity, modelName string, body []byte) (application.ModelBrokerQuote, error) {
+	return adapter.quoteRequest(ctx, identity, modelName, body, false)
+}
+
+func (adapter Adapter) quoteRequest(ctx context.Context, identity agenttypes.ModelCallIdentity, modelName string, body []byte, alreadyReserved bool) (application.ModelBrokerQuote, error) {
+	if len(body) == 0 || len(body) > 60*1024 {
+		return application.ModelBrokerQuote{}, ErrUnavailable
+	}
+	digest := sha256.Sum256(body)
+	if hex.EncodeToString(digest[:]) != identity.RequestHash {
+		return application.ModelBrokerQuote{}, ErrUnavailable
+	}
+	var request struct {
+		Model               string `json:"model"`
+		MaxTokens           *uint  `json:"max_tokens"`
+		MaxCompletionTokens *uint  `json:"max_completion_tokens"`
+	}
+	if _, err := common.UnmarshalJSONObjectStrict(body); err != nil || common.Unmarshal(body, &request) != nil ||
+		request.Model != modelName || (request.MaxTokens == nil) == (request.MaxCompletionTokens == nil) {
+		return application.ModelBrokerQuote{}, ErrUnavailable
+	}
+	limit := request.MaxTokens
+	if limit == nil {
+		limit = request.MaxCompletionTokens
+	}
+	if *limit == 0 || helper.ExceedsMaxTokensLimit(limit) {
+		return application.ModelBrokerQuote{}, ErrUnavailable
+	}
+	// A dynamic quote is usable only if the relay guard subsequently verifies
+	// the exact official channel before pre-consume and again before dispatch.
+	allowDeepSeek := modelName == "deepseek-flash" && *limit <= 393216
+	return adapter.quote(ctx, identity, modelName, alreadyReserved, allowDeepSeek)
+}
+
+func (Adapter) quote(ctx context.Context, identity agenttypes.ModelCallIdentity, modelName string, alreadyReserved, allowDeepSeek bool) (application.ModelBrokerQuote, error) {
 	var empty application.ModelBrokerQuote
-	if ctx == nil || ctx.Err() != nil || model.DB == nil || identity.FundingTokenID <= 0 || identity.TeamID <= 0 || identity.ExecutionUserID <= 0 ||
-		modelName == "" || common.BatchUpdateEnabled || common.RedisEnabled || common.MemoryCacheEnabled || common.DebugEnabled || model_setting.GetGrokSettings().ViolationDeductionEnabled {
+	if ctx == nil || ctx.Err() != nil || model.DB == nil || (identity.FundingTokenID <= 0 && !identity.WalletFunding) || identity.TeamID < 0 || identity.ExecutionUserID <= 0 ||
+		modelName == "" || common.BatchUpdateEnabled || common.RedisEnabled || common.MemoryCacheEnabled || common.DebugEnabled ||
+		modelName != "deepseek-flash" && model_setting.GetGrokSettings().ViolationDeductionEnabled {
 		return empty, ErrUnavailable
 	}
 	db := model.DB.WithContext(ctx).Session(&gorm.Session{Logger: gormlogger.Discard})
-	var token model.Token
-	if err := db.Select("id", "user_id", "team_id", "status", "expired_time", "remain_quota", "unlimited_quota", "group", "auto_groups", "allow_ips", "model_limits_enabled", "model_limits").
-		Where("id = ? AND team_id = ? AND user_id = ?", identity.FundingTokenID, identity.TeamID, identity.ExecutionUserID).Take(&token).Error; err != nil {
+	if err := model.CheckSiteEnabled(db, identity.SiteID); err != nil {
 		return empty, ErrUnavailable
 	}
-	if token.Status != common.TokenStatusEnabled || token.ExpiredTime != -1 && token.ExpiredTime <= time.Now().Unix() ||
-		!alreadyReserved && !token.UnlimitedQuota && token.RemainQuota <= 0 || token.Group == "auto" || token.AutoGroups != "" || len(token.GetIpLimits()) != 0 ||
-		token.ModelLimitsEnabled && !middleware.TokenModelLimitAllows(token.GetModelLimitsMap(), modelName) {
-		return empty, ErrUnavailable
+	var token model.Token
+	if !identity.WalletFunding {
+		if err := db.Select("id", "user_id", "team_id", "status", "expired_time", "remain_quota", "unlimited_quota", "group", "auto_groups", "allow_ips", "model_limits_enabled", "model_limits").
+			Where("id = ? AND team_id = ? AND user_id = ?", identity.FundingTokenID, identity.FundingTeamID(), identity.ExecutionUserID).Take(&token).Error; err != nil {
+			return empty, ErrUnavailable
+		}
+		if token.Status != common.TokenStatusEnabled || token.ExpiredTime != -1 && token.ExpiredTime <= time.Now().Unix() ||
+			!alreadyReserved && !token.UnlimitedQuota && token.RemainQuota <= 0 || token.Group == "auto" || token.AutoGroups != "" || len(token.GetIpLimits()) != 0 ||
+			token.ModelLimitsEnabled && !middleware.TokenModelLimitAllows(token.GetModelLimitsMap(), modelName) {
+			return empty, ErrUnavailable
+		}
 	}
 	var user model.User
-	if err := db.Select("id", "status", "group", "setting").Where("id = ? AND status = ?", identity.ExecutionUserID, common.UserStatusEnabled).Take(&user).Error; err != nil {
+	if err := db.Select("id", "status", "group", "setting").Where("id = ? AND status = ? AND site_id = ?", identity.ExecutionUserID, common.UserStatusEnabled, identity.SiteID).Take(&user).Error; err != nil {
 		return empty, ErrUnavailable
 	}
 	usingGroup := user.Group
@@ -99,17 +141,19 @@ func (Adapter) quote(ctx context.Context, identity agenttypes.ModelCallIdentity,
 	if _, ok := tier.Arguments[0].(*ast.StringNode); !ok {
 		return empty, ErrUnavailable
 	}
-	fixed, ok := tier.Arguments[1].(*ast.CallNode)
-	if !ok || len(fixed.Arguments) != 1 {
-		return empty, ErrUnavailable
+	fixed, fixedPrice := tier.Arguments[1].(*ast.CallNode)
+	if fixedPrice {
+		callee, ok = fixed.Callee.(*ast.IdentifierNode)
+		fixedPrice = ok && callee.Value == "fixed" && len(fixed.Arguments) == 1
+		if fixedPrice {
+			switch fixed.Arguments[0].(type) {
+			case *ast.IntegerNode, *ast.FloatNode:
+			default:
+				fixedPrice = false
+			}
+		}
 	}
-	callee, ok = fixed.Callee.(*ast.IdentifierNode)
-	if !ok || callee.Value != "fixed" {
-		return empty, ErrUnavailable
-	}
-	switch fixed.Arguments[0].(type) {
-	case *ast.IntegerNode, *ast.FloatNode:
-	default:
+	if !fixedPrice && !allowDeepSeek {
 		return empty, ErrUnavailable
 	}
 	if _, err := billingexpr.CompileFromCache(expression); err != nil {
@@ -173,11 +217,27 @@ func (Adapter) quote(ctx context.Context, identity agenttypes.ModelCallIdentity,
 	if info.TieredBillingSnapshot == nil || info.TieredBillingSnapshot.ModelName != modelName || info.TieredBillingSnapshot.ExprString != expression {
 		return empty, ErrUnavailable
 	}
-	settlement, err := billingexpr.ComputeTieredQuota(info.TieredBillingSnapshot, billingexpr.TokenParams{})
-	if err != nil || settlement.Clamp != nil || settlement.BillingUnit != billingexpr.BillingUnitRequest || settlement.ActualQuotaAfterGroup <= 0 ||
-		math.IsNaN(info.TieredBillingSnapshot.GroupRatio) || math.IsInf(info.TieredBillingSnapshot.GroupRatio, 0) ||
-		settlement.ActualQuotaAfterGroup != info.PriceData.QuotaToPreConsume {
-		return empty, ErrUnavailable
+	var upperQuota int64
+	var maxInput, maxCompletion uint64
+	if fixedPrice {
+		settlement, err := billingexpr.ComputeTieredQuota(info.TieredBillingSnapshot, billingexpr.TokenParams{})
+		if err != nil || settlement.Clamp != nil || settlement.BillingUnit != billingexpr.BillingUnitRequest || settlement.ActualQuotaAfterGroup <= 0 ||
+			math.IsNaN(info.TieredBillingSnapshot.GroupRatio) || math.IsInf(info.TieredBillingSnapshot.GroupRatio, 0) ||
+			settlement.ActualQuotaAfterGroup != info.PriceData.QuotaToPreConsume {
+			return empty, ErrUnavailable
+		}
+		upperQuota = int64(settlement.ActualQuotaAfterGroup)
+	} else {
+		// The official deepseek-flash API documents a 1M context and 384K
+		// maximum output. Round the context upward to 2^20 and use the full
+		// output maximum, independently of local token estimates. Dispatch
+		// must additionally prove the actual channel is the official endpoint.
+		// https://api-docs.deepseek.com/quick_start/pricing/
+		maxInput, maxCompletion = 1048576, 393216
+		upperQuota, err = billingexpr.AgentTokenQuotaUpperBound(info.TieredBillingSnapshot, maxInput, maxCompletion)
+		if err != nil {
+			return empty, ErrUnavailable
+		}
 	}
 	if !service.AgentModelFixedPriceSupported(c, info) {
 		return empty, ErrUnavailable
@@ -190,7 +250,7 @@ func (Adapter) quote(ctx context.Context, identity agenttypes.ModelCallIdentity,
 	if err != nil || len(price) > 60*1024 {
 		return empty, ErrUnavailable
 	}
-	return application.ModelBrokerQuote{PricingHash: hash, UpperBoundQuota: int64(settlement.ActualQuotaAfterGroup)}, nil
+	return application.ModelBrokerQuote{PricingHash: hash, UpperBoundQuota: upperQuota, MaxInputTokens: maxInput, MaxCompletionTokens: maxCompletion}, nil
 }
 
 func (adapter Adapter) Relay(ctx context.Context, request application.ModelBrokerRelayRequest) (result application.ModelBrokerRelayResult, relayErr error) {
@@ -269,12 +329,12 @@ func (adapter Adapter) Relay(ctx context.Context, request application.ModelBroke
 	if *maxOutput == 0 || helper.ExceedsMaxTokensLimit(maxOutput) {
 		return empty, ErrUnavailable
 	}
-	quote, err := adapter.Quote(ctx, request.Identity, request.ModelName)
+	quote, err := adapter.QuoteRequest(ctx, request.Identity, request.ModelName, request.Body)
 	if err != nil || quote.PricingHash != request.PricingHash || quote.UpperBoundQuota != request.UpperBoundQuota {
 		return empty, ErrUnavailable
 	}
 	key, err := request.ResolveFundingKey(ctx)
-	if err != nil || key == "" {
+	if err != nil || key == "" && !request.Identity.WalletFunding {
 		return empty, ErrUnavailable
 	}
 	// Match an incoming server request: the ordinary relay joins URL.String()
@@ -285,20 +345,23 @@ func (adapter Adapter) Relay(ctx context.Context, request application.ModelBroke
 	}
 	httpRequest.RemoteAddr = "127.0.0.1:0"
 	httpRequest.Header.Set("Content-Type", "application/json")
-	httpRequest.Header.Set("Authorization", "Bearer "+key)
+	if !request.Identity.WalletFunding {
+		httpRequest.Header.Set("Authorization", "Bearer "+key)
+	}
 	keyDigest := sha256.Sum256([]byte(key))
 	key = ""
 	expiresAt := time.Now().Add(5 * time.Second).UnixMilli()
 	if deadline, ok := ctx.Deadline(); ok {
 		expiresAt = min(expiresAt, deadline.UnixMilli())
 	}
-	guard = &service.AgentModelRelayGuard{Identity: request.Identity, ModelName: request.ModelName, PricingHash: request.PricingHash, UpperBoundQuota: request.UpperBoundQuota, MaxOutputTokens: uint64(*maxOutput), ExpiresAt: expiresAt}
+	guard = &service.AgentModelRelayGuard{Identity: request.Identity, ModelName: request.ModelName, PricingHash: request.PricingHash, UpperBoundQuota: request.UpperBoundQuota,
+		MaxInputTokens: quote.MaxInputTokens, MaxCompletionTokens: quote.MaxCompletionTokens, MaxOutputTokens: uint64(*maxOutput), ExpiresAt: expiresAt}
 	guard.Revalidate = func(checkCtx context.Context) error {
 		currentKey, err := request.ResolveFundingKey(checkCtx)
 		if err != nil || sha256.Sum256([]byte(currentKey)) != keyDigest {
 			return ErrUnavailable
 		}
-		currentQuote, err := adapter.quote(checkCtx, request.Identity, request.ModelName, true)
+		currentQuote, err := adapter.quoteRequest(checkCtx, request.Identity, request.ModelName, request.Body, true)
 		if err != nil || currentQuote != quote {
 			return ErrUnavailable
 		}
@@ -306,15 +369,29 @@ func (adapter Adapter) Relay(ctx context.Context, request application.ModelBroke
 	}
 	writer := &responseBuffer{headers: make(http.Header)}
 	panicked := false
+	authorize := middleware.TokenAuth()
+	if request.Identity.WalletFunding {
+		authorize = func(c *gin.Context) {
+			if guard.Revalidate(c.Request.Context()) != nil || !middleware.SetupAccountWalletContext(c, int(request.Identity.ExecutionUserID)) {
+				c.AbortWithStatus(http.StatusUnauthorized)
+				return
+			}
+			c.Next()
+		}
+	}
 	engine := gin.New()
 	engine.Use(gin.CustomRecoveryWithWriter(io.Discard, func(c *gin.Context, _ any) {
 		panicked = true
 		c.AbortWithStatus(http.StatusInternalServerError)
 	}), func(c *gin.Context) {
+		// This engine is reached only after broker authorization and its frozen
+		// Run identity. Public headers never populate the site context here.
+		c.Set("site_id", request.Identity.SiteID)
+		c.Request = c.Request.WithContext(model.WithSiteContext(c.Request.Context(), request.Identity.SiteID))
 		common.SetContextKey(c, common.RequestIdKey, request.Identity.GatewayRequestID)
 		c.Request = c.Request.WithContext(context.WithValue(c.Request.Context(), common.RequestIdKey, request.Identity.GatewayRequestID))
 		c.Next()
-	}, middleware.CORS(), middleware.DecompressRequestMiddleware(), middleware.BodyStorageCleanup(), middleware.StatsMiddleware(), middleware.RouteTag("relay"), middleware.SystemPerformanceCheck(), middleware.TokenAuth(), middleware.ModelRequestRateLimit(), middleware.Distribute())
+	}, middleware.CORS(), middleware.DecompressRequestMiddleware(), middleware.BodyStorageCleanup(), middleware.StatsMiddleware(), middleware.RouteTag("relay"), middleware.SystemPerformanceCheck(), authorize, middleware.ModelRequestRateLimit(), middleware.Distribute())
 	engine.POST("/v1/chat/completions", func(c *gin.Context) {
 		service.BindAgentModelRelay(c, guard)
 		controller.Relay(c, relaytypes.RelayFormatOpenAI)
