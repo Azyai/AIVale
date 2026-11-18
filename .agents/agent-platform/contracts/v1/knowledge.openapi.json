@@ -1,0 +1,963 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "AIVale knowledge documents",
+    "version": "1.1.0",
+    "description": "Current management session required. Workspace readers may read metadata; private document content and mutations require workspace editor permission. IDs are decimal strings. Bounds on name, description and query are UTF-8 bytes; split lengths count Unicode characters. Upload, create and derive require an Idempotency-Key. Preview does not persist. Six deterministic splitting modes. Derive imports a successful caller-owned refinement Run after matching the current source revision, content hash, chunk IDs and exact source excerpts; it does not initiate another model request. No semantic embeddings or PDF/OCR."
+  },
+  "paths": {
+    "/api/agent-platform/workspaces/{workspace_id}/knowledge-bases": {
+      "get": {
+        "security": [
+          {
+            "managementSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "./knowledge.schema.json#/$defs/id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized no-store result",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./knowledge.schema.json#/$defs/baseListResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "400 invalid input, 401 session, 403 permission, 404 scoped object, 409 revision or idempotency conflict, 413 content limit, 503 unavailable"
+          }
+        }
+      },
+      "post": {
+        "security": [
+          {
+            "managementSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "./knowledge.schema.json#/$defs/id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 16,
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Authorized no-store result",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./knowledge.schema.json#/$defs/baseResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "400 invalid input, 401 session, 403 permission, 404 scoped object, 409 revision or idempotency conflict, 413 content limit, 503 unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./knowledge.schema.json#/$defs/createRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agent-platform/workspaces/{workspace_id}/knowledge-bases/{knowledge_base_id}": {
+      "get": {
+        "security": [
+          {
+            "managementSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "./knowledge.schema.json#/$defs/id"
+            }
+          },
+          {
+            "name": "knowledge_base_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "./knowledge.schema.json#/$defs/id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized no-store result",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./knowledge.schema.json#/$defs/baseResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "400 invalid input, 401 session, 403 permission, 404 scoped object, 409 revision or idempotency conflict, 413 content limit, 503 unavailable"
+          }
+        }
+      },
+      "patch": {
+        "security": [
+          {
+            "managementSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "./knowledge.schema.json#/$defs/id"
+            }
+          },
+          {
+            "name": "knowledge_base_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "./knowledge.schema.json#/$defs/id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized no-store result",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./knowledge.schema.json#/$defs/baseResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "400 invalid input, 401 session, 403 permission, 404 scoped object, 409 revision or idempotency conflict, 413 content limit, 503 unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./knowledge.schema.json#/$defs/updateRequest"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "security": [
+          {
+            "managementSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "./knowledge.schema.json#/$defs/id"
+            }
+          },
+          {
+            "name": "knowledge_base_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "./knowledge.schema.json#/$defs/id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized no-store result",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./knowledge.schema.json#/$defs/deleteResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "400 invalid input, 401 session, 403 permission, 404 scoped object, 409 revision or idempotency conflict, 413 content limit, 503 unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./knowledge.schema.json#/$defs/deleteRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agent-platform/workspaces/{workspace_id}/knowledge-bases/{knowledge_base_id}/documents": {
+      "get": {
+        "security": [
+          {
+            "managementSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "./knowledge.schema.json#/$defs/id"
+            }
+          },
+          {
+            "name": "knowledge_base_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "./knowledge.schema.json#/$defs/id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized no-store result",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./knowledge.schema.json#/$defs/documentListResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "400 invalid input, 401 session, 403 permission, 404 scoped object, 409 revision or idempotency conflict, 413 content limit, 503 unavailable"
+          }
+        }
+      },
+      "post": {
+        "security": [
+          {
+            "managementSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "./knowledge.schema.json#/$defs/id"
+            }
+          },
+          {
+            "name": "knowledge_base_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "./knowledge.schema.json#/$defs/id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 16,
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Authorized no-store result",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./knowledge.schema.json#/$defs/documentResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "400 invalid input, 401 session, 403 permission, 404 scoped object, 409 revision or idempotency conflict, 413 content limit, 503 unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "One UTF-8 TXT/Markdown or DOCX file, at most 5 MiB"
+                  },
+                  "split_mode": {
+                    "enum": [
+                      "recursive",
+                      "heading",
+                      "paragraph",
+                      "fixed",
+                      "qa",
+                      "parent_child"
+                    ]
+                  },
+                  "chunk_size": {
+                    "type": "integer",
+                    "minimum": 100,
+                    "maximum": 2000
+                  },
+                  "chunk_overlap": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 400
+                  },
+                  "child_chunk_size": {
+                    "type": "integer",
+                    "minimum": 50,
+                    "maximum": 1000
+                  }
+                },
+                "required": [
+                  "file"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agent-platform/workspaces/{workspace_id}/knowledge-bases/{knowledge_base_id}/documents/preview": {
+      "post": {
+        "security": [
+          {
+            "managementSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "./knowledge.schema.json#/$defs/id"
+            }
+          },
+          {
+            "name": "knowledge_base_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "./knowledge.schema.json#/$defs/id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized no-store result",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./knowledge.schema.json#/$defs/previewResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "400 invalid input, 401 session, 403 permission, 404 scoped object, 409 revision or idempotency conflict, 413 content limit, 503 unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "One UTF-8 TXT/Markdown or DOCX file, at most 5 MiB"
+                  },
+                  "split_mode": {
+                    "enum": [
+                      "recursive",
+                      "heading",
+                      "paragraph",
+                      "fixed",
+                      "qa",
+                      "parent_child"
+                    ]
+                  },
+                  "chunk_size": {
+                    "type": "integer",
+                    "minimum": 100,
+                    "maximum": 2000
+                  },
+                  "chunk_overlap": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 400
+                  },
+                  "child_chunk_size": {
+                    "type": "integer",
+                    "minimum": 50,
+                    "maximum": 1000
+                  }
+                },
+                "required": [
+                  "file"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agent-platform/workspaces/{workspace_id}/knowledge-bases/{knowledge_base_id}/documents/{document_id}": {
+      "get": {
+        "security": [
+          {
+            "managementSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "./knowledge.schema.json#/$defs/id"
+            }
+          },
+          {
+            "name": "knowledge_base_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "./knowledge.schema.json#/$defs/id"
+            }
+          },
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "./knowledge.schema.json#/$defs/id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized no-store result",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./knowledge.schema.json#/$defs/documentResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "400 invalid input, 401 session, 403 permission, 404 scoped object, 409 revision or idempotency conflict, 413 content limit, 503 unavailable"
+          }
+        }
+      },
+      "delete": {
+        "security": [
+          {
+            "managementSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "./knowledge.schema.json#/$defs/id"
+            }
+          },
+          {
+            "name": "knowledge_base_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "./knowledge.schema.json#/$defs/id"
+            }
+          },
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "./knowledge.schema.json#/$defs/id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized no-store result",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./knowledge.schema.json#/$defs/deleteResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "400 invalid input, 401 session, 403 permission, 404 scoped object, 409 revision or idempotency conflict, 413 content limit, 503 unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "required": [],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agent-platform/workspaces/{workspace_id}/knowledge-bases/{knowledge_base_id}/documents/{document_id}/reprocess": {
+      "post": {
+        "security": [
+          {
+            "managementSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "./knowledge.schema.json#/$defs/id"
+            }
+          },
+          {
+            "name": "knowledge_base_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "./knowledge.schema.json#/$defs/id"
+            }
+          },
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "./knowledge.schema.json#/$defs/id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized no-store result",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./knowledge.schema.json#/$defs/documentResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "400 invalid input, 401 session, 403 permission, 404 scoped object, 409 revision or idempotency conflict, 413 content limit, 503 unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./knowledge.schema.json#/$defs/reprocessRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agent-platform/workspaces/{workspace_id}/knowledge-bases/{knowledge_base_id}/search": {
+      "post": {
+        "security": [
+          {
+            "managementSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "./knowledge.schema.json#/$defs/id"
+            }
+          },
+          {
+            "name": "knowledge_base_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "./knowledge.schema.json#/$defs/id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized no-store result",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./knowledge.schema.json#/$defs/searchResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "400 invalid input, 401 session, 403 permission, 404 scoped object, 409 revision or idempotency conflict, 413 content limit, 503 unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./knowledge.schema.json#/$defs/searchRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agent-platform/workspaces/{workspace_id}/knowledge-bases/{knowledge_base_id}/documents/{document_id}/derive": {
+      "post": {
+        "security": [
+          {
+            "managementSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "./knowledge.schema.json#/$defs/id"
+            }
+          },
+          {
+            "name": "knowledge_base_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "./knowledge.schema.json#/$defs/id"
+            }
+          },
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "./knowledge.schema.json#/$defs/id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 16,
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "400 invalid input, 401 session, 403 permission, 404 scoped object, 409 revision or idempotency conflict, 413 content limit, 503 unavailable"
+          },
+          "201": {
+            "description": "Authorized no-store result",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./knowledge.schema.json#/$defs/documentResponse"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./knowledge.schema.json#/$defs/deriveRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agent-platform/workspaces/{workspace_id}/knowledge-bases/{knowledge_base_id}/chat/completions": {
+      "post": {
+        "summary": "Answer with a base model and the session-owned personal Key",
+        "description": "Requires current knowledge editor access and personal Key policy. Whole UTF-8 JSON body <=32768 bytes. Standard relay billing; no Agent, Run, durable conversation or automatic replay. See knowledge-model-relay.md.",
+        "security": [
+          {
+            "managementSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]*$"
+            }
+          },
+          {
+            "name": "knowledge_base_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]*$"
+            }
+          },
+          {
+            "name": "X-AIToken-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]*$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "model",
+                  "messages"
+                ],
+                "properties": {
+                  "model": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "messages": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "object"
+                    }
+                  },
+                  "stream": {
+                    "type": "boolean"
+                  },
+                  "max_tokens": {
+                    "type": "integer"
+                  }
+                },
+                "additionalProperties": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Standard OpenAI completion JSON or SSE chunks ending in [DONE]. Source claims are not certified.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              },
+              "X-AIToken-Id": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              },
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Agent scope errors or normal relay errors. An interrupted stream must not be automatically replayed."
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "managementSession": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "Dashboard access JWT"
+      }
+    }
+  }
+}

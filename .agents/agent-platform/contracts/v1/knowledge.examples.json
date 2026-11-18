@@ -1,0 +1,25 @@
+{
+  "createRequest": {
+    "name": "Product guides",
+    "description": "Private product reference"
+  },
+  "reprocessRequest": {
+    "expected_revision": 1,
+    "split_mode": "parent_child",
+    "chunk_size": 800,
+    "chunk_overlap": 100,
+    "child_chunk_size": 250
+  },
+  "searchRequest": {
+    "query": "How do I configure the product?",
+    "top_k": 4
+  },
+  "deriveRequest": {
+    "run_id": "17",
+    "source_revision": 1,
+    "split_mode": "qa",
+    "chunk_size": 800,
+    "chunk_overlap": 100,
+    "child_chunk_size": 250
+  }
+}
