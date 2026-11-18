@@ -1,5 +1,19 @@
 # 04 总体架构与前后端开发规范
 
+## 资源目录与执行集成
+
+`pkg/agentresources`保留随程序发布的官方目录和无副作用文本操作；`model/agent_resource.go`负责用户资源、当前管理会话与所有权检查；`service/agentresource`负责公开 DTO、内容规范化及目录合并；`controller/agent_resource.go`装配公共只读与管理写接口。公开目录独立于模型执行就绪，管理接口复用既有会话鉴权与 Agent 平台开关，不新增认证通道。
+
+Agent 的 Skill 校验通过资源解析端口读取当前可用资源，发布快照冻结正文。工作流内部冻结 ToolSteps，客户端不能提交该内部字段。模型执行代理和工作流执行器再次检查实时资源权限，不能仅依赖前端选项或历史发布权限。前端库页面采用服务端分页，选择器按需加载下一页；查询以用户/会话/工作区隔离，失效或请求失败时不继续显示私有选项。
+
+## 2026-11-16 数据集领域切片
+
+新增controller/dataset控制浏览器协议，service/dataset定义校验、解析与窄Repository端口，repository/dataset适配既有SQL及工作区授权。ds表拥有数据集写入权威，不使用Run、Agent产物或账单表替代导入。当前同步文本导入在单SQL事务中写入版本、原文、资产计数和审计/幂等收据；无磁盘临时文件、出站抓取或后台任务。前端features/datasets复用管理会话围栏、公共布局/确认弹窗/状态/表格/分页，独立数据集产品头部，/dataset-center为受保护真实管理入口。公开样本为随构建分发的正式内容资产，导入仍经过同一服务端校验。
+
+## 2026-11-15 个人执行与工作流画布增量
+
+新增 service/agentworkflow 调度既有 Run application/repository，controller 仅投影管理接口。模型请求仍经过 mTLS broker、原 relay 与账本，不另建调用/收费路径。React Flow 共享 Canvas/Node 用于可编辑图；运行视图使用真实子 Run 输出，Node inspector 用于模型/任务配置。模型覆盖发布为独立 Agent 配置版本，保持可复用 Agent 的当前指针与草稿。
+
 ## 1. 适用范围与事实边界
 
 本规范落实已确认开发计划第 2、3、6–8 章，不修改计划的业务范围、任务依赖或阶段出口。产品边界见 [产品范围](01-product-scope.md)，执行语义见 [Agent 运行规范](02-agent-runtime.md)，集成与调度见 [适配器与任务规范](03-adapters-and-jobs.md)。
@@ -15,7 +29,7 @@
 | Agent 最小基础 | `setting/agent_setting/`、`service/agent/`、`types/agent/`、能力探测接口 | 当前是开关、内部上下文及只读探测，不是运行引擎 |
 | 运行适配基础 | 根`go.mod`固定Eino `v0.9.22`与官方MCP Go SDK `v1.8.0` | 仅内部单步骤适配及本地协议PoC；完整Run引擎与真实连接仍按后续阶段实现 |
 
-当前`service/agent/capabilities.go`仍固定返回`runtime_ready:false`。前端`features/agent-platform/`提供受动态开关控制的顶层入口和独立工作台页面壳；`service/agentexecution/`提供显式构造的Eino单步骤适配器与内部窄接口。P03-T03提供独立worker、持久化租约及排空，P03-T04提供默认关闭的内部模型broker，P03-T05提供显式配置的固定版本文本执行器。正式客户Run准入、运行查询/事件、检查点、远程MCP、技能存储及沙箱仍按后续计划实现。
+当前`service/agent/capabilities.go`仍固定返回`runtime_ready:false`。前端`features/agent-platform/`提供受动态开关控制的顶层入口和独立工作台页面壳；`service/agentexecution/`提供显式构造的Eino单步骤适配器与内部窄接口。P03-T03提供独立worker、持久化租约及排空，P03-T04提供默认关闭的内部模型broker，P03-T05提供显式配置的固定版本文本执行器。正式Run准入、查询/事件和取消已在P03接入；P04-T04新增MCP连接测试与发现，实际工具调用、检查点、技能和沙箱继续按后续计划实现。
 
 ## 2. 模块化单体与进程边界
 
@@ -58,6 +72,7 @@ worker以`model.OpenAgentWorkerDB`只验证已有主库结构，不调用`InitRe
 | `service/skill/`、`service/mcp/` | 技能包与工具连接适配 | 规划，不把供应商任务插件当客户 Skills |
 | `service/agentartifact/` | 产物存储、授权读取、清理 | 规划，不把既有禁用存储实现称为可用 |
 | `service/authz/` | 扩展资源动作及现有权限框架 | 已有，工作区归属仍需显式实现 |
+| `controller/agentcredential/`、`service/agentcredential/application/`、`repository/agentcredential/`、`service/agentcredential/vault/` | P04-T01凭据元数据、创建/轮换/撤销、事务端口及独立加密适配 | API-077至081只绑定可信管理会话，仓储复用主库事实锁和事务审计；application不依赖GORM/HTTP，vault独占密钥加载与认证加密。API启动在有效Option加载后检查密钥配置；worker的MCP绑定与秘密消费尚未装配 |
 | `web/src/features/agent-platform/` | 能力查询、独立工作台及工作区管理 | 团队与个人工作区、成员及深链接；公共可用性临时失败时隐藏已授权页面并保留表单，显式关闭或身份变化卸载 |
 | `web/src/features/agent-platform/agents/` | Agent列表、创建、草稿编辑、类型契约、查询与表单 | P02-T06/T07在现有feature内复用会话隔离、读写传输和通用业务控件；非嵌套工作区子路由承载列表、编辑和版本历史。release-api/release-schemas处理发布与生命周期契约，release-diff比较规范配置字段，页面和弹窗只编排授权及操作状态；草稿、版本正文、发布请求和原因只在组件内存保留，不落本地持久存储 |
 | `web/src/features/skills/`、`mcp/`、`agent-runs/` | 后续领域页面、表单和交互 | 规划，避免提前创建空壳 |
@@ -271,3 +286,9 @@ HTTP契约以`.agents/agent-platform/contracts/v1/run-api.*`独立1.0.0描述；
 `application/control.go`校验理由并计算摘要，通过RunControlRepository执行取消；`controller/agentrun/control.go`处理严格HTTP边界，DTO只暴露当前状态小收据。`repository/agentrun/control.go`在当前身份与资源授权事务中组织模型CAS及取消审计；`service/agent/run_control.go`交集当前角色与Run归属，不从历史读取权限推导取消权。`model/agent_run_control.go`拥有queued停止、cancelling意图及有界SQL恢复，不依赖HTTP或模型网络调用。
 
 worker的Control/Sweep窄端口由`repository/agentrun/worker.go`适配；原子游标仅用于进程内扫描公平性，不是权限或持久化任务身份。独立扫描循环与单槽执行生命周期分开，模型取消Context与收费收尾Context分开；停止时两者均有界并回收。沿用已有时间字段、状态、租约与预算账本，不新增迁移、并行钱包或自动模型重试。控制端口注册不等于UI已提供取消按钮，也不使runtime_ready变为true。
+
+P04-T02新增service/agentmcp/application的CatalogRepository/CatalogTransaction窄端口、repository/agentmcp适配及model/agent_mcp*存储；T02当时未装配网络连接器；T04已接API，实际ToolInvoker仍未装配。仓储只在当前管理会话的短工作区事务中访问三表并提交mcp_catalog_audit；事务失败不会由适配器盲目重放。新增版本装配内部冻结MCP快照，现有客户配置仍拒绝非空tool_bindings，不能借存储函数绕过后续发布/执行授权。具体三库验证见P04-T02与第07规范。
+
+P04-T03的网络适配位于service/agentmcp/outbound，不依赖GORM、Option、账单或SDK类型；固定endpoint transport持有不可变部署Policy、真实DNS/IP拨号、TLS与响应预算。T04组合根负责受控文件加载并共享Policy，MCP SDK只获得此RoundTripper；禁止失败时使用DefaultClient或共享渠道HTTP客户端降级。T03当时未装入主程序；T04已接入主程序和工作区API，worker实际工具调用仍关闭。
+
+P04-T04补齐controller/agentmcp的9条真实管理入口、application的先授权/解密/远程探测/再授权提交流程及connector官方SDK适配。组合根main在有效Option之后加载部署出站文件，router按当前会话构造仓储和凭据消费者；不把SDK或GORM穿透公开DTO。管理写要求当前活跃工作区mcp:manage，目录读要求当前mcp:read，读取事务若调用写方法仍整笔回滚。工作区锁只跨本地校验和短事务，不能跨HTTP；成功目录、mcp_catalog_audit和幂等收据共同提交。远程SDK已接入API，worker、Eino工具授权、正式tool_bindings配置和前端连接页仍待后续任务。
