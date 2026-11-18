@@ -41,6 +41,7 @@ import {
   type WorkspaceWriteSession,
 } from '../lib/workspace-write-transport'
 import { useWorkspaceCreateEligibility } from '../queries'
+import type { MemberCandidate } from '../studio-catalog-api'
 import {
   canManageWorkspaceMember,
   listAgentWorkspaceMembers,
@@ -75,7 +76,7 @@ export function WorkspaceMembersPanel(props: {
   const [page, setPage] = useState(1)
   const [editing, setEditing] = useState<WorkspaceMember>()
   const [editRole, setEditRole] = useState<WorkspaceMemberRole>('viewer')
-  const [addUserId, setAddUserId] = useState('')
+  const [addMember, setAddMember] = useState<MemberCandidate>()
   const [addRole, setAddRole] = useState<WorkspaceMemberRole>('viewer')
   const [removing, setRemoving] = useState<WorkspaceMember>()
   const [notice, setNotice] = useState<Notice>()
@@ -282,12 +283,14 @@ export function WorkspaceMembersPanel(props: {
   return (
     <div className='mt-5 space-y-4'>
       <WorkspaceMemberAddForm
+        workspaceId={props.workspaceId}
+        session={props.session}
         owner={owner === true}
         busy={mutation.isPending}
         members={data.items}
-        userId={addUserId}
+        member={addMember}
         role={addRole}
-        onUserIdChange={setAddUserId}
+        onMemberChange={setAddMember}
         onRoleChange={setAddRole}
         onAdd={(userId, role) => write({ kind: 'add', userId, role })}
       />

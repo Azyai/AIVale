@@ -33,7 +33,6 @@ import {
   FieldError,
   FieldLabel,
 } from '@/components/ui/field'
-import { Input } from '@/components/ui/input'
 import {
   Select,
   SelectContent,
@@ -43,12 +42,15 @@ import {
 } from '@/components/ui/select'
 
 import { workspaceIdSchema } from '../lib/workspace-read-transport'
+import type { WorkspaceWriteSession } from '../lib/workspace-write-transport'
+import type { MemberCandidate } from '../studio-catalog-api'
 import {
   workspaceMemberRoleSchema,
   type WorkspaceMember,
   type WorkspaceMemberRole,
 } from '../workspace-members-api'
 import { WorkspaceRole } from './workspace-display'
+import { WorkspaceMemberSearch } from './workspace-member-search'
 
 function WorkspaceMemberRoleField(props: {
   value: WorkspaceMemberRole
@@ -96,23 +98,28 @@ function WorkspaceMemberRoleField(props: {
 }
 
 export function WorkspaceMemberAddForm(props: {
+  workspaceId: string
+  session: WorkspaceWriteSession
   owner: boolean
   busy: boolean
   members: WorkspaceMember[]
-  userId: string
+  member?: MemberCandidate
   role: WorkspaceMemberRole
-  onUserIdChange: (value: string) => void
+  onMemberChange: (value?: MemberCandidate) => void
   onRoleChange: (role: WorkspaceMemberRole) => void
   onAdd: (userId: string, role: WorkspaceMemberRole) => Promise<boolean>
 }) {
   const { t } = useTranslation()
   const id = useId()
-  const canSubmit = !props.busy && (props.owner || props.role !== 'admin')
+  const canSubmit =
+    !props.busy &&
+    Boolean(props.member) &&
+    (props.owner || props.role !== 'admin')
   const [error, setError] = useState<'invalid' | 'existing'>()
   async function submit(event: FormEvent) {
     event.preventDefault()
     if (!canSubmit) return
-    const target = workspaceIdSchema.safeParse(props.userId.trim())
+    const target = workspaceIdSchema.safeParse(props.member?.user_id ?? '')
     if (!target.success) {
       setError('invalid')
       return
@@ -122,7 +129,9 @@ export function WorkspaceMemberAddForm(props: {
       return
     }
     setError(undefined)
-    if (await props.onAdd(target.data, props.role)) props.onUserIdChange('')
+    if (await props.onAdd(target.data, props.role)) {
+      props.onMemberChange(undefined)
+    }
   }
   return (
     <form
@@ -130,22 +139,23 @@ export function WorkspaceMemberAddForm(props: {
       className='grid items-start gap-3 sm:grid-cols-[minmax(12rem,1fr)_auto_auto]'
     >
       <Field data-invalid={Boolean(error)}>
-        <FieldLabel htmlFor={id}>{t('User ID')}</FieldLabel>
-        <Input
+        <FieldLabel htmlFor={id}>{t('Team member')}</FieldLabel>
+        <WorkspaceMemberSearch
           id={id}
-          value={props.userId}
-          onChange={(event) => {
-            props.onUserIdChange(event.currentTarget.value)
+          workspaceId={props.workspaceId}
+          session={props.session}
+          disabled={props.busy}
+          value={props.member}
+          existing={props.members.map((member) => member.user_id)}
+          onChange={(value) => {
+            props.onMemberChange(value)
             setError(undefined)
           }}
-          inputMode='numeric'
-          autoComplete='off'
-          disabled={props.busy}
-          aria-invalid={Boolean(error)}
-          aria-describedby={error ? `${id}-error` : `${id}-hint`}
         />
         <FieldDescription id={`${id}-hint`}>
-          {t('Enter the user ID of an existing team member.')}
+          {t(
+            'Search your team by username, select a person, then choose their workspace role.'
+          )}
         </FieldDescription>
         {error && (
           <FieldError id={`${id}-error`}>
