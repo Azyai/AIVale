@@ -23,6 +23,19 @@ import i18next from 'i18next'
 export const safeServerErrorMessage = Symbol('safeServerErrorMessage')
 
 const serverErrorMessageKeys = {
+  SITE_REVISION_CONFLICT:
+    'This site was changed elsewhere. Reload its latest configuration before trying again.',
+  SITE_DOMAIN_TAKEN: 'This domain is already in use.',
+  SITE_REQUEST_CONFLICT:
+    'The site creation request has changed. Close this form and try again.',
+  SITE_CONFLICT: 'The domain or administrator username is already in use.',
+  SITE_FORBIDDEN: 'Access denied',
+  SITE_UNAVAILABLE:
+    'This site is unavailable. Contact the main platform administrator.',
+  SITE_NOT_FOUND: 'Site not found',
+  SITE_INVALID: 'Check the site configuration and try again.',
+  SITE_INTERNAL_ERROR:
+    'Unable to process site configuration. Please try again later.',
   TELEGRAM_OAUTH_NOT_CONFIGURED:
     'Telegram OAuth is not configured or enabled. Please contact your administrator.',
   TELEGRAM_OAUTH_CONFLICT:
