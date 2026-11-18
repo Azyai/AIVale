@@ -1,6 +1,7 @@
 import {
   AiBrain01Icon,
   ApiIcon,
+  CpuIcon,
   ArrowRight01Icon,
   Database01Icon,
   Layers01Icon,
@@ -41,10 +42,12 @@ import { ProductSiteHeader } from './product-site-header'
 
 const productIcons = {
   aitoken: ApiIcon,
+  compute: CpuIcon,
   'model-library': Layers01Icon,
   workbench: AiBrain01Icon,
   'agent-scheduling': WorkflowSquare01Icon,
   datasets: Database01Icon,
+  knowledge: Database01Icon,
 }
 
 export function ProductPortal(props: {

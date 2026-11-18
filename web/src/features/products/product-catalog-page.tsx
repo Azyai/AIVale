@@ -43,10 +43,10 @@ const GROUP_PRESENTATION = {
       'Manage personal or team workspaces, members, and key permissions where your account has access.',
   },
   data: {
-    productId: 'datasets',
+    productId: 'knowledge',
     text: 'text-emerald-800 dark:text-emerald-200',
     descriptionKey:
-      'The dataset demo uses example data. Dataset storage, versioning, and upload are planned.',
+      'Import documents into the RAG system, preview source passages, and retrieve knowledge for your Agents.',
   },
 } as const
 
@@ -68,7 +68,7 @@ export function ProductCatalogPage() {
           </div>
           <p className='text-foreground/75 max-w-2xl text-base leading-relaxed sm:text-lg'>
             {t(
-              'Explore model access, agent workspaces, and the capabilities planned for the platform.'
+              'Explore model services, Agent tools and document retrieval in one platform.'
             )}
           </p>
         </div>
