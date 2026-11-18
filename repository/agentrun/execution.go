@@ -3,6 +3,14 @@ package agentrun
 import (
 	"context"
 	"errors"
+	"strconv"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/service/agent"
+	definition "github.com/QuantumNous/new-api/service/agentdefinition/application"
+	knowledge "github.com/QuantumNous/new-api/service/agentknowledge/application"
 
 	"github.com/QuantumNous/new-api/model"
 	agenttypes "github.com/QuantumNous/new-api/types/agent"
@@ -23,11 +31,57 @@ func (repo *ExecutionRepository) Start(ctx context.Context, lease agenttypes.Age
 	if repo == nil || repo.db == nil || ctx == nil {
 		return task, agenttypes.NewError(agenttypes.InternalError, nil)
 	}
-	err := model.WithAgentRunJournal(repo.db.Session(&gorm.Session{Context: ctx, Logger: logger.Discard}), func(tx *gorm.DB) error {
-		var err error
-		task, err = model.StartAgentTextExecution(tx, lease)
-		return err
-	})
+	db := repo.db.Session(&gorm.Session{Context: ctx, Logger: logger.Discard})
+	// Read only a hint; the fixed version and current identity are rechecked
+	// under the workspace transaction before any private content is loaded.
+	var run model.AgentRun
+	if err := db.Where("id = ? AND workspace_id = ? AND team_id = ?", lease.Fence.Scope.RunID, lease.Fence.Scope.WorkspaceID, lease.Fence.Scope.TeamID).Take(&run).Error; err != nil {
+		return task, textExecutionError(err)
+	}
+	var version model.AgentVersion
+	if err := db.Where("id = ? AND agent_id = ? AND workspace_id = ? AND team_id = ?", run.AgentVersionID, run.AgentID, run.WorkspaceID, run.TeamID).Take(&version).Error; err != nil {
+		return task, textExecutionError(err)
+	}
+	config, err := definition.DecodeVersionConfiguration(definition.StoredVersionConfiguration{ConfigJSON: version.ConfigJSON, ConfigHash: version.ConfigHash, InputSchemaJSON: version.InputSchemaJSON, OutputSchemaJSON: version.OutputSchemaJSON}, definition.GatewayLimits{ExceedsMaxOutputTokens: func(uint) bool { return false }})
+	if err != nil {
+		return task, agenttypes.NewError(agenttypes.InvalidArgument, nil)
+	}
+	if len(config.KnowledgeBaseIDs) == 0 {
+		err = model.WithAgentRunJournal(db, func(tx *gorm.DB) error {
+			var e error
+			task, e = model.StartAgentTextExecution(tx, lease)
+			return e
+		})
+	} else {
+		auth, e := model.ReadAgentRunExecutionAuth(&run)
+		if e != nil || auth.SubjectType != "session" || auth.SchemaVersion < 2 {
+			return task, agenttypes.NewError(agenttypes.PermissionDenied, nil)
+		}
+		sv, e1 := strconv.ParseInt(auth.SessionVersion, 10, 64)
+		uv, e2 := strconv.ParseInt(auth.UserAuthVersion, 10, 64)
+		if e1 != nil || e2 != nil || int64(int(run.CreatedBy)) != run.CreatedBy {
+			return task, agenttypes.NewError(agenttypes.PermissionDenied, nil)
+		}
+		identity := model.AuthSessionIdentity{SiteID: run.SiteID, UserID: int(run.CreatedBy), SessionID: auth.SessionID, SessionVersion: sv, UserAuthVersion: uv}
+		err = model.WithAgentWorkspaceWriteFacts(db, identity, run.WorkspaceID, func(tx *gorm.DB, facts *model.AgentWorkspaceWriteFacts) error {
+			if facts.TeamID != run.TeamID {
+				return agenttypes.NewError(agenttypes.PermissionDenied, nil)
+			}
+			if err := agent.AuthorizeLockedAgentDraft(facts); err != nil {
+				return err
+			}
+			var e error
+			task, e = model.StartAgentTextExecution(tx, lease)
+			if e != nil {
+				return e
+			}
+			if task.ConfigHash != version.ConfigHash || task.ConfigJSON != version.ConfigJSON || task.InputJSON != run.InputJSON {
+				return agenttypes.NewError(agenttypes.InvalidState, nil)
+			}
+			task.KnowledgeJSON, e = retrieveAgentKnowledge(tx, facts, config.KnowledgeBaseIDs, task.InputJSON)
+			return e
+		})
+	}
 	if err != nil {
 		return agenttypes.TextExecutionTask{}, textExecutionError(err)
 	}
@@ -51,7 +105,13 @@ func (repo *ExecutionRepository) Finish(ctx context.Context, command agenttypes.
 }
 
 func textExecutionError(err error) error {
+	var controlled *agenttypes.Error
+	if errors.As(err, &controlled) {
+		return controlled
+	}
 	switch {
+	case errors.Is(err, model.ErrUserSessionInactive):
+		return agenttypes.NewError(agenttypes.AuthRequired, nil)
 	case errors.Is(err, model.ErrAgentTextExecutionInvalid):
 		return agenttypes.NewError(agenttypes.InvalidArgument, nil)
 	case errors.Is(err, model.ErrAgentTextExecutionPending):
@@ -62,5 +122,60 @@ func textExecutionError(err error) error {
 		return agenttypes.NewError(agenttypes.InvalidState, nil)
 	default:
 		return brokerError(err)
+	}
+}
+
+// retrieveAgentKnowledge reads only explicitly bound bases in the current locked
+// workspace. The bounded JSON is transient and never written to run logs.
+func retrieveAgentKnowledge(tx *gorm.DB, facts *model.AgentWorkspaceWriteFacts, refs []string, input string) (string, error) {
+	ids := make([]int64, 0, len(refs))
+	for _, ref := range refs {
+		n, err := strconv.ParseInt(ref, 10, 64)
+		if err != nil {
+			return "", agenttypes.NewError(agenttypes.InvalidArgument, nil)
+		}
+		ids = append(ids, n)
+	}
+	fields, err := common.UnmarshalJSONObjectStrict([]byte(input))
+	if err != nil {
+		return "", agenttypes.NewError(agenttypes.InvalidArgument, nil)
+	}
+	query := ""
+	for _, key := range []string{"text", "query", "question", "request", "input"} {
+		if raw, ok := fields[key]; ok && common.Unmarshal(raw, &query) == nil && strings.TrimSpace(query) != "" {
+			break
+		}
+		query = ""
+	}
+	if query == "" {
+		return "", agenttypes.NewInvalidArgument("input", "Knowledge retrieval requires a text question")
+	}
+	// Workflow's default form prefixes the question before its node instructions.
+	if first, _, found := strings.Cut(query, "\n\nTask for this Agent:\n"); found {
+		query = first
+	}
+	if len(query) > 2000 {
+		query = query[:2000]
+		for !utf8.ValidString(query) {
+			query = query[:len(query)-1]
+		}
+	}
+	candidates, err := model.ListAgentKnowledgeCandidates(tx, model.AgentScope{WorkspaceID: facts.Workspace.ID, TeamID: facts.TeamID}, ids)
+	if err != nil {
+		return "", err
+	}
+	result := knowledge.Rank(query, candidates, 4, 6000)
+	for {
+		wire, err := common.Marshal(result)
+		if err != nil {
+			return "", err
+		}
+		if len(wire) <= 8000 {
+			return string(wire), nil
+		}
+		if len(result.Hits) == 0 {
+			return "", agenttypes.NewError(agenttypes.PayloadTooLarge, nil)
+		}
+		result.Hits = result.Hits[:len(result.Hits)-1]
 	}
 }
