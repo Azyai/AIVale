@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/pkg/agentresources"
 	agenttypes "github.com/QuantumNous/new-api/types/agent"
 )
 
@@ -28,6 +29,9 @@ type DraftPolicy struct {
 	DefaultCostQuota int64
 	MaxCostQuota     int64
 	MaxRunSeconds    int32
+	// ResolveSkill is bound to the currently authorized editor and workspace.
+	// Nil preserves the bundled-only policy for callers without resource access.
+	ResolveSkill func(string) (agentresources.Resource, error)
 }
 
 // DraftPolicyReader must reauthorize the current editor for this workspace and
@@ -58,9 +62,25 @@ func ValidateDraft(ctx context.Context, workspaceID int64, raw []byte, readPolic
 	if err != nil {
 		return nil, err
 	}
+	if len(config.InstructionSkills) > 4 {
+		return nil, agenttypes.NewInvalidArgument("instruction_skills", "Choose up to four instruction Skills")
+	}
 	policy, err := readPolicy(ctx, workspaceID, config.ModelPolicy.Model)
 	if err != nil {
 		return nil, err
+	}
+	for _, skill := range config.InstructionSkills {
+		resource, found := agentresources.Lookup(skill.ID)
+		if !found && policy.ResolveSkill != nil {
+			resource, err = policy.ResolveSkill(skill.ID)
+			if err != nil {
+				return nil, err
+			}
+			found = true
+		}
+		if !found || resource.Kind != "skill" || skill.Version != resource.Version || skill.Name != resource.Name || skill.Instruction != resource.Instruction {
+			return nil, agenttypes.NewInvalidArgument("instruction_skills", "Review and update the selected Skills before saving or publishing")
+		}
 	}
 	if !policy.ModelAvailable {
 		return nil, agenttypes.NewError(agenttypes.DependencyUnavailable, nil)
@@ -85,7 +105,7 @@ func parseAgentConfig(raw []byte, exceedsMaxOutputTokens func(uint) bool) (*agen
 	if len(raw) > agentConfigMaxBytes {
 		return nil, agenttypes.NewError(agenttypes.PayloadTooLarge, nil)
 	}
-	fields, err := agentConfigObject(raw, "config", "schema_version", "name", "instructions", "model_policy", "input_schema", "output_schema", "skill_bindings", "tool_bindings", "limits")
+	fields, err := agentConfigObject(raw, "config", "schema_version", "name", "instructions", "instruction_skills", "knowledge_base_ids", "model_policy", "input_schema", "output_schema", "skill_bindings", "tool_bindings", "limits")
 	if err != nil {
 		return nil, err
 	}
@@ -130,8 +150,30 @@ func parseAgentConfig(raw []byte, exceedsMaxOutputTokens func(uint) bool) (*agen
 	if err != nil {
 		return nil, err
 	}
-	return &agenttypes.AgentConfig{SchemaVersion: int(version), Name: name, Instructions: instructions, ModelPolicy: modelPolicy,
-		InputSchema: input, OutputSchema: output, SkillBindings: []struct{}{}, ToolBindings: []struct{}{}, Limits: limits}, nil
+	skills, err := parseInstructionSkills(fields["instruction_skills"])
+	if err != nil {
+		return nil, err
+	}
+	var knowledgeIDs []string
+	if rawIDs, present := fields["knowledge_base_ids"]; present {
+		if bytes.Equal(bytes.TrimSpace(rawIDs), []byte("null")) || common.Unmarshal(rawIDs, &knowledgeIDs) != nil || len(knowledgeIDs) > 4 {
+			return nil, agenttypes.NewInvalidArgument("knowledge_base_ids", "Choose up to four unique knowledge bases")
+		}
+		seen := map[string]bool{}
+		for _, id := range knowledgeIDs {
+			n, err := strconv.ParseInt(id, 10, 64)
+			if err != nil || n < 1 || n > agenttypes.MaxSafeInteger || strconv.FormatInt(n, 10) != id || seen[id] {
+				return nil, agenttypes.NewInvalidArgument("knowledge_base_ids", "Knowledge base IDs must be unique positive integers")
+			}
+			seen[id] = true
+		}
+	}
+	config := &agenttypes.AgentConfig{SchemaVersion: int(version), Name: name, Instructions: instructions, InstructionSkills: skills, KnowledgeBaseIDs: knowledgeIDs, ModelPolicy: modelPolicy,
+		InputSchema: input, OutputSchema: output, SkillBindings: []struct{}{}, ToolBindings: []struct{}{}, Limits: limits}
+	if len(config.EffectiveInstructions()) > 32*1024 {
+		return nil, agenttypes.NewInvalidArgument("instruction_skills", "Instructions and Skills together must fit within 32 KiB")
+	}
+	return config, nil
 }
 
 func parseAgentModelPolicy(raw []byte, exceedsMaxOutputTokens func(uint) bool) (agenttypes.AgentModelPolicy, error) {
