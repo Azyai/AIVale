@@ -52,7 +52,7 @@ func WithAgentRunJournal(db *gorm.DB, apply func(*gorm.DB) error) error {
 }
 
 func lockAgentRunJournal(tx *gorm.DB, scope agenttypes.AgentRunJournalScope) (*AgentRun, error) {
-	if tx == nil || tx.Statement == nil || tx.Error != nil || scope.TeamID <= 0 || scope.WorkspaceID <= 0 || scope.RunID <= 0 {
+	if tx == nil || tx.Statement == nil || tx.Error != nil || scope.TeamID < 0 || scope.WorkspaceID <= 0 || scope.RunID <= 0 {
 		return nil, ErrAgentRunJournalInvalid
 	}
 	if _, ok := tx.Statement.ConnPool.(gorm.TxCommitter); !ok {

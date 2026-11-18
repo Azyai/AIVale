@@ -88,7 +88,7 @@ func (step *AgentRunStep) BeforeCreate(tx *gorm.DB) error {
 	if step.SideEffectPolicy == "" {
 		step.SideEffectPolicy = AgentRunStepSideEffectUnknown
 	}
-	if step.ID != 0 || step.TeamID <= 0 || step.WorkspaceID <= 0 || step.RunID <= 0 ||
+	if step.ID != 0 || step.TeamID < 0 || step.WorkspaceID <= 0 || step.RunID <= 0 ||
 		step.CreatedAt != 0 || step.UpdatedAt != 0 || step.Revision != 0 && step.Revision != 1 ||
 		!agentRunStepKey.MatchString(step.StepKey) || step.ParentStepID != nil && *step.ParentStepID <= 0 || step.Attempt != 1 ||
 		!slices.Contains([]string{AgentRunStepKindModel, AgentRunStepKindTool, AgentRunStepKindSkillLoad, AgentRunStepKindSandbox, AgentRunStepKindApproval, AgentRunStepKindWorkflowNode}, step.Kind) ||

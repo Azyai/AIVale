@@ -57,7 +57,7 @@ func (item *AgentUsageItem) BeforeCreate(tx *gorm.DB) error {
 		item.ItemKind = AgentUsageItemKindCharge
 	}
 	now := time.Now().UnixMilli()
-	if item.ID != 0 || item.CreatedAt != 0 || item.TeamID <= 0 || item.WorkspaceID <= 0 || item.RunID <= 0 || item.StepID <= 0 ||
+	if item.ID != 0 || item.CreatedAt != 0 || item.TeamID < 0 || item.WorkspaceID <= 0 || item.RunID <= 0 || item.StepID <= 0 ||
 		item.GatewayCallID == nil || *item.GatewayCallID <= 0 || !agentLedgerCallReferenceValid(item.LogicalCallID) || !agentDigestValid(item.SourceEventKey) ||
 		item.SourceKind != AgentUsageItemSourceKindModel || item.ItemKind != AgentUsageItemKindCharge || item.RelatedItemID != nil ||
 		item.Quota < 0 || item.Quota > common.MaxQuota || !agentLedgerJSONObjectValid(item.QuantityJSON) || !agentLedgerJSONObjectValid(item.PriceSnapshotJSON) || !agentLedgerJSONObjectValid(item.SourceRefJSON) ||
@@ -87,7 +87,8 @@ func (item *AgentUsageItem) BeforeCreate(tx *gorm.DB) error {
 		return state == AgentGatewayCallCommitStateApplied || state == AgentGatewayCallCommitStateRefunded
 	}
 	if call.LogicalCallID != item.LogicalCallID || call.FundingTokenID != run.FundingTokenID || call.State != AgentGatewayCallStateSettled ||
-		call.ActualQuota == nil || *call.ActualQuota != item.Quota || !confirmed(call.FundingState) || !confirmed(call.TokenState) ||
+		call.ActualQuota == nil || *call.ActualQuota != item.Quota || !confirmed(call.FundingState) ||
+		!(AgentRunUsesAccountWallet(&run) && call.TokenState == AgentGatewayCallCommitStateNotApplicable || !AgentRunUsesAccountWallet(&run) && confirmed(call.TokenState)) ||
 		call.SettledAt == nil || *call.SettledAt < 1 || *call.SettledAt > now {
 		return ErrAgentUsageItemReference
 	}
