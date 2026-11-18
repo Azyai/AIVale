@@ -265,12 +265,7 @@ type SubscriptionOrder struct {
 	ProviderPayload string `json:"provider_payload" gorm:"type:text"`
 }
 
-func (o *SubscriptionOrder) Insert() error {
-	if o.CreateTime == 0 {
-		o.CreateTime = common.GetTimestamp()
-	}
-	return DB.Create(o).Error
-}
+func (o *SubscriptionOrder) Insert() error { return ErrSubscriptionsRetired }
 
 func (o *SubscriptionOrder) Update() error {
 	return DB.Save(o).Error
@@ -298,8 +293,8 @@ type UserSubscription struct {
 	// plan's per-person quota), billed only for that member's team tokens.
 	// Seats records the purchase's seat cap for join-time allocation.
 	// 0 = personal subscription billed only for the owner's personal tokens.
-	TeamId int  `json:"team_id" gorm:"index;default:0"`
-	Seats   int  `json:"seats" gorm:"type:int;default:0"`
+	TeamId int `json:"team_id" gorm:"index;default:0"`
+	Seats  int `json:"seats" gorm:"type:int;default:0"`
 
 	AmountTotal int64 `json:"amount_total" gorm:"type:bigint;not null;default:0"`
 	AmountUsed  int64 `json:"amount_used" gorm:"type:bigint;not null;default:0"`
@@ -567,87 +562,7 @@ func enforceUpgradeAndTerminateTx(tx *gorm.DB, scope func(*gorm.DB) *gorm.DB, pl
 }
 
 func CreateUserSubscriptionFromPlanTx(tx *gorm.DB, userId int, plan *SubscriptionPlan, source string) (*UserSubscription, error) {
-	if tx == nil {
-		return nil, errors.New("tx is nil")
-	}
-	if plan == nil || plan.Id == 0 {
-		return nil, errors.New("invalid plan")
-	}
-	if userId <= 0 {
-		return nil, errors.New("invalid user id")
-	}
-	// 购买路径执行“单订阅 + 仅升不降”规则；管理员绑定（source=admin）不受限。
-	if source != "admin" {
-		if err := enforceUpgradeAndTerminateTx(tx, func(q *gorm.DB) *gorm.DB {
-			return q.Where("user_id = ? AND team_id = 0", userId)
-		}, plan, GetDBTimestamp()); err != nil {
-			return nil, err
-		}
-	}
-	if plan.MaxPurchasePerUser > 0 {
-		var count int64
-		if err := tx.Model(&UserSubscription{}).
-			Where("user_id = ? AND plan_id = ?", userId, plan.Id).
-			Count(&count).Error; err != nil {
-			return nil, err
-		}
-		if count >= int64(plan.MaxPurchasePerUser) {
-			return nil, errors.New("已达到该套餐购买上限")
-		}
-	}
-	nowUnix := GetDBTimestamp()
-	now := time.Unix(nowUnix, 0)
-	endUnix, err := calcPlanEndTime(now, plan)
-	if err != nil {
-		return nil, err
-	}
-	resetBase := now
-	nextReset := calcNextResetTime(resetBase, plan, endUnix)
-	lastReset := int64(0)
-	if nextReset > 0 {
-		lastReset = now.Unix()
-	}
-	upgradeGroup := strings.TrimSpace(plan.UpgradeGroup)
-	prevGroup := ""
-	if upgradeGroup != "" {
-		currentGroup, err := getUserGroupByIdTx(tx, userId)
-		if err != nil {
-			return nil, err
-		}
-		if currentGroup != upgradeGroup {
-			prevGroup = currentGroup
-			if err := tx.Model(&User{}).Where("id = ?", userId).
-				Update("group", upgradeGroup).Error; err != nil {
-				return nil, err
-			}
-		}
-	}
-	allowWalletOverflow := true
-	if plan.AllowWalletOverflow != nil {
-		allowWalletOverflow = *plan.AllowWalletOverflow
-	}
-	sub := &UserSubscription{
-		UserId:              userId,
-		PlanId:              plan.Id,
-		AmountTotal:         plan.TotalAmount,
-		AmountUsed:          0,
-		StartTime:           now.Unix(),
-		EndTime:             endUnix,
-		Status:              "active",
-		Source:              source,
-		LastResetTime:       lastReset,
-		NextResetTime:       nextReset,
-		UpgradeGroup:        upgradeGroup,
-		PrevUserGroup:       prevGroup,
-		DowngradeGroup:      strings.TrimSpace(plan.DowngradeGroup),
-		AllowWalletOverflow: allowWalletOverflow,
-		CreatedAt:           common.GetTimestamp(),
-		UpdatedAt:           common.GetTimestamp(),
-	}
-	if err := tx.Create(sub).Error; err != nil {
-		return nil, err
-	}
-	return sub, nil
+	return nil, ErrSubscriptionsRetired
 }
 
 // CreateTeamSubscriptionFromPlanTx creates a team subscription bound to the
@@ -655,120 +570,7 @@ func CreateUserSubscriptionFromPlanTx(tx *gorm.DB, userId int, plan *Subscriptio
 // the charged money both scale with the seat count. Group upgrades are not
 // applied for team plans — the team benefit is the shared pool itself.
 func CreateTeamSubscriptionFromPlanTx(tx *gorm.DB, userId int, plan *SubscriptionPlan, seats int, source string) (*UserSubscription, error) {
-	if tx == nil {
-		return nil, errors.New("tx is nil")
-	}
-	if plan == nil || plan.Id == 0 {
-		return nil, errors.New("invalid plan")
-	}
-	if userId <= 0 {
-		return nil, errors.New("invalid user id")
-	}
-	if NormalizePlanType(plan.PlanType) != SubscriptionPlanTypeTeam {
-		return nil, errors.New("plan is not a team plan")
-	}
-	if seats < 1 {
-		seats = 1
-	}
-	if plan.TeamMinSeats > 1 && seats < plan.TeamMinSeats {
-		return nil, fmt.Errorf("团队套餐至少需要 %d 个席位", plan.TeamMinSeats)
-	}
-	if plan.TeamMaxSeats > 0 && seats > plan.TeamMaxSeats {
-		return nil, fmt.Errorf("团队套餐最多支持 %d 个席位", plan.TeamMaxSeats)
-	}
-	if plan.MaxPurchasePerUser > 0 {
-		var count int64
-		if err := tx.Model(&UserSubscription{}).
-			Where("user_id = ? AND plan_id = ?", userId, plan.Id).
-			Count(&count).Error; err != nil {
-			return nil, err
-		}
-		if count >= int64(plan.MaxPurchasePerUser) {
-			return nil, errors.New("已达到该套餐购买上限")
-		}
-	}
-
-	var buyer User
-	if err := tx.Select("id", "username", "display_name").Where("id = ?", userId).First(&buyer).Error; err != nil {
-		return nil, err
-	}
-	defaultTeamName := strings.TrimSpace(buyer.DisplayName)
-	if defaultTeamName == "" {
-		defaultTeamName = buyer.Username
-	}
-	if defaultTeamName == "" {
-		defaultTeamName = fmt.Sprintf("User-%d", userId)
-	}
-	team, err := ResolveTeamForSubscriptionTx(tx, userId, fmt.Sprintf("%s的团队", defaultTeamName))
-	if err != nil {
-		return nil, err
-	}
-
-	// 团队购买同样执行“单订阅 + 仅升不降”：新套餐档位必须高于团队现有
-	// 生效订阅，升级按原价计费并立即替代旧订阅。
-	if err := enforceUpgradeAndTerminateTx(tx, func(q *gorm.DB) *gorm.DB {
-		return q.Where("team_id = ?", team.Id)
-	}, plan, GetDBTimestamp()); err != nil {
-		return nil, err
-	}
-
-	nowUnix := GetDBTimestamp()
-	now := time.Unix(nowUnix, 0)
-	endUnix, err := calcPlanEndTime(now, plan)
-	if err != nil {
-		return nil, err
-	}
-	resetBase := now
-	nextReset := calcNextResetTime(resetBase, plan, endUnix)
-	lastReset := int64(0)
-	if nextReset > 0 {
-		lastReset = now.Unix()
-	}
-	allowWalletOverflow := true
-	if plan.AllowWalletOverflow != nil {
-		allowWalletOverflow = *plan.AllowWalletOverflow
-	}
-
-	// 额度按人分配：为当前每一位成员创建独立额度行（每人额度 = 套餐额度，
-	// 不随席位数放大；席位用于限制团队人数与中途加入分配）。
-	// 注意：必须用 tx 查询成员，避免事务内引用全局 DB 连接造成死锁。
-	var memberRows []TeamMember
-	if err := tx.Where("team_id = ?", team.Id).Find(&memberRows).Error; err != nil {
-		return nil, err
-	}
-	if seats > 0 && len(memberRows) > seats {
-		return nil, fmt.Errorf("团队当前成员数（%d）超过购买席位数（%d），请先移除多余成员", len(memberRows), seats)
-	}
-	var first *UserSubscription
-	for _, m := range memberRows {
-		sub := &UserSubscription{
-			UserId:              m.UserId,
-			PlanId:              plan.Id,
-			TeamId:              team.Id,
-			Seats:               seats,
-			AmountTotal:         plan.TotalAmount,
-			AmountUsed:          0,
-			StartTime:           now.Unix(),
-			EndTime:             endUnix,
-			Status:              "active",
-			Source:              source,
-			LastResetTime:       lastReset,
-			NextResetTime:       nextReset,
-			UpgradeGroup:        "", // team plans never change user groups
-			PrevUserGroup:       "",
-			DowngradeGroup:      "",
-			AllowWalletOverflow: allowWalletOverflow,
-			CreatedAt:           common.GetTimestamp(),
-			UpdatedAt:           common.GetTimestamp(),
-		}
-		if err := tx.Create(sub).Error; err != nil {
-			return nil, err
-		}
-		if first == nil {
-			first = sub
-		}
-	}
-	return first, nil
+	return nil, ErrSubscriptionsRetired
 }
 
 func refreshSubscriptionUserGroupCache(userId int, operation string) {
@@ -777,104 +579,12 @@ func refreshSubscriptionUserGroupCache(userId int, operation string) {
 	}
 }
 
-// Complete a subscription order (idempotent). Creates a UserSubscription snapshot from the plan.
+// Complete a historical subscription payment idempotently and preserve it for
+// explicit wallet reconciliation; no new subscription is created.
 // expectedPaymentProvider guards against cross-gateway callback attacks (empty skips the check).
 // actualPaymentMethod updates the order's PaymentMethod to reflect the real payment type used (empty skips update).
 func CompleteSubscriptionOrder(tradeNo string, providerPayload string, expectedPaymentProvider string, actualPaymentMethod string) error {
-	if tradeNo == "" {
-		return errors.New("tradeNo is empty")
-	}
-	refCol := "`trade_no`"
-	if common.UsingMainDatabase(common.DatabaseTypePostgreSQL) {
-		refCol = `"trade_no"`
-	}
-	var logUserId int
-	var logPlanTitle string
-	var logMoney float64
-	var logPaymentMethod string
-	var logSeats int
-	var upgradeGroup string
-	err := DB.Transaction(func(tx *gorm.DB) error {
-		var order SubscriptionOrder
-		if err := lockForUpdate(tx).Where(refCol+" = ?", tradeNo).First(&order).Error; err != nil {
-			return ErrSubscriptionOrderNotFound
-		}
-		if expectedPaymentProvider != "" && order.PaymentProvider != expectedPaymentProvider {
-			return ErrPaymentMethodMismatch
-		}
-		if order.Status == common.TopUpStatusSuccess {
-			return nil
-		}
-		if order.Status != common.TopUpStatusPending {
-			return ErrSubscriptionOrderStatusInvalid
-		}
-		plan, err := GetSubscriptionPlanById(order.PlanId)
-		if err != nil {
-			return err
-		}
-		if !plan.Enabled {
-			// still allow completion for already purchased orders
-		}
-		// 锁定用户行：并发完成同一用户的不同订单（包括多实例部署下）时，
-		// 使 CreateUserSubscriptionFromPlanTx 的 MaxPurchasePerUser 检查按用户串行。
-		var userRow User
-		if err := lockForUpdate(tx).Select("id").Where("id = ?", order.UserId).First(&userRow).Error; err != nil {
-			return err
-		}
-		var subscription *UserSubscription
-		if NormalizePlanType(plan.PlanType) == SubscriptionPlanTypeTeam {
-			seats := order.Seats
-			if seats < 1 {
-				seats = plan.TeamMinSeats
-			}
-			if seats < 1 {
-				seats = 1
-			}
-			subscription, err = CreateTeamSubscriptionFromPlanTx(tx, order.UserId, plan, seats, "order")
-		} else {
-			subscription, err = CreateUserSubscriptionFromPlanTx(tx, order.UserId, plan, "order")
-		}
-		if err != nil {
-			return err
-		}
-		if subscription.PrevUserGroup != "" {
-			upgradeGroup = strings.TrimSpace(subscription.UpgradeGroup)
-		}
-		if err := upsertSubscriptionTopUpTx(tx, &order); err != nil {
-			return err
-		}
-		order.Status = common.TopUpStatusSuccess
-		order.CompleteTime = common.GetTimestamp()
-		if providerPayload != "" {
-			order.ProviderPayload = providerPayload
-		}
-		if actualPaymentMethod != "" && order.PaymentMethod != actualPaymentMethod {
-			order.PaymentMethod = actualPaymentMethod
-		}
-		if err := tx.Save(&order).Error; err != nil {
-			return err
-		}
-		logUserId = order.UserId
-		logPlanTitle = plan.Title
-		logMoney = order.Money
-		logPaymentMethod = order.PaymentMethod
-		logSeats = order.Seats
-		return nil
-	})
-	if err != nil {
-		return err
-	}
-	if upgradeGroup != "" && logUserId > 0 {
-		refreshSubscriptionUserGroupCache(logUserId, "subscription payment completion")
-	}
-	if logUserId > 0 {
-		msg := fmt.Sprintf("订阅购买成功，套餐: %s，支付金额: %.2f，支付方式: %s", logPlanTitle, logMoney, logPaymentMethod)
-		if logSeats > 1 {
-			msg = fmt.Sprintf("订阅购买成功，套餐: %s，席位数: %d，支付金额: %.2f，支付方式: %s", logPlanTitle, logSeats, logMoney, logPaymentMethod)
-		}
-		RecordLog(logUserId, LogTypeTopup, msg)
-	}
-	return nil
+	return completeRetiredSubscriptionOrder(tradeNo, providerPayload, expectedPaymentProvider, actualPaymentMethod)
 }
 
 func upsertSubscriptionTopUpTx(tx *gorm.DB, order *SubscriptionOrder) error {
@@ -940,34 +650,7 @@ func ExpireSubscriptionOrder(tradeNo string, expectedPaymentProvider string) err
 
 // Admin bind (no payment). Creates a UserSubscription from a plan.
 func AdminBindSubscription(userId int, planId int, sourceNote string) (string, error) {
-	if userId <= 0 || planId <= 0 {
-		return "", errors.New("invalid userId or planId")
-	}
-	plan, err := GetSubscriptionPlanById(planId)
-	if err != nil {
-		return "", err
-	}
-	groupChanged := false
-	err = DB.Transaction(func(tx *gorm.DB) error {
-		// 与 CompleteSubscriptionOrder 一致：先锁用户行，再做购买次数检查。
-		var userRow User
-		if err := lockForUpdate(tx).Select("id").Where("id = ?", userId).First(&userRow).Error; err != nil {
-			return err
-		}
-		subscription, err := CreateUserSubscriptionFromPlanTx(tx, userId, plan, "admin")
-		if err == nil {
-			groupChanged = subscription.PrevUserGroup != ""
-		}
-		return err
-	})
-	if err != nil {
-		return "", err
-	}
-	if groupChanged {
-		refreshSubscriptionUserGroupCache(userId, "admin subscription creation")
-		return fmt.Sprintf("用户分组将升级到 %s", plan.UpgradeGroup), nil
-	}
-	return "", nil
+	return "", ErrSubscriptionsRetired
 }
 
 func calcSubscriptionBalanceQuota(priceAmount float64) (int, error) {
@@ -986,123 +669,7 @@ func calcSubscriptionBalanceQuota(priceAmount float64) (int, error) {
 // PurchaseSubscriptionWithBalance creates a subscription by deducting the user's wallet quota.
 // seats only applies to team plans (money and quota scale with it).
 func PurchaseSubscriptionWithBalance(userId int, planId int, seats int) error {
-	if userId <= 0 || planId <= 0 {
-		return errors.New("invalid userId or planId")
-	}
-
-	var logPlanTitle string
-	var logMoney float64
-	var logSeats int
-	var chargedQuota int
-	var upgradeGroup string
-	err := DB.Transaction(func(tx *gorm.DB) error {
-		plan, err := getSubscriptionPlanByIdTx(tx, planId)
-		if err != nil {
-			return err
-		}
-		if !plan.Enabled {
-			return errors.New("套餐未启用")
-		}
-		if plan.PriceAmount < 0 {
-			return errors.New("套餐价格不能为负数")
-		}
-		if plan.AllowBalancePay != nil && !*plan.AllowBalancePay {
-			return errors.New("该套餐不允许使用余额兑换")
-		}
-
-		isTeamPlan := NormalizePlanType(plan.PlanType) == SubscriptionPlanTypeTeam
-		money := plan.PriceAmount
-		if isTeamPlan {
-			if seats < 1 {
-				seats = plan.TeamMinSeats
-			}
-			if seats < 1 {
-				seats = 1
-			}
-			if plan.TeamMinSeats > 1 && seats < plan.TeamMinSeats {
-				return fmt.Errorf("团队套餐至少需要 %d 个席位", plan.TeamMinSeats)
-			}
-			if plan.TeamMaxSeats > 0 && seats > plan.TeamMaxSeats {
-				return fmt.Errorf("团队套餐最多支持 %d 个席位", plan.TeamMaxSeats)
-			}
-			money = plan.PriceAmount * float64(seats)
-		}
-
-		requiredQuota, err := calcSubscriptionBalanceQuota(money)
-		if err != nil {
-			return err
-		}
-
-		var user User
-		if err := lockForUpdate(tx).Where("id = ?", userId).First(&user).Error; err != nil {
-			return err
-		}
-		if requiredQuota > 0 && user.Quota < requiredQuota {
-			return errors.New("余额不足")
-		}
-		if requiredQuota > 0 {
-			if err := tx.Model(&User{}).Where("id = ?", userId).
-				Update("quota", gorm.Expr("quota - ?", requiredQuota)).Error; err != nil {
-				return err
-			}
-		}
-
-		var subscription *UserSubscription
-		if isTeamPlan {
-			subscription, err = CreateTeamSubscriptionFromPlanTx(tx, userId, plan, seats, PaymentMethodBalance)
-		} else {
-			subscription, err = CreateUserSubscriptionFromPlanTx(tx, userId, plan, PaymentMethodBalance)
-		}
-		if err != nil {
-			return err
-		}
-
-		now := common.GetTimestamp()
-		tradeNo := fmt.Sprintf("SUBBALUSR%dNO%s%d", userId, common.GetRandomString(6), time.Now().UnixNano())
-		order := &SubscriptionOrder{
-			UserId:          userId,
-			PlanId:          plan.Id,
-			Money:           money,
-			Seats:           seats,
-			TradeNo:         tradeNo,
-			PaymentMethod:   PaymentMethodBalance,
-			PaymentProvider: PaymentProviderBalance,
-			Status:          common.TopUpStatusSuccess,
-			CreateTime:      now,
-			CompleteTime:    now,
-			ProviderPayload: fmt.Sprintf("charged_quota=%d", requiredQuota),
-		}
-		if err := tx.Create(order).Error; err != nil {
-			return err
-		}
-
-		logPlanTitle = plan.Title
-		logMoney = money
-		logSeats = seats
-		chargedQuota = requiredQuota
-		if subscription.PrevUserGroup != "" {
-			upgradeGroup = strings.TrimSpace(subscription.UpgradeGroup)
-		}
-		return nil
-	})
-	if err != nil {
-		return err
-	}
-
-	if chargedQuota > 0 {
-		if err := cacheDecrUserQuota(userId, int64(chargedQuota)); err != nil {
-			common.SysLog("failed to decrease user quota cache after subscription balance purchase: " + err.Error())
-		}
-	}
-	if upgradeGroup != "" {
-		refreshSubscriptionUserGroupCache(userId, "subscription balance purchase")
-	}
-	msg := fmt.Sprintf("使用余额购买订阅成功，套餐: %s，支付金额: %.2f，扣除额度: %d", logPlanTitle, logMoney, chargedQuota)
-	if logSeats > 1 {
-		msg = fmt.Sprintf("使用余额购买订阅成功，套餐: %s，席位数: %d，支付金额: %.2f，扣除额度: %d", logPlanTitle, logSeats, logMoney, chargedQuota)
-	}
-	RecordLog(userId, LogTypeTopup, msg)
-	return nil
+	return ErrSubscriptionsRetired
 }
 
 // GetAllActiveUserSubscriptions returns all active subscriptions for a user.
@@ -1162,7 +729,7 @@ func UserActiveSubscriptionsAllowWalletOverflow(userId int) (bool, error) {
 // level among them. Read-only; the authoritative check runs inside the
 // purchase transaction.
 type PersonalUpgradeState struct {
-	HasActive bool
+	HasActive    bool
 	MaxTierLevel int
 }
 
@@ -1750,7 +1317,7 @@ func RefundSubscriptionPreConsume(requestId string) error {
 			record.Status = "refunded"
 			return tx.Save(&record).Error
 		}
-		if err := PostConsumeUserSubscriptionDelta(record.UserSubscriptionId, -record.PreConsumed); err != nil {
+		if err := postConsumeSubscriptionDeltaTx(tx, record.UserSubscriptionId, -record.PreConsumed); err != nil {
 			return err
 		}
 		record.Status = "refunded"
@@ -1848,18 +1415,5 @@ func PostConsumeUserSubscriptionDelta(userSubscriptionId int, delta int64) error
 	if delta == 0 {
 		return nil
 	}
-	return DB.Transaction(func(tx *gorm.DB) error {
-		var sub UserSubscription
-		if err := lockForUpdate(tx).
-			Where("id = ?", userSubscriptionId).
-			First(&sub).Error; err != nil {
-			return err
-		}
-		newUsed := max(sub.AmountUsed+delta, 0)
-		if sub.AmountTotal > 0 && newUsed > sub.AmountTotal {
-			return fmt.Errorf("subscription used exceeds total, used=%d total=%d", newUsed, sub.AmountTotal)
-		}
-		sub.AmountUsed = newUsed
-		return tx.Save(&sub).Error
-	})
+	return DB.Transaction(func(tx *gorm.DB) error { return postConsumeSubscriptionDeltaTx(tx, userSubscriptionId, delta) })
 }
