@@ -34,6 +34,8 @@ export interface AuthUser {
   display_name?: string
   email?: string
   role: number
+  parent_user_id?: number
+  organization_name?: string
   status?: number
   group?: string
   quota?: number

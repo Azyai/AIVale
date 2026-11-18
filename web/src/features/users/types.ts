@@ -36,6 +36,8 @@ export const userSchema = z.object({
   id: z.number(),
   username: z.string(),
   display_name: z.string(),
+  parent_user_id: z.number().optional(),
+  organization_name: z.string().optional(),
   password: z.string().optional(),
   github_id: z.string().optional(),
   oidc_id: z.string().optional(),
@@ -122,6 +124,8 @@ export interface SearchUsersParams {
 export interface UserFormData {
   username: string
   display_name: string
+  parent_user_id?: number
+  organization_name?: string
   password?: string
   role?: number // Only used when creating user
   quota?: number // Only used when updating user
@@ -168,6 +172,23 @@ export interface ManageUserQuotaPayload {
   action: 'add_quota'
   mode: QuotaAdjustMode
   value: number
+  request_id: string
+}
+
+export interface QuotaTransferReceipt {
+  id: number
+  operator_user_id: number
+  target_user_id: number
+  mode: QuotaAdjustMode
+  value: number
+  /** Operator wallet balance; increases when the organization reclaims funds. */
+  source_before?: number
+  is_transfer: boolean
+  source_after?: number
+  target_before: number
+  target_after: number
+  created_at: number
+  replayed: boolean
 }
 
 // ============================================================================
