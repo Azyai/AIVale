@@ -37,9 +37,13 @@ func setAgentManagementRunRouter(platform *gin.RouterGroup) {
 		if !ok {
 			return nil, agenttypes.NewError(agenttypes.AuthRequired, nil)
 		}
+		if c.GetBool("agent_instruction_generation") {
+			return repository.NewInstructionAdmissionRepository(model.DB, identity, c.GetString("agent_instruction_model")), nil
+		}
 		return repository.NewSessionAdmissionRepository(model.DB, identity), nil
 	})
 	runs.POST("/agents/:agent_id/debug-runs", middleware.RequireAgentFeature(agent_setting.FeaturePlatform), admit.Debug)
+	runs.POST("/agents/:agent_id/instruction-runs", middleware.RequireAgentFeature(agent_setting.FeaturePlatform), admit.Instructions)
 	runs.POST("/agents/:agent_id/runs", middleware.RequireAgentFeature(agent_setting.FeaturePlatform), admit.Create)
 }
 

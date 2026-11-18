@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/QuantumNous/new-api/common"
 	rundto "github.com/QuantumNous/new-api/dto/agentrun"
@@ -22,6 +23,10 @@ func NewAdmissionHandlers(bind AdmissionRepositoryBinder) *AdmissionHandlers {
 
 func (handlers *AdmissionHandlers) Create(c *gin.Context) { handlers.admit(c, false) }
 func (handlers *AdmissionHandlers) Debug(c *gin.Context)  { handlers.admit(c, true) }
+func (handlers *AdmissionHandlers) Instructions(c *gin.Context) {
+	c.Set("agent_instruction_generation", true)
+	handlers.admit(c, true)
+}
 
 func (handlers *AdmissionHandlers) admit(c *gin.Context, debug bool) {
 	defer agentapi.Recover(c)
@@ -64,6 +69,15 @@ func (handlers *AdmissionHandlers) admit(c *gin.Context, debug bool) {
 	if err != nil {
 		agentapi.WriteError(c, err)
 		return
+	}
+	if c.GetBool("agent_instruction_generation") {
+		object, e := common.UnmarshalJSONObjectStrict(input.InputJSON)
+		var text, name string
+		if e != nil || len(object) != 2 || common.Unmarshal(object["text"], &text) != nil || common.Unmarshal(object["model"], &name) != nil || strings.TrimSpace(text) == "" || len(text) > 12000 || strings.TrimSpace(name) == "" || len(name) > 256 {
+			agentapi.WriteError(c, agenttypes.NewInvalidArgument("input", "Describe the Agent and select a model"))
+			return
+		}
+		c.Set("agent_instruction_model", name)
 	}
 	if handlers == nil || handlers.bind == nil {
 		agentapi.WriteError(c, agenttypes.NewError(agenttypes.InternalError, nil))
@@ -115,11 +129,7 @@ func admissionInput(fields map[string]common.RawMessage, key string, management,
 			return input, err
 		}
 	}
-	if management {
-		raw, present := fields["funding_token_id"]
-		if !present {
-			return input, agenttypes.NewInvalidArgument("funding_token_id", "A funding token is required")
-		}
+	if raw, present := fields["funding_token_id"]; management && present {
 		input.FundingTokenID, err = agentapi.ParseJSONID(raw)
 		if err != nil {
 			return input, err
