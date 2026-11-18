@@ -11,9 +11,10 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-const userCacheSchemaVersion = 2
+const userCacheSchemaVersion = 3
 
 type UserBase struct {
+	SiteID      int    `json:"site_id"`
 	Id          int    `json:"id"`
 	Group       string `json:"group"`
 	Email       string `json:"email"`
@@ -75,8 +76,7 @@ func populateUserCache(user User) error {
 }
 
 // updateUserCache refreshes non-quota user cache fields.
-// Quota is maintained by atomic quota delta paths and must not be overwritten
-// by stale user snapshots from profile/settings updates.
+// Quota is a display projection only; all authoritative reads use the database.
 func updateUserCache(user User) error {
 	if !common.RedisEnabled {
 		return nil
@@ -89,7 +89,8 @@ func GetUserCache(userId int) (*UserBase, error) {
 	// Try getting from Redis first
 	userCache, err := cacheGetUserBase(userId)
 	if err == nil {
-		return userCache, nil
+		userCache.Quota, err = GetUserQuota(userId, true)
+		return userCache, err
 	}
 
 	// Redis misses and read failures both fall back to the shared database. A
@@ -152,9 +153,8 @@ func cacheDecrUserQuota(userId int, delta int64) error {
 	return cacheIncrUserQuota(userId, -delta)
 }
 
-// syncCreditUserQuotaCache 在授信事务（充值/兑换等）提交后同步把增量补进缓存
-// 余额。预扣以缓存值为准（存在期间），授信不能绕过它，否则新到账的额度在
-// 缓存过期前不可用；缓存未命中无需处理，下次读取会从已提交的数据库余额水合。
+// syncCreditUserQuotaCache 在充值或兑换事务提交后刷新展示缓存。
+// 余额读取、预扣和划转均以数据库为准；缓存失败不会改变资金授权结果。
 func syncCreditUserQuotaCache(userId int, quota int, operation string) {
 	if quota <= 0 {
 		return
