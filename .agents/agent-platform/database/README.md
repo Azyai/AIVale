@@ -1,10 +1,30 @@
 # 工作区数据库验证门禁
 
+> 2026-11-15最新授权：远端地址提供前，开发、演示及验收可以使用本地MySQL。保留已有演示库，破坏性夹具只运行在本次新建的隔离测试库。`studio.py`默认MySQL；验证结果不代表远端验收。后续远端部署采用增量schema和幂等数据导入，不整库恢复、不清空旧表、不覆盖冲突记录。远端连接仍需私有配置及指定数据库名，不将业务库交给测试夹具。
+
+
 `matrix.py` 每次创建一个新的隔离环境，执行本地 `TestAgentWorkspaceDatabaseMatrix`，核对实际 Go 事件及完整场景摘要，最后正常关闭服务。它不读取业务 DSN、不导入历史结果，不安装或控制系统数据库服务。测试源码、下载的工具、数据库、凭据和详细结果都仅本地保存。
 
 P03-T08另提供`--run-cancel`专门十阶段路径：九个无执行Run的基础阶段后，在同次fresh/upgrade及独立日志库运行真实取消/超时/收费竞争。不能与`--runs`、journal、ledger、worker、broker、text-runner或run-api组合；控制扫描会合法收敛那些旧夹具故意保留的execution记录，不能关闭扫描来伪造前行保留。独立矩阵仍须重新解析本次原始Go标记并确认正常清理，不等于旧十九阶段或完整二十九项交付profile。
 
+P03-T09提供`--run-closure`，同样采用九个无执行Run的前置阶段，在第十阶段验证两个客户的固定版本、钱包及消费关联、跨租户输出/取消/SSE拒绝、重复请求/投递、游标续传和真实worker子进程强杀恢复。该模式必须独立调用，不能与其他Run阶段参数合并。
+
+最小复现入口在仓库根执行：
+
+```powershell
+# 默认SQLite；只用本地模拟模型，不读取业务库或外部供应商凭据。
+python .agents/agent-platform/database/closure.py
+# 完整三个真实引擎，各自新建隔离环境并正常关闭。
+python .agents/agent-platform/database/closure.py --engine all
+```
+
+入口要求准备本地ignored用例和现有数据库工具，缺源码不能降级成构建成功。它冻结Go生产源码、参与编译的本地测试与runner输入，执行前、各引擎之间及结束后核对相同字节；构建临时目录在本次输出内，避免默认系统盘空间影响。可继承`GOCACHE`复用本机缓存。输出只写全新的`.local-tests/agent-platform/delivery/run-closure-*`，不会覆盖旧结果或启用日常预览worker。
+
+每个fresh/upgrade场景恰有两个客户、三个被强制终止且已join的真实进程和六次本地模型请求。测试进程承载生产SQL worker、心跳、控制扫描、mTLS客户端及文本执行器；只在“执行器尚未开始”或“已付款回执尚未送达”等边界暂停，不篡改租约时间模拟崩溃。执行前崩溃可在自然失租后由新epoch完成；请求已发且结果未知时停止并保留预留；费用已确认但输出丢失时保留一次扣费并失败，不造输出或重发。仍存活的broker可以先于恢复worker提交未知终态。此验证不等于P06财务修复、外部副作用恰好一次、真实供应商认证或生产发布。
+
 ## 执行
+
+P04-T01使用`python .agents/agent-platform/database/matrix.py --engine <sqlite|mysql|postgresql> --credentials --output .local-tests/agent-platform/delivery/<全新目录>`，选择九个无执行Run的前置阶段及凭据专门阶段，共十阶段，不能与其他Run模式混用。测试只用本地密钥、零出站。每个fresh/upgrade先核对凭据表为空，再移除该空表模拟旧schema，由真实InitDB恢复后验证HTTP/受控使用、授权、轮换、并发和审计故障；关闭连接再启动两次，对比全部密文、旧行、schema和独立日志，并用保留的旧密钥解密恢复载荷。须有真实组合索引、三次启动、正HTTP数、一次授权消费回调、零出站、唯一原始摘要及正常停机；缺用例、失败/跳过或伪造/缺少证据均不能通过。
 
 项目根目录准备 Python 3.12+、Go、PowerShell 7 及同发行包的数据库工具。MySQL 默认查找 `C:/Program Files/MySQL/MySQL Server 26.7/bin`；PostgreSQL 默认查找 `.local-tests/agent-platform/tools/postgresql-18.6-5/pgsql/bin`。可在本次进程通过 `AIVALE_TEST_MYSQL_BIN` / `AIVALE_TEST_POSTGRES_BIN` 指向其他已准备好的绝对 bin 目录；脚本不自动下载，不把路径推断为版本证明。
 
@@ -116,3 +136,38 @@ P02-T08直接运行`matrix.py --engine <sqlite|mysql|postgresql> --runs --output
 `matrix.py --engine <sqlite|mysql|postgresql> --run-api --output .local-tests/agent-platform/delivery/<全新目录>`隐含十八个前置阶段，新增`TestAgentRunAPIDatabaseMatrix`，共十九阶段。阶段标记`AGENT_RUN_API_DATABASE_RESULT`必须与本次引擎/版本/run_id和fresh/upgrade匹配；严格核对实际操作数、全部断言及隔离服务停止，不重用历史收据。未增加schema同样执行空库、代表性旧库升级及重复启动，保留前置业务行与独立日志。
 
 新阶段必须从实际管理会话和模型Token HTTP入口创建，不用synthetic记录冒充准入：debug、session production与public production各走worker/Eino/mTLS/broker/full relay及唯一消费投影；验证202不等待模型、固定debug不发布、幂等/竞争/冲突和事务回滚。读取覆盖元数据/正文/费用分权、原caller、额度耗尽、关平台及暂停历史可读、32KiB结果和真实SSE断流续传；撤权关闭流，新动作复核会话/grant/Key代次，已发出的调用仍保留真实费用。SQL尚不裁剪事件，410按显式留存水位的应用端口专项验证，不从缺Seq制造过期。模型均为本地模拟上游，不能据此宣布新的真实供应商验收。
+
+## P04-T02 MCP目录与版本绑定存储
+
+`matrix.py --engine <sqlite|mysql|postgresql> --mcp-catalog --output .local-tests/agent-platform/delivery/<全新目录>`隐含九个非执行前置和credentials，再执行router/TestAgentMCPCatalogDatabaseMatrix，共十一阶段；不能与Run执行模式混用。要求本地ignored测试及共享夹具存在，复核真实fresh/upgrade、三次InitDB/InitLogDB、五索引的列顺序/唯一性、同名不同连接/精确名称摘要、完整目录原子同步、schema/endpoint失效、不可变绑定、实际凭据关联撤销及旧行/日志保留。`AGENT_MCP_CATALOG_DATABASE_RESULT`必须与同次engine/run_id/version和实际Go完成事件一致；缺项、伪收据、失败/跳过或未正常停止均拒绝。此模式零出站，仅验收存储及当前会话授权，不证明远程MCP协议或工具调用。
+
+P04-T04新增matrix.py --mcp-discovery，隐含九个非执行前置、credentials和mcp-catalog，共十二阶段；TestAgentMCPDiscoveryDatabaseMatrix通过生产路由、官方SDK、受控本机MCP与真实数据库验证，工具调用/真实模型请求必须为0。最小复现为python .agents/agent-platform/database/discovery.py --engine all（也可sqlite/mysql/postgresql），要求ignored本地测试存在，输出必须为全新ignored delivery目录；同一冻结Go/依赖/测试/协议与策略契约依次执行三库，复验原始完成事件、fresh/upgrade、三次启动及正常关闭，不接受手工摘要代替测试。缺用例/标记、范围错误、失败/跳过或输入变化均不通过。
+
+## Studio 个人执行与工作流矩阵
+
+`python .agents/agent-platform/database/studio.py --engine all` 使用全新隔离数据库与本机上游，运行九项不产生业务执行的前置及 Studio 阶段，不混入旧运行场景残留。覆盖 fresh/upgrade、迁移重跑、个人授权与钱包、Key 分页、实际并行、路由、取消、未知结果及模型覆盖。冻结 Go/本地用例/runner 输入并复验原始结束事件；退出后清理自己的数据库服务。不会读取部署 DSN、调用外部模型或改变应用开关。新克隆缺 ignored 用例时明确失败。
+
+Studio阶段还要求input_templates=true，原始完成事件必须覆盖HTTP保存/发布/执行、模型节点输入映射、分支留空、结果模板、重放、旧版本保留和模板超限停止。缺少本地agent_workflow_input_test.go时拒绝启动，不复用旧的无模板验收收据。
+
+## 2026-11-16 独立智能体指令技能
+
+Studio阶段新增agent_instruction_skills=true和agent_skill_calls=3，缺少本地agent_instruction_skills_test.go或完整完成事件则拒绝通过。验收覆盖单智能体调试/发布/历史冻结以及工作流继承去重，全程本机模型服务。
+
+## 2026-11-16 工作流人工审核节点
+
+Studio阶段新增human_review=true及review_model_calls=2，要求本地router/agent_workflow_review_test.go。验收固定输入的审批恢复、终止、权限与幂等，在本地隔离fresh/upgrade库和本机上游执行。
+
+## 文档知识库独立矩阵
+
+`python .agents/agent-platform/database/knowledge.py --engine all` 顺序创建 SQLite、MySQL、PostgreSQL 本机隔离环境。每个引擎执行九个非执行前置阶段，再运行 `TestAgentKnowledgeDatabaseMatrix`；不读取应用 DSN，不访问远端业务库或外部模型，不改变日常工作台开关。缺少 ignored 本地知识库/公共夹具源码时必须报未完成，不能降级成构建成功。
+
+fresh/upgrade 均先验证四张知识库新表为空，再仅在本次标记隔离库移除这些空表，由真实 `InitDB` 恢复。上传、六种拆分预览、检索、重建、幂等与 CAS、个人/工作区隔离、当前会话撤销、审计失败回滚和内容删除经生产 HTTP 路由执行。工作流 `start → knowledge → output` 验证实际检索、输入映射、历史输出冻结、跨工作区引用拒绝、删除源后新运行失败及重复调度不产生模型调用。
+
+AI 提炼使用本机固定回复服务，经真实 Run 准入、Worker、broker 与 relay 完成一次模型调用，再通过 derive 导入新文档；核对来源文档、revision、内容摘要、分片 ID 及精确原文片段。未完成运行、其他工作区、过期 revision 或重建后失效分片不得导入；重复导入复用原收据。知识库检索节点本身不新增模型调用，创建者降为只读后不能读取包含知识原文的工作流历史。
+
+带数据关闭连接并再次启动两轮，比较旧业务行、知识库/文档/分片/审计、独立日志库与全部结构；核对七个索引及分片唯一键冲突。公开响应按本地 `knowledge.schema.json` 校验。运行器冻结 Go 源码、参与测试、知识库公开契约和 runner；结束后重新解析九个前置及知识库原始 Go 事件，再确认自建服务正常关闭。报告只写 ignored `.local-tests/agent-platform/delivery/knowledge-*`，不把单引擎或历史结果当成本次三库通过。
+
+
+## Studio目录验收
+
+Studio矩阵要求本地`router/agent_studio_catalog_test.go`及`studio_catalog=true`、`workspace_member_search=true`收据。fresh/upgrade覆盖个人/团队目录过滤、真实分页与计数、用户名候选最小投影、成员写接线、跨租户拒绝、退出团队、禁用用户及会话撤销。使用同一冻结输入完成全部引擎；共享工作目录正在修改时可在自有忽略目录复制固定源码与本地用例执行，不能合并源版本不同的成功日志。测试不接触远端应用库。

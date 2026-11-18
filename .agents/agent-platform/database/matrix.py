@@ -22,7 +22,7 @@ from gate import (
     agent_config_model_log_result, agent_definition_log_result, database_log_result, go_test_summary, stop_process, workspace_access_log_result,
     workspace_governance_log_result, workspace_grants_log_result, workspace_members_log_result,
     workspace_read_log_result, workspace_write_log_result, run_metadata_log_result,
-    run_journal_log_result, run_ledger_log_result, run_worker_log_result, model_broker_log_result, text_runner_log_result, run_api_log_result, run_cancel_log_result,
+    run_journal_log_result, run_ledger_log_result, run_worker_log_result, model_broker_log_result, text_runner_log_result, run_api_log_result, run_cancel_log_result, run_closure_log_result, credential_log_result, mcp_catalog_log_result, mcp_discovery_log_result,
 )
 
 
@@ -40,19 +40,41 @@ def run_logged(argv: list[str], env: dict, output: Path, name: str, timeout: int
             raise
 
 
-def execute(engine: str, output: Path, access: bool = False, read: bool = False, write: bool = False, members: bool = False, grants: bool = False, governance: bool = False, definitions: bool = False, config_validation: bool = False, runs: bool = False, run_journal: bool = False, run_ledger: bool = False, run_worker: bool = False, model_broker: bool = False, text_runner: bool = False, run_api: bool = False, run_cancel: bool = False) -> dict:
+def studio_log_result(path: Path, engine: str, run_id: str, version: str) -> dict:
+    actual = go_test_summary(path, 'TestAgentStudioDatabaseMatrix', 'AGENT_STUDIO_DATABASE_RESULT ')
+    evidence = actual['evidence']
+    if actual['tests']['top_level_passed'] != 1 or evidence.get('engine') != engine or evidence.get('run_id') != run_id or evidence.get('version') != version or evidence.get('scenarios') != ['fresh', 'upgrade']:
+        raise ValueError('Studio receipts must identify this exact engine, run and both database histories.')
+    expected = dict(personal_owner_isolation=True, personal_wallet_charge=500, workflow_calls=6, parallel_inflight=True, router_branch_skipped=True, unknown_stopped=True, cancel_before_execution=True, duplicate_calls=0, local_provider=True, node_models=True, builtin_tools=True, skill_snapshot=True, tool_replay=True, tool_failure=True, tool_isolation=True, input_templates=True, agent_instruction_skills=True, agent_skill_calls=3, human_review=True, review_model_calls=2, business_run_pagination=True, business_review_scope=True, business_tasks=True, studio_catalog=True, workspace_member_search=True)
+    if any(type(evidence.get(key)) is not type(value) or evidence[key] != value for key, value in expected.items()):
+        raise ValueError('Studio execution evidence is incomplete.')
+    if any(evidence.get(key) is not True for key in ('agent_archive', 'personal_funding', 'instruction_writer')):
+        raise ValueError('Studio authoring, archive and personal funding evidence is incomplete.')
+    return actual
+
+
+def execute(engine: str, output: Path, access: bool = False, read: bool = False, write: bool = False, members: bool = False, grants: bool = False, governance: bool = False, definitions: bool = False, config_validation: bool = False, runs: bool = False, run_journal: bool = False, run_ledger: bool = False, run_worker: bool = False, model_broker: bool = False, text_runner: bool = False, run_api: bool = False, run_cancel: bool = False, run_closure: bool = False, credentials: bool = False, mcp_catalog: bool = False, mcp_discovery: bool = False, studio: bool = False, mcp_invocation: bool = False, knowledge: bool = False) -> dict:
     # Control recovery legitimately closes old executable fixtures. Give this
     # stage the nine non-executing prerequisites and its own fresh Run facts,
     # preserving every earlier row instead of suppressing the real sweeper.
-    if run_cancel and any((runs, run_journal, run_ledger, run_worker, model_broker, text_runner, run_api)):
-        raise ValueError('Run cancellation uses its dedicated non-executing prerequisite chain; do not combine it with earlier Run stage flags.')
+    if studio and any((runs, run_journal, run_ledger, run_worker, model_broker, text_runner, run_api, run_cancel, run_closure, credentials, mcp_catalog, mcp_discovery, mcp_invocation)):
+        raise ValueError('Studio acceptance requires a dedicated non-executing prerequisite chain.')
+    if knowledge and any((studio, runs, run_journal, run_ledger, run_worker, model_broker, text_runner, run_api, run_cancel, run_closure, credentials, mcp_catalog, mcp_discovery, mcp_invocation)):
+        raise ValueError('Knowledge requires a dedicated non-executing prerequisite chain.')
+    mcp_discovery = mcp_discovery or mcp_invocation
+    mcp_catalog = mcp_catalog or mcp_discovery
+    credentials = credentials or mcp_catalog
+    if credentials and any((runs, run_journal, run_ledger, run_worker, model_broker, text_runner, run_api, run_cancel, run_closure)):
+        raise ValueError('Credentials require their dedicated nine-stage non-executing prerequisite chain.')
+    if (run_cancel or run_closure) and any((runs, run_journal, run_ledger, run_worker, model_broker, text_runner, run_api)) or run_cancel and run_closure:
+        raise ValueError('Run cancellation and closure each require a dedicated non-executing prerequisite chain; select only one Run mode.')
     text_runner = text_runner or run_api
     model_broker = model_broker or text_runner
     run_worker = run_worker or model_broker
     run_ledger = run_ledger or run_worker
     run_journal = run_journal or run_ledger
     runs = runs or run_journal
-    config_validation = config_validation or runs or run_cancel
+    config_validation = config_validation or runs or run_cancel or run_closure or credentials or studio or knowledge
     definitions = definitions or config_validation
     governance = governance or definitions
     grants = grants or governance
@@ -81,6 +103,12 @@ def execute(engine: str, output: Path, access: bool = False, read: bool = False,
         'text_runner_requested': text_runner,
         'run_api_requested': run_api,
         'run_cancel_requested': run_cancel,
+        'run_closure_requested': run_closure,
+        'studio_requested': studio,
+        'knowledge_requested': knowledge,
+        'credentials_requested': credentials,
+        'mcp_catalog_requested': mcp_catalog,
+        'mcp_discovery_requested': mcp_discovery,
     }
     owned_output = None
     state_path = None
@@ -133,7 +161,25 @@ def execute(engine: str, output: Path, access: bool = False, read: bool = False,
             raise ValueError('The required local Run API database test is missing.')
         if run_cancel and any(not (REPO / name).is_file() for name in ('router/agent_run_database_test.go', 'router/agent_model_broker_database_test.go', 'router/agent_run_ledger_database_test.go')):
             raise ValueError('The required local Run cancellation cases and shared fixtures are missing.')
+        if studio and any(not (REPO / name).is_file() for name in ('router/agent_personal_execution_test.go', 'router/agent_workflow_resources_test.go', 'router/agent_workflow_input_test.go', 'router/agent_instruction_skills_test.go', 'router/agent_workflow_review_test.go', 'router/agent_studio_catalog_test.go')):
+            raise ValueError('Local Studio acceptance cases are required.')
+        if studio and any(not (REPO / name).is_file() for name in ('router/agent_definition_archive_test.go', 'router/agent_personal_funding_test.go', 'router/agent_instruction_writer_test.go')):
+            raise ValueError('Local Studio authoring, archive and personal funding cases are required.')
+        if run_closure and any(not (REPO / name).is_file() for name in ('router/agent_run_closure_test.go', 'router/agent_run_database_test.go', 'router/agent_model_broker_database_test.go', 'router/agent_run_ledger_database_test.go', 'router/agent_run_worker_database_test.go')):
+            raise ValueError('The required local Run closure process cases and shared fixtures are missing.')
+        if knowledge and not (REPO / 'router/agent_knowledge_database_test.go').is_file():
+            raise ValueError('Local Knowledge acceptance cases are required.')
         env = os.environ.copy()
+        if mcp_invocation:
+            if not (REPO / 'router/agent_mcp_invocation_test.go').is_file():
+                raise ValueError('Required local MCP invocation cases are missing.')
+            report['mcp_invocation_requested'] = True
+        if mcp_discovery and not (REPO / 'router/agent_mcp_discovery_test.go').is_file():
+            raise ValueError('Required local remote MCP discovery cases are missing.')
+        if mcp_catalog and not (REPO / 'router/agent_mcp_database_test.go').is_file():
+            raise ValueError('Required local MCP catalog migration and isolation cases are missing.')
+        if credentials and any(not (REPO / name).is_file() for name in ('router/agent_credential_database_test.go', 'router/agent_run_database_test.go', 'router/agent_model_broker_database_test.go', 'router/agent_run_worker_database_test.go')):
+            raise ValueError('Required local credential migration, security and shared fixtures are missing.')
         if runs:
             for name in ('TEST_AGENT_DEFINITION_READ', 'TEST_AGENT_DEFINITION_WRITE', 'TEST_AGENT_DEFINITION_PUBLISH', 'TEST_AGENT_DEFINITION_LIFECYCLE', 'TEST_AGENT_EDITOR'):
                 env[name] = '1'
@@ -406,6 +452,77 @@ def execute(engine: str, output: Path, access: bool = False, read: bool = False,
                 raise ValueError('Run cancellation must match the migration database version and exact test.')
             report['run_cancel_tests'] = actual['tests']
             report['run_cancel_evidence'] = actual['evidence']
+        if run_closure:
+            argv = [shutil.which('go'), 'test', '-mod=readonly', '-count=1', '-json', '-timeout=5m', './router', '-run', '^TestAgentRunClosureDatabaseMatrix$']
+            report['run_closure_go_argv'] = argv
+            report['run_closure_go_exit_code'] = run_logged(argv, env, output, 'run-closure-go-test', 330)
+            if report['run_closure_go_exit_code'] != 0:
+                report['status'] = 'failed'
+                raise ValueError('The real Run closure stage failed; inspect ignored Go and owned-worker logs.')
+            actual = run_closure_log_result(output / 'run-closure-go-test.stdout.log', engine, run_id)
+            if actual['tests']['top_level_passed'] != 1 or actual['evidence']['version'] != report['evidence']['version']:
+                raise ValueError('Run closure must match the migration database version and exact test.')
+            report['run_closure_tests'] = actual['tests']
+            report['run_closure_evidence'] = actual['evidence']
+        if credentials:
+            argv = [shutil.which('go'), 'test', '-mod=readonly', '-count=1', '-json', '-timeout=5m', './router', '-run', '^TestAgentCredentialDatabaseMatrix$']
+            report['credentials_go_argv'] = argv
+            report['credentials_go_exit_code'] = run_logged(argv, env, output, 'credentials-go-test', 330)
+            if report['credentials_go_exit_code'] != 0:
+                report['status'] = 'failed'
+                raise ValueError('The real credential migration and security stage failed; inspect ignored logs.')
+            actual = credential_log_result(output / 'credentials-go-test.stdout.log', engine, run_id)
+            if actual['tests']['top_level_passed'] != 1 or actual['evidence']['version'] != report['evidence']['version']:
+                raise ValueError('Credential evidence must match this migration database version and exact test.')
+            report['credentials_tests'] = actual['tests']
+            report['credentials_evidence'] = actual['evidence']
+        if mcp_catalog:
+            argv = [shutil.which('go'), 'test', '-mod=readonly', '-count=1', '-json', '-timeout=5m', './router', '-run', '^TestAgentMCPCatalogDatabaseMatrix$']
+            report['mcp_catalog_go_argv'] = argv
+            report['mcp_catalog_go_exit_code'] = run_logged(argv, env, output, 'mcp-catalog-go-test', 330)
+            if report['mcp_catalog_go_exit_code'] != 0:
+                report['status'] = 'failed'
+                raise ValueError('The real MCP catalog migration and isolation stage failed; inspect ignored logs.')
+            actual = mcp_catalog_log_result(output / 'mcp-catalog-go-test.stdout.log', engine, run_id)
+            if actual['tests']['top_level_passed'] != 1 or actual['evidence']['version'] != report['evidence']['version']:
+                raise ValueError('MCP catalog evidence must match this migration database version and exact test.')
+            report['mcp_catalog_tests'] = actual['tests']
+            report['mcp_catalog_evidence'] = actual['evidence']
+        if mcp_discovery:
+            argv = [shutil.which('go'), 'test', '-mod=readonly', '-count=1', '-json', '-timeout=5m', './router', '-run', '^TestAgentMCPDiscoveryDatabaseMatrix$']
+            report['mcp_discovery_go_argv'] = argv
+            report['mcp_discovery_go_exit_code'] = run_logged(argv, env, output, 'mcp-discovery-go-test', 330)
+            if report['mcp_discovery_go_exit_code'] != 0:
+                report['status'] = 'failed'
+                raise ValueError('The real MCP discovery HTTP and database stage failed; inspect ignored logs.')
+            actual = mcp_discovery_log_result(output / 'mcp-discovery-go-test.stdout.log', engine, run_id)
+            if actual['tests']['top_level_passed'] != 1 or actual['evidence']['version'] != report['evidence']['version']:
+                raise ValueError('MCP discovery evidence must match this migration database version and exact test.')
+            report['mcp_discovery_tests'] = actual['tests']
+            report['mcp_discovery_evidence'] = actual['evidence']
+        if mcp_invocation:
+            # Keep the new receipt independent of the discovery/catalog gates.
+            # The dedicated runner validates both the old prerequisite chain
+            # and this additional stage after normal owned-environment cleanup.
+            from invocation import execute_stage
+            report.update(execute_stage(env, output, engine, run_id, report['evidence']['version']))
+            if report['status'] == 'failed':
+                raise ValueError(report['reason'])
+        if studio:
+            argv = [shutil.which('go'), 'test', '-mod=readonly', '-count=1', '-json', '-timeout=5m', './router', '-run', '^TestAgentStudioDatabaseMatrix$']
+            report['studio_go_argv'] = argv
+            report['studio_go_exit_code'] = run_logged(argv, env, output, 'studio-go-test', 330)
+            if report['studio_go_exit_code'] != 0:
+                report['status'] = 'failed'
+                raise ValueError('Studio execution acceptance failed; inspect ignored logs.')
+            actual = studio_log_result(output / 'studio-go-test.stdout.log', engine, run_id, report['evidence']['version'])
+            evidence = actual['evidence']
+            report['studio_tests'], report['studio_evidence'] = actual['tests'], evidence
+        if knowledge:
+            from knowledge import execute_stage
+            report.update(execute_stage(env, output, engine, run_id, report['evidence']['version']))
+            if report['status'] == 'failed':
+                raise ValueError(report['reason'])
         report['status'] = 'passed'
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError, KeyboardInterrupt) as error:
         report['reason'] = str(error) or type(error).__name__
@@ -458,10 +575,17 @@ def main() -> int:
     parser.add_argument('--text-runner', action='store_true', help='Execute all 17 prerequisites and real worker/Eino, mTLS broker, local-upstream relay, output and terminal persistence checks; no real provider spend.')
     parser.add_argument('--run-api', action='store_true', help='Execute all 18 prerequisites and real session/model-Token Run admission, queries and resumable authorized SSE; local upstream only, no real provider spend.')
     parser.add_argument('--run-cancel', action='store_true', help='Execute nine non-executing prerequisites and dedicated fresh/upgrade cancellation, deadline, fencing and financial-outcome checks; ten stages, local upstream only.')
+    parser.add_argument('--run-closure', action='store_true', help='Execute nine non-executing prerequisites and dedicated dual-customer, worker process termination, recovery and billing checks; ten stages, local upstream only.')
+    parser.add_argument('--credentials', action='store_true', help='Execute nine non-executing prerequisites and credential encryption, management, migration and restart checks; no outbound requests.')
+    parser.add_argument('--mcp-catalog', action='store_true', help='Execute nine non-executing prerequisites, credentials and MCP catalog migration, binding isolation and restart checks; no outbound requests.')
+    parser.add_argument('--mcp-discovery', action='store_true', help='Execute nine non-executing prerequisites, credentials, MCP catalog and real guarded SDK HTTP discovery; twelve stages, local fixtures only.')
+    parser.add_argument('--studio', action='store_true', help='Run owner-scoped personal and workflow execution acceptance.')
     args = parser.parse_args()
-    if args.run_cancel and any((args.runs, args.run_journal, args.run_ledger, args.run_worker, args.model_broker, args.text_runner, args.run_api)):
-        parser.error('--run-cancel cannot be combined with earlier Run stage flags.')
-    report = execute(args.engine, args.output, args.access, args.read, args.write, args.members, args.grants, args.governance, args.definitions, args.config_validation, args.runs, args.run_journal, args.run_ledger, args.run_worker, args.model_broker, args.text_runner, args.run_api, args.run_cancel)
+    if (args.credentials or args.mcp_catalog or args.mcp_discovery) and any((args.runs, args.run_journal, args.run_ledger, args.run_worker, args.model_broker, args.text_runner, args.run_api, args.run_cancel, args.run_closure)):
+        parser.error('--credentials requires a dedicated invocation without other Run modes.')
+    if (args.run_cancel or args.run_closure) and any((args.runs, args.run_journal, args.run_ledger, args.run_worker, args.model_broker, args.text_runner, args.run_api)) or args.run_cancel and args.run_closure:
+        parser.error('--run-cancel and --run-closure each require a separate invocation without earlier Run stage flags.')
+    report = execute(args.engine, args.output, args.access, args.read, args.write, args.members, args.grants, args.governance, args.definitions, args.config_validation, args.runs, args.run_journal, args.run_ledger, args.run_worker, args.model_broker, args.text_runner, args.run_api, args.run_cancel, args.run_closure, args.credentials, args.mcp_catalog, args.mcp_discovery, args.studio)
     print(json.dumps({key: report.get(key) for key in ('engine', 'status', 'run_id', 'reason', 'cleanup')}, ensure_ascii=False))
     return {'passed': 0, 'failed': 1, 'incomplete': 2}[report['status']]
 
