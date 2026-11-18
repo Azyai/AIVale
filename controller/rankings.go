@@ -8,7 +8,11 @@ import (
 )
 
 func GetRankings(c *gin.Context) {
-	result, err := service.GetRankingsSnapshot(c.DefaultQuery("period", "week"))
+	siteID, ok := siteRequestID(c)
+	if !ok {
+		return
+	}
+	result, err := service.GetRankingsSnapshot(c.DefaultQuery("period", "week"), siteID)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{
 			"success": false,
@@ -24,7 +28,11 @@ func GetRankings(c *gin.Context) {
 }
 
 func GetRankingRegions(c *gin.Context) {
-	result, err := service.GetRegionsSnapshot(c.DefaultQuery("period", "week"), c.Query("province"))
+	siteID, ok := siteRequestID(c)
+	if !ok {
+		return
+	}
+	result, err := service.GetRegionsSnapshot(c.DefaultQuery("period", "week"), c.Query("province"), siteID)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{
 			"success": false,
