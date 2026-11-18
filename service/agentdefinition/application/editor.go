@@ -27,6 +27,7 @@ type ModelOption struct {
 	Model             string  `json:"model"`
 	Available         bool    `json:"available"`
 	UnavailableReason *string `json:"unavailable_reason"`
+	Description       string  `json:"description"`
 }
 
 // EditorRepository binds the current management session and checks agent:write

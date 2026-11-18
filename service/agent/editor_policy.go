@@ -35,18 +35,34 @@ func AgentEditorModelGroups(facts *model.AgentWorkspaceWriteFacts) ([]string, er
 // AgentEditorModelsAvailable reuses the gateway's existing text compatibility
 // and billing configuration rules without quoting, reserving or charging.
 func AgentEditorModelsAvailable(ctx context.Context, tx *gorm.DB, facts *model.AgentWorkspaceWriteFacts, names, groups []string) (map[string]bool, error) {
+	options, err := AgentEditorModelOptions(ctx, tx, facts, names, groups)
+	if err != nil {
+		return nil, err
+	}
+	available := make(map[string]bool, len(options))
+	for name, option := range options {
+		available[name] = option.Available
+	}
+	return available, nil
+}
+
+func AgentEditorModelOptions(ctx context.Context, tx *gorm.DB, facts *model.AgentWorkspaceWriteFacts, names, groups []string) (map[string]model.AgentConfigModelOption, error) {
 	if ctx == nil || tx == nil {
 		return nil, agenttypes.NewError(agenttypes.InternalError, nil)
 	}
 	if err := AuthorizeLockedAgentDraft(facts); err != nil {
 		return nil, err
 	}
-	available, err := model.AgentConfigTextModelsAvailable(tx.WithContext(ctx), names, groups)
+	available, err := model.ReadAgentConfigModelOptions(tx.WithContext(ctx), names, groups)
 	if err != nil {
 		return nil, agenttypes.NewError(agenttypes.InternalError, nil)
 	}
 	for _, name := range names {
-		available[name] = available[name] && hasAgentConfigBilling(name)
+		option := available[name]
+		if option.Available && !hasAgentConfigBilling(name) {
+			option.Available, option.Reason = false, "pricing_unconfigured"
+		}
+		available[name] = option
 	}
 	return available, nil
 }
