@@ -24,6 +24,7 @@ import { useTranslation } from 'react-i18next'
 import { buttonVariants } from '@/components/ui/button'
 import type { CatalogProduct } from '@/features/platform-catalog'
 import { ProductIcon, ProductStage } from '@/features/products/product-portal'
+import { useSystemConfig } from '@/hooks/use-system-config'
 
 import { HeroBrandSystem, HeroParticles } from './hero-visuals'
 
@@ -35,6 +36,7 @@ type HeroHeadingProps = {
 
 export function HeroHeading(props: HeroHeadingProps) {
   const { t } = useTranslation()
+  const { homeTitle, homeDescription } = useSystemConfig()
 
   return (
     <section
@@ -53,12 +55,13 @@ export function HeroHeading(props: HeroHeadingProps) {
           id='platform-title'
           className='hero-grad-text w-full text-[clamp(2.75rem,6.8vw,6.5rem)] leading-[1.12] font-extrabold tracking-[-0.035em] text-balance'
         >
-          {t('AI Capability Orchestration Platform')}
+          {homeTitle || t('AI Capability Orchestration Platform')}
         </h1>
         <p className='text-muted-foreground mt-7 max-w-4xl text-base leading-relaxed text-balance sm:text-xl'>
-          {t(
-            'Discover and use AI capabilities in AIVale, from model access to agent workspaces. Task scheduling and data services will open in stages.'
-          )}
+          {homeDescription ||
+            t(
+              'Use AIToken for model access, build Agents in the workbench, extend them with shared resources, and connect your documents through the RAG system.'
+            )}
         </p>
         {(props.showProducts || props.showConsole) && (
           <div className='mt-9 flex w-full flex-wrap items-center justify-center gap-4'>
@@ -97,7 +100,7 @@ export function HeroHeading(props: HeroHeadingProps) {
       </div>
 
       {props.showProducts && Boolean(props.products?.length) && (
-        <ul className='relative z-10 grid w-full gap-3 text-start sm:grid-cols-2 lg:grid-cols-5'>
+        <ul className='relative z-10 grid w-full gap-3 text-start sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6'>
           {props.products?.map((product) => (
             <li key={product.id} className='min-w-0'>
               <Link

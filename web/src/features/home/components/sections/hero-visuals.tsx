@@ -24,16 +24,11 @@ import { BrandOrb } from '@/components/layout/components/header-logo'
 /* Decorative capability names, not live availability or execution claims. */
 const ORBIT_CHIPS = [
   'AIToken',
-  'Model library',
   'Agent workbench',
-  'Agent scheduling',
-  'Datasets',
+  'Resource library',
+  'RAG system',
   'Model access',
   'Workspace setup',
-  'Task center',
-  'Dispatch console',
-  'Approval center',
-  'Business Hall',
   'API keys',
 ] as const
 

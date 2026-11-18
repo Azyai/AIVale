@@ -37,16 +37,22 @@ import { cn } from '@/lib/utils'
 
 const productIcons = {
   aitoken: CodeSquareIcon,
+  compute: CpuIcon,
   'model-library': CpuIcon,
   workbench: Folder01Icon,
   'agent-scheduling': AiInnovation01Icon,
   datasets: Database02Icon,
+  knowledge: Database02Icon,
 } satisfies Record<CatalogProduct['id'], typeof CpuIcon>
 
 const productColors = {
   aitoken: {
     panel: 'border-violet-500/25 from-violet-500/12 hover:border-violet-400/60',
     icon: 'bg-violet-500/15 text-violet-700 dark:text-violet-300',
+  },
+  compute: {
+    panel: 'border-blue-500/25 from-blue-500/12 hover:border-blue-400/60',
+    icon: 'bg-blue-500/15 text-blue-800 dark:text-blue-300',
   },
   'model-library': {
     panel: 'border-cyan-500/25 from-cyan-500/12 hover:border-cyan-400/60',
@@ -65,6 +71,10 @@ const productColors = {
   datasets: {
     panel: 'border-amber-500/25 from-amber-500/12 hover:border-amber-400/60',
     icon: 'bg-amber-500/15 text-amber-800 dark:text-amber-300',
+  },
+  knowledge: {
+    panel: 'border-teal-500/25 from-teal-500/12 hover:border-teal-400/60',
+    icon: 'bg-teal-500/15 text-teal-800 dark:text-teal-300',
   },
 } satisfies Record<CatalogProduct['id'], { panel: string; icon: string }>
 
@@ -87,7 +97,7 @@ export function ProductOverview(props: { products: CatalogProduct[] }) {
           {t('Find the right capability and see what you can use today.')}
         </p>
       </div>
-      <ul className='grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5'>
+      <ul className='grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6'>
         {props.products.map((product) => (
           <li key={product.id}>
             <Link
