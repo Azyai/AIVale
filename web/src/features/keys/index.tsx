@@ -22,7 +22,6 @@ import { ApiKeysBaseUrl } from './components/api-keys-base-url'
 import { ApiKeysDialogs } from './components/api-keys-dialogs'
 import { ApiKeysProvider } from './components/api-keys-provider'
 import { ApiKeysTable } from './components/api-keys-table'
-import { TokenPlanSection } from './components/token-plan-section'
 
 export function ApiKeys() {
   const { t } = useTranslation()
@@ -41,7 +40,6 @@ export function ApiKeys() {
         </header>
 
         {/* Token Plan 区块 */}
-        <TokenPlanSection />
 
         {/* 按量付费区块（无标题，直接 Base URL + 密钥列表） */}
         <section className='space-y-6'>
