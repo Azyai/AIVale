@@ -8,8 +8,8 @@ var resolveSubjectRoles = func(userID int, systemRole int) []string {
 	switch {
 	case systemRole >= common.RoleRootUser:
 		return []string{BuiltInRoleRoot}
-	case systemRole >= common.RoleAdminUser:
-		return []string{BuiltInRoleAdmin}
+	// RoleAdminUser now manages descendants through object-scoped user APIs.
+	// Legacy platform grants must never elevate an organization administrator.
 	default:
 		return nil
 	}
