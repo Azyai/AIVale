@@ -148,6 +148,10 @@ func recordLoginAudit(user *model.User, c *gin.Context) {
 // pending legacy GitHub binding rewrite travels inside the challenge and is
 // written only when the verification completes.
 func setupLogin(user *model.User, migration *service.LegacyGitHubMigration, c *gin.Context) {
+	if user == nil || user.SiteID != middleware.GetRequestSiteID(c) {
+		common.ApiErrorI18n(c, i18n.MsgUserUsernameOrPasswordError)
+		return
+	}
 	challenge, err := service.StartLoginVerification(user, loginMethodFromContext(c), migration)
 	if err != nil {
 		writeSecurityOperationError(c, err)
@@ -162,7 +166,7 @@ func setupLogin(user *model.User, migration *service.LegacyGitHubMigration, c *g
 }
 
 func setupLoginAtAuthVersion(user *model.User, expectedAuthVersion int64, c *gin.Context) {
-	if user == nil || user.Id <= 0 || user.Status != common.UserStatusEnabled {
+	if user == nil || user.Id <= 0 || user.Status != common.UserStatusEnabled || user.SiteID != middleware.GetRequestSiteID(c) {
 		common.ApiErrorI18n(c, i18n.MsgAuthUserBanned)
 		return
 	}
@@ -196,6 +200,10 @@ func setupLoginAtAuthVersion(user *model.User, expectedAuthVersion int64, c *gin
 }
 
 func writeLoginResponse(c *gin.Context, user *model.User, bundle *service.AuthBundle) {
+	if user == nil || user.SiteID != middleware.GetRequestSiteID(c) {
+		writeAuthSessionError(c, service.ErrLoginSessionMismatch)
+		return
+	}
 	c.Set("login_method", bundle.Session.LoginMethod)
 	model.UpdateUserLastLoginAt(user.Id)
 	service.WriteRefreshCookie(c, bundle.RefreshToken)
@@ -244,7 +252,7 @@ func Register(c *gin.Context) {
 			common.ApiErrorI18n(c, i18n.MsgUserEmailVerificationRequired)
 			return
 		}
-		if !common.VerifyCodeWithKey(user.Email, user.VerificationCode, common.EmailVerificationPurpose) {
+		if !common.VerifyCodeWithKey(siteVerificationKey(c, user.Email), user.VerificationCode, common.EmailVerificationPurpose) {
 			common.ApiErrorI18n(c, i18n.MsgUserVerificationCodeError)
 			return
 		}
@@ -272,7 +280,7 @@ func Register(c *gin.Context) {
 		return
 	}
 	affCode := user.AffCode // this code is the inviter's code, not the user's own code
-	inviterId, _ := model.GetUserIdByAffCode(affCode)
+	inviterId, _ := model.GetUserIdByAffCode(affCode, middleware.GetRequestSiteID(c))
 	cleanUser := model.User{
 		Username:    user.Username,
 		Password:    user.Password,
@@ -283,7 +291,18 @@ func Register(c *gin.Context) {
 	if common.EmailVerificationEnabled {
 		cleanUser.Email = user.Email
 	}
-	if err := cleanUser.Insert(inviterId); err != nil {
+	if siteID := middleware.GetRequestSiteID(c); siteID > 0 {
+		site, siteErr := model.GetSiteByID(siteID)
+		if siteErr != nil || site.Status != model.SiteStatusEnabled {
+			common.ApiErrorMsg(c, "当前站点不可注册")
+			return
+		}
+		cleanUser.InviterId = 0
+		err = model.CreateManagedAccount(site.AdminUserID, &cleanUser, nil)
+	} else {
+		err = cleanUser.Insert(inviterId)
+	}
+	if err != nil {
 		if errors.Is(err, model.ErrEmailAlreadyTaken) {
 			common.ApiErrorI18n(c, i18n.MsgUserEmailAlreadyTaken)
 			return
@@ -337,6 +356,7 @@ func Register(c *gin.Context) {
 func GetAllUsers(c *gin.Context) {
 	pageInfo := common.GetPageQuery(c)
 	sortOptions := model.NewUserSortOptions(c.Query("sort_by"), c.Query("sort_order"))
+	sortOptions.OperatorID, sortOptions.OperatorRole = c.GetInt("id"), c.GetInt("role")
 	users, total, err := model.GetAllUsers(pageInfo, sortOptions)
 	if err != nil {
 		common.ApiError(c, err)
@@ -367,6 +387,7 @@ func SearchUsers(c *gin.Context) {
 	}
 	pageInfo := common.GetPageQuery(c)
 	sortOptions := model.NewUserSortOptions(c.Query("sort_by"), c.Query("sort_order"))
+	sortOptions.OperatorID, sortOptions.OperatorRole = c.GetInt("id"), c.GetInt("role")
 	users, total, err := model.SearchUsers(keyword, group, role, status, pageInfo.GetStartIdx(), pageInfo.GetPageSize(), sortOptions)
 	if err != nil {
 		common.ApiError(c, err)
@@ -383,6 +404,15 @@ func canManageTargetRole(myRole int, targetRole int) bool {
 	return myRole == common.RoleRootUser || myRole > targetRole
 }
 
+func canManageTargetAccount(c *gin.Context, targetID int) bool {
+	allowed, err := model.CanManageAccount(model.DB, c.GetInt("id"), targetID)
+	if err != nil || !allowed {
+		c.JSON(http.StatusForbidden, gin.H{"success": false, "message": model.ErrAccountManagementDenied.Error()})
+		return false
+	}
+	return true
+}
+
 func GetUser(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
@@ -394,9 +424,7 @@ func GetUser(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
-	myRole := c.GetInt("role")
-	if !canManageTargetRole(myRole, user.Role) {
-		common.ApiErrorI18n(c, i18n.MsgUserNoPermissionSameLevel)
+	if !canManageTargetAccount(c, user.Id) {
 		return
 	}
 	user.AdminPermissions = authz.Capabilities(user.Id, user.Role)
@@ -498,6 +526,9 @@ func buildSelfUserData(user *model.User) map[string]any {
 		"display_name":      user.DisplayName,
 		"has_password":      user.HasPassword,
 		"role":              user.Role,
+		"parent_user_id":    user.ParentUserID,
+		"site_id":           user.SiteID,
+		"organization_name": user.OrganizationName,
 		"status":            user.Status,
 		"email":             user.Email,
 		"github_id":         user.GitHubId,
@@ -536,7 +567,12 @@ func calculateUserPermissions(userRole int) map[string]any {
 		permissions["sidebar_settings"] = true
 		permissions["sidebar_modules"] = map[string]any{
 			"admin": map[string]any{
-				"setting": false, // 管理员不能访问系统设置
+				"enabled":    true,
+				"user":       true,
+				"channel":    false,
+				"models":     false,
+				"redemption": false,
+				"setting":    false,
 			},
 		}
 	} else {
@@ -583,9 +619,9 @@ func generateDefaultSidebarConfig(userRole int) string {
 		// 管理员可以访问管理员区域，但不能访问系统设置
 		defaultConfig["admin"] = map[string]any{
 			"enabled":    true,
-			"channel":    true,
-			"models":     true,
-			"redemption": true,
+			"channel":    false,
+			"models":     false,
+			"redemption": false,
 			"user":       true,
 			"setting":    false, // 管理员不能访问系统设置
 		}
@@ -647,8 +683,12 @@ func GetUserModels(c *gin.Context) {
 }
 
 func UpdateUser(c *gin.Context) {
-	var updatedUser model.User
-	err := common.DecodeJson(c.Request.Body, &updatedUser)
+	var request struct {
+		model.User
+		ParentUserID *int `json:"parent_user_id"`
+	}
+	err := common.DecodeJson(c.Request.Body, &request)
+	updatedUser := request.User
 	if err != nil || updatedUser.Id == 0 {
 		common.ApiErrorI18n(c, i18n.MsgInvalidParams)
 		return
@@ -677,10 +717,15 @@ func UpdateUser(c *gin.Context) {
 		return
 	}
 	updatedUser.Role = originUser.Role
-	myRole := c.GetInt("role")
-	if !canManageTargetRole(myRole, originUser.Role) {
-		common.ApiErrorI18n(c, i18n.MsgUserNoPermissionHigherLevel)
+	if !canManageTargetAccount(c, originUser.Id) {
 		return
+	}
+	if c.GetInt("role") != common.RoleRootUser {
+		if updatedUser.AdminPermissions != nil || (request.ParentUserID != nil && *request.ParentUserID != originUser.ParentUserID) {
+			common.ApiError(c, model.ErrAccountManagementDenied)
+			return
+		}
+		updatedUser.Group = originUser.Group
 	}
 	updatePassword := updatedUser.Password != ""
 	auditParams := map[string]any{
@@ -689,7 +734,7 @@ func UpdateUser(c *gin.Context) {
 	}
 	// Resetting a password or rewriting the admin permission matrix changes what
 	// the managed account can do or who can sign in to it.
-	if updatePassword || updatedUser.AdminPermissions != nil {
+	if updatePassword || updatedUser.AdminPermissions != nil || (request.ParentUserID != nil && *request.ParentUserID != originUser.ParentUserID) {
 		authorization := requireAdminUserProof(c, service.VerificationScopeAdminUserUpdate, service.AdminUserContext{UserID: updatedUser.Id})
 		if authorization == nil {
 			return
@@ -699,7 +744,22 @@ func UpdateUser(c *gin.Context) {
 		auditParams["admin_permissions_updated"] = updatedUser.AdminPermissions != nil
 	}
 	authzTouched := false
-	if err := model.DB.Transaction(func(tx *gorm.DB) error {
+	if err := model.WithManagedAccountTx(c.GetInt("id"), updatedUser.Id, func(tx *gorm.DB, operator, current *model.User) error {
+		if current.DeletedAt.Valid {
+			return model.ErrAccountManagementDenied
+		}
+		if operator.Role != common.RoleRootUser {
+			updatedUser.Group = current.Group
+			if updatedUser.AdminPermissions != nil || (request.ParentUserID != nil && *request.ParentUserID != current.ParentUserID) {
+				return model.ErrAccountManagementDenied
+			}
+		}
+		if request.ParentUserID != nil && *request.ParentUserID != current.ParentUserID {
+			if err := model.SetAccountParentTx(tx, current, *request.ParentUserID); err != nil {
+				return err
+			}
+			auditParams["parent_user_id"] = *request.ParentUserID
+		}
 		if err := updatedUser.EditWithTx(tx, updatePassword); err != nil {
 			return err
 		}
@@ -938,16 +998,18 @@ func DeleteUser(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
-	myRole := c.GetInt("role")
-	if myRole <= originUser.Role {
-		common.ApiErrorI18n(c, i18n.MsgUserNoPermissionHigherLevel)
+	if originUser.Role == common.RoleRootUser {
+		common.ApiErrorI18n(c, i18n.MsgUserCannotDeleteRootUser)
+		return
+	}
+	if !canManageTargetAccount(c, originUser.Id) {
 		return
 	}
 	authorization := requireAdminUserProof(c, service.VerificationScopeAdminUserDelete, service.AdminUserContext{UserID: originUser.Id})
 	if authorization == nil {
 		return
 	}
-	revokedAccessTokens, err := model.HardDeleteUserById(id)
+	revokedAccessTokens, err := originUser.HardDelete(c.GetInt("id"))
 	if err != nil {
 		common.ApiError(c, err)
 		return
@@ -1010,16 +1072,15 @@ func CreateUser(c *gin.Context) {
 		common.ApiErrorI18n(c, i18n.MsgUserInputInvalid, map[string]any{"Error": err.Error()})
 		return
 	}
-	if !common.IsValidateRole(user.Role) {
+	if user.Role != common.RoleCommonUser && user.Role != common.RoleAdminUser {
 		common.ApiErrorI18n(c, i18n.MsgInvalidParams)
 		return
 	}
 	if user.DisplayName == "" {
 		user.DisplayName = user.Username
 	}
-	myRole := c.GetInt("role")
-	if user.Role >= myRole {
-		common.ApiErrorI18n(c, i18n.MsgUserCannotCreateHigherLevel)
+	if c.GetInt("role") != common.RoleRootUser && user.AdminPermissions != nil {
+		common.ApiError(c, model.ErrAccountManagementDenied)
 		return
 	}
 	auditParams := map[string]any{"role": user.Role}
@@ -1033,16 +1094,15 @@ func CreateUser(c *gin.Context) {
 	}
 	// Even for admin users, we cannot fully trust them!
 	cleanUser := model.User{
-		Username:    user.Username,
-		Password:    user.Password,
-		DisplayName: user.DisplayName,
-		Role:        user.Role, // 保持管理员设置的角色
+		Username:         user.Username,
+		Password:         user.Password,
+		DisplayName:      user.DisplayName,
+		Role:             user.Role, // 保持管理员设置的角色
+		ParentUserID:     user.ParentUserID,
+		OrganizationName: strings.TrimSpace(user.OrganizationName),
 	}
 	authzTouched := false
-	if err := model.DB.Transaction(func(tx *gorm.DB) error {
-		if err := cleanUser.InsertWithTx(tx, 0); err != nil {
-			return err
-		}
+	if err := model.CreateManagedAccount(c.GetInt("id"), &cleanUser, func(tx *gorm.DB) error {
 		touched, err := updateAdminPermissionsForUserInTx(c, tx, cleanUser.Id, cleanUser.Role, user.AdminPermissions)
 		authzTouched = touched
 		return err
@@ -1059,6 +1119,7 @@ func CreateUser(c *gin.Context) {
 	cleanUser.FinishInsert(0)
 
 	auditParams["username"] = cleanUser.Username
+	auditParams["parent_user_id"] = cleanUser.ParentUserID
 	recordManageAuditFor(c, cleanUser.Id, "user.create", auditParams)
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
@@ -1084,10 +1145,11 @@ func updateAdminPermissionsForUserInTx(c *gin.Context, tx *gorm.DB, userID int, 
 }
 
 type ManageRequest struct {
-	Id     int    `json:"id"`
-	Action string `json:"action"`
-	Value  int    `json:"value"`
-	Mode   string `json:"mode"`
+	Id        int    `json:"id"`
+	Action    string `json:"action"`
+	Value     int    `json:"value"`
+	Mode      string `json:"mode"`
+	RequestID string `json:"request_id"`
 }
 
 // ManageUser Only admin user can do this
@@ -1107,14 +1169,12 @@ func ManageUser(c *gin.Context) {
 		Id: req.Id,
 	}
 	// Fill attributes
-	model.DB.Unscoped().Where(&user).First(&user)
-	if user.Id == 0 {
+	if err := model.DB.Unscoped().Where("id = ?", req.Id).First(&user).Error; err != nil {
 		common.ApiErrorI18n(c, i18n.MsgUserNotExists)
 		return
 	}
 	myRole := c.GetInt("role")
-	if !canManageTargetRole(myRole, user.Role) {
-		common.ApiErrorI18n(c, i18n.MsgUserNoPermissionHigherLevel)
+	if !canManageTargetAccount(c, user.Id) {
 		return
 	}
 	switch req.Action {
@@ -1135,7 +1195,7 @@ func ManageUser(c *gin.Context) {
 		if authorization == nil {
 			return
 		}
-		revokedAccessTokens, err := user.Delete()
+		revokedAccessTokens, err := user.Delete(c.GetInt("id"))
 		if err != nil {
 			c.JSON(http.StatusOK, gin.H{
 				"success": false,
@@ -1161,7 +1221,7 @@ func ManageUser(c *gin.Context) {
 		})
 		return
 	case "promote":
-		if myRole != common.RoleRootUser {
+		if myRole != common.RoleRootUser && myRole != common.RoleAdminUser {
 			common.ApiErrorI18n(c, i18n.MsgUserAdminCannotPromote)
 			return
 		}
@@ -1189,30 +1249,53 @@ func ManageUser(c *gin.Context) {
 	if authorization == nil {
 		return
 	}
-	if req.Action == "demote" {
-		if err := model.DB.Transaction(func(tx *gorm.DB) error {
-			if err := user.UpdateWithTx(tx, false); err != nil {
+	previousAuthVersion := user.AuthVersion
+	if err := model.WithManagedAccountTx(c.GetInt("id"), user.Id, func(tx *gorm.DB, operator, current *model.User) error {
+		if current.DeletedAt.Valid || current.Role == common.RoleRootUser {
+			return model.ErrAccountManagementDenied
+		}
+		previousAuthVersion = current.AuthVersion
+		user = *current
+		switch req.Action {
+		case "enable":
+			user.Status = common.UserStatusEnabled
+		case "disable":
+			user.Status = common.UserStatusDisabled
+		case "promote":
+			user.Role = common.RoleAdminUser
+		case "demote":
+			if err := model.RequireAccountWithoutChildrenTx(tx, user.Id); err != nil {
 				return err
 			}
-			return authz.ClearUserAuthorizationInTx(tx, user.Id)
-		}); err != nil {
-			common.ApiError(c, err)
-			return
+			user.Role = common.RoleCommonUser
 		}
+		if err := user.UpdateWithTx(tx, false); err != nil {
+			return err
+		}
+		if req.Action == "demote" {
+			return authz.ClearUserAuthorizationInTx(tx, user.Id)
+		}
+		return nil
+	}); err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	if req.Action == "demote" {
 		if err := authz.ReloadPolicy(); err != nil {
 			common.ApiError(c, err)
 			return
 		}
-		if err := model.PublishUserAuthCache(user.Id); err != nil {
-			common.ApiError(c, err)
-			return
+	}
+	if err := model.PublishUserAuthCache(user.Id); err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	if user.AuthVersion > previousAuthVersion {
+		reason := "user_security_changed"
+		if req.Action == "demote" {
+			reason = "admin_demote"
 		}
-		if _, err := model.RevokeAllUserSessions(user.Id, "admin_demote"); err != nil {
-			common.ApiError(c, err)
-			return
-		}
-	} else {
-		if err := user.Update(false); err != nil {
+		if _, err := model.RevokeAllUserSessions(user.Id, reason); err != nil {
 			common.ApiError(c, err)
 			return
 		}
@@ -1424,7 +1507,7 @@ func UpdateUserSetting(c *gin.Context) {
 	}
 	existingSettings := user.GetSetting()
 	upstreamModelUpdateNotifyEnabled := existingSettings.UpstreamModelUpdateNotifyEnabled
-	if user.Role >= common.RoleAdminUser && req.UpstreamModelUpdateNotifyEnabled != nil {
+	if user.Role == common.RoleRootUser && req.UpstreamModelUpdateNotifyEnabled != nil {
 		upstreamModelUpdateNotifyEnabled = *req.UpstreamModelUpdateNotifyEnabled
 	}
 
