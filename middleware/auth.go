@@ -58,7 +58,7 @@ func authHelper(c *gin.Context, minRole int) {
 		writeDashboardAuthError(c, err)
 		return
 	}
-	if user.Status != common.UserStatusEnabled {
+	if user.Status != common.UserStatusEnabled || (user.Role == common.RoleRootUser && user.SiteID != 0) {
 		c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"success": false, "code": "AUTH_USER_DISABLED", "message": common.TranslateMessage(c, i18n.MsgAuthUserBanned)})
 		return
 	}
@@ -136,6 +136,12 @@ func UserAuth() func(c *gin.Context) {
 }
 
 func AdminAuth() func(c *gin.Context) {
+	// Platform administration is reserved for the operator. Organization
+	// administrators enter only the explicitly scoped account-management API.
+	return RootAuth()
+}
+
+func AccountManagementAuth() func(c *gin.Context) {
 	return func(c *gin.Context) {
 		authHelper(c, common.RoleAdminUser)
 	}
@@ -143,6 +149,10 @@ func AdminAuth() func(c *gin.Context) {
 
 func RootAuth() func(c *gin.Context) {
 	return func(c *gin.Context) {
+		if GetRequestSiteID(c) != 0 {
+			writeSiteError(c, http.StatusForbidden, "SITE_MAIN_REQUIRED")
+			return
+		}
 		authHelper(c, common.RoleRootUser)
 	}
 }
@@ -164,6 +174,7 @@ func GetSessionAuthIdentity(c *gin.Context) (service.AuthIdentity, bool) {
 	identity, ok := GetAuthIdentity(c)
 	if !ok {
 		identity = service.AuthIdentity{
+			SiteID:          c.GetInt("site_id"),
 			UserID:          c.GetInt("id"),
 			SessionID:       c.GetString("session_id"),
 			UserAuthVersion: c.GetInt64("auth_version"),
@@ -216,6 +227,9 @@ func classifyDashboardCredential(c *gin.Context) (*model.UserBase, service.AuthI
 		if err != nil {
 			return nil, service.AuthIdentity{}, dashboardCredentialInternal, err
 		}
+		if !requestUserSiteMatches(c, user.SiteID) || identity.SiteID != user.SiteID {
+			return nil, service.AuthIdentity{}, dashboardCredentialInternal, service.ErrAuthTokenInvalid
+		}
 		return user, identity, dashboardCredentialInternal, nil
 	}
 	lookup := lookupAccessToken(c, raw)
@@ -231,7 +245,10 @@ func classifyDashboardCredential(c *gin.Context) (*model.UserBase, service.AuthI
 	if lookup.user == nil {
 		return nil, service.AuthIdentity{}, dashboardCredentialUnmatched, nil
 	}
-	return lookup.user, service.AuthIdentity{UserID: lookup.user.Id, UserAuthVersion: lookup.user.AuthVersion}, dashboardCredentialPAT, nil
+	if !requestUserSiteMatches(c, lookup.user.SiteID) {
+		return nil, service.AuthIdentity{}, dashboardCredentialPAT, service.ErrAuthTokenInvalid
+	}
+	return lookup.user, service.AuthIdentity{SiteID: lookup.user.SiteID, UserID: lookup.user.Id, UserAuthVersion: lookup.user.AuthVersion}, dashboardCredentialPAT, nil
 }
 
 // accessTokenLookup is the per-request result of resolving an opaque dashboard
@@ -328,6 +345,7 @@ func setAccessTokenContext(c *gin.Context, lookup *accessTokenLookup) {
 	c.Set("access_token_id", lookup.token.Id)
 	c.Set("access_token_scopes", lookup.token.GetScopes())
 	c.Set(accessTokenIdentityContextKey, service.AuthIdentity{
+		SiteID:          lookup.user.SiteID,
 		UserID:          lookup.user.Id,
 		SessionID:       model.AccessTokenSessionID(lookup.token.Id),
 		UserAuthVersion: lookup.user.AuthVersion,
@@ -435,6 +453,10 @@ func TokenOrUserAuth() func(c *gin.Context) {
 				writeDashboardAuthError(c, err)
 				return
 			}
+			if !requestUserSiteMatches(c, user.SiteID) {
+				writeDashboardAuthError(c, service.ErrAuthTokenInvalid)
+				return
+			}
 			setDashboardAuthContext(c, user, identity, false)
 			c.Next()
 			return
@@ -505,7 +527,7 @@ func TokenAuthReadOnly() func(c *gin.Context) {
 			c.Abort()
 			return
 		}
-		if userCache.Status != common.UserStatusEnabled {
+		if userCache.Status != common.UserStatusEnabled || !requestUserSiteMatches(c, userCache.SiteID) {
 			c.JSON(http.StatusForbidden, gin.H{
 				"success": false,
 				"message": common.TranslateMessage(c, i18n.MsgAuthUserBanned),
@@ -584,63 +606,72 @@ func TokenAuth() func(c *gin.Context) {
 			return
 		}
 
-		allowIps := token.GetIpLimits()
-		if len(allowIps) > 0 {
-			clientIp := c.ClientIP()
-			logger.LogDebug(c, "Token has IP restrictions, checking client IP %s", clientIp)
-			ip := net.ParseIP(clientIp)
-			if ip == nil {
-				abortWithOpenAiMessage(c, http.StatusForbidden, "无法解析客户端 IP 地址")
-				return
-			}
-			if common.IsIpInCIDRList(ip, allowIps) == false {
-				abortWithOpenAiMessage(c, http.StatusForbidden, "您的 IP 不在令牌允许访问的列表中", types.ErrorCodeAccessDenied)
-				return
-			}
-			logger.LogDebug(c, "Client IP %s passed the token IP restrictions check", clientIp)
-		}
-
-		userCache, err := model.GetUserCache(token.UserId)
-		if err != nil {
-			common.SysLog(fmt.Sprintf("TokenAuth GetUserCache error for user %d: %v", token.UserId, err))
-			abortWithOpenAiMessage(c, http.StatusInternalServerError,
-				common.TranslateMessage(c, i18n.MsgDatabaseError))
-			return
-		}
-		userEnabled := userCache.Status == common.UserStatusEnabled
-		if !userEnabled {
-			abortWithOpenAiMessage(c, http.StatusForbidden, common.TranslateMessage(c, i18n.MsgAuthUserBanned))
-			return
-		}
-
-		userCache.WriteContext(c)
-
-		userGroup := userCache.Group
-		tokenGroup := token.Group
-		if tokenGroup != "" {
-			// check common.UserUsableGroups[userGroup]
-			if _, ok := service.GetUserUsableGroups(userGroup)[tokenGroup]; !ok {
-				abortWithOpenAiMessage(c, http.StatusForbidden, fmt.Sprintf("无权访问 %s 分组", tokenGroup))
-				return
-			}
-			// check group in common.GroupRatio
-			if !ratio_setting.ContainsGroupRatio(tokenGroup) {
-				if tokenGroup != "auto" {
-					abortWithOpenAiMessage(c, http.StatusForbidden, fmt.Sprintf("分组 %s 已被弃用", tokenGroup))
-					return
-				}
-			}
-			userGroup = tokenGroup
-		}
-		common.SetContextKey(c, constant.ContextKeyUsingGroup, userGroup)
-
-		err = SetupContextForToken(c, token, parts...)
-		if err != nil {
+		if !authorizeRelayToken(c, token, parts...) {
 			return
 		}
 		c.Set(agentModelTokenIdentityContextKey, model.NewAgentModelTokenIdentity(token, key, c.ClientIP()))
 		c.Next()
 	}
+}
+
+// authorizeRelayToken shares IP, user, group and token policy checks between
+// secret-key authentication and the session-owned personal-token bridge.
+func authorizeRelayToken(c *gin.Context, token *model.Token, parts ...string) bool {
+	allowIps := token.GetIpLimits()
+	if len(allowIps) > 0 {
+		clientIp := c.ClientIP()
+		logger.LogDebug(c, "Token has IP restrictions, checking client IP %s", clientIp)
+		ip := net.ParseIP(clientIp)
+		if ip == nil {
+			abortWithOpenAiMessage(c, http.StatusForbidden, "无法解析客户端 IP 地址")
+			return false
+		}
+		if common.IsIpInCIDRList(ip, allowIps) == false {
+			abortWithOpenAiMessage(c, http.StatusForbidden, "您的 IP 不在令牌允许访问的列表中", types.ErrorCodeAccessDenied)
+			return false
+		}
+		logger.LogDebug(c, "Client IP %s passed the token IP restrictions check", clientIp)
+	}
+
+	userCache, err := model.GetUserCache(token.UserId)
+	if err != nil {
+		common.SysLog(fmt.Sprintf("TokenAuth GetUserCache error for user %d: %v", token.UserId, err))
+		abortWithOpenAiMessage(c, http.StatusInternalServerError,
+			common.TranslateMessage(c, i18n.MsgDatabaseError))
+		return false
+	}
+	userEnabled := userCache.Status == common.UserStatusEnabled && requestUserSiteMatches(c, userCache.SiteID)
+	if !userEnabled {
+		abortWithOpenAiMessage(c, http.StatusForbidden, common.TranslateMessage(c, i18n.MsgAuthUserBanned))
+		return false
+	}
+
+	userCache.WriteContext(c)
+
+	userGroup := userCache.Group
+	tokenGroup := token.Group
+	if tokenGroup != "" {
+		// check common.UserUsableGroups[userGroup]
+		if _, ok := service.GetUserUsableGroups(userGroup)[tokenGroup]; !ok {
+			abortWithOpenAiMessage(c, http.StatusForbidden, fmt.Sprintf("无权访问 %s 分组", tokenGroup))
+			return false
+		}
+		// check group in common.GroupRatio
+		if !ratio_setting.ContainsGroupRatio(tokenGroup) {
+			if tokenGroup != "auto" {
+				abortWithOpenAiMessage(c, http.StatusForbidden, fmt.Sprintf("分组 %s 已被弃用", tokenGroup))
+				return false
+			}
+		}
+		userGroup = tokenGroup
+	}
+	common.SetContextKey(c, constant.ContextKeyUsingGroup, userGroup)
+
+	err = SetupContextForToken(c, token, parts...)
+	if err != nil {
+		return false
+	}
+	return true
 }
 
 func applyWebSocketSubprotocolAuthorization(header http.Header) bool {
