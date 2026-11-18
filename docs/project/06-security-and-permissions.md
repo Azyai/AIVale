@@ -1,5 +1,91 @@
 # 06 安全认证与权限规范
 
+## 2026-11-17 平台权限与组织管理边界
+
+role=100 独享平台配置、渠道、模型、审计全局视图和跨组织管理。role=10 仅为组织管理员，通过账户祖先关系管理后代；旧 Casbin 授权和旧 PAT 不能恢复其全平台权限。模型令牌仍不提供管理权限。账户列表、搜索、详情及所有管理写入都检查归属，写事务和幂等重放重新读取当前角色、状态及组织关系。
+
+组织管理员不能设置下级的计价分组、平台权限矩阵或任意上级，不能管理自身、祖先或其他组织。创建下级管理员、改密、角色/状态变更、删除、移组继续使用现有二次验证；会话与授权版本撤销逻辑保留。资金分配/回收要求真实数据库余额、持久幂等身份及原子收据，非 root 只允许在本人钱包与当前后代钱包之间等额划转。回收可以针对已停用但未删除的下级，不能超过其当前可用余额，操作者仍必须启用。下级的流水和消费日志不包含上级私人余额；平台全局流水只向 root 开放。
+
+历史权益核算接口仅允许 root，模型事务再次验证操作者；订阅、订单及团队余额的收款账户由历史收据固定，不接受客户端另指定收款人。唯一需要显式指定原付款人的情况是缺少冻结付款团队的旧任务，必须待任务终态后由 root 核实，金额不超过原预扣且同事务锁定任务，不能从当前 Token 归属猜测。审核未知权益时不把支付金额或可变套餐配置当作已购买额度。按 [OWASP ASVS 5.0.0](https://owasp.org/www-project-application-security-verification-standard/)、[Authorization](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html)、[Authentication](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html) 和 [Session Management](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html) 复核最小权限、逐请求对象授权和既有二次验证边界；本次不是全站 ASVS 认证。
+
+## 资源公开范围与使用授权
+
+资源创建、修改和删除仅接受现有有效管理会话；管理员身份不自动取得其他人的个人资源编辑权。客户端不能指定官方来源、作者、所有者、版本或内部Tool快照。更新/删除须提交expected_revision；服务端同时检查当前会话、归属和资源状态。默认私有，公开操作在界面明确展示完整正文向所有人开放的范围。
+
+公共端点永不返回私有条目；可用目录只包含官方、公开以及本人有权使用的私有条目，团队工作区排除个人私有资源。Agent/工作流不得通过发布快照绕过即时授权，模型代理与工具节点执行前重新检查。公开后已被合法读取或复制的内容无法追回，历史记录也不会因资源撤回而被改写。
+
+上传内容作为惰性数据处理：Skill是有界指令；Tool只能组合白名单内置文本操作；MCP只接受无凭据HTTPS连接模板，不允许命令、环境变量、认证字段或任意执行代码。MCP连接凭据沿用工作区凭据管理。输入严格解析，拒绝未知字段、非法UTF-8、NUL及越界正文；前端以文本呈现，避免将用户正文作为HTML执行。
+
+## 2026-11-16 数据集访问与上传
+
+数据集管理仅接受既有真实管理会话，模型令牌不得读取资产正文。每次列表/详情/版本/下载检查workspace:read，写事务重查agent:write及用户、成员、团队和工作区状态；跨工作区版本ID不可复用。控制器限制请求长度、字段/文件数量、JSON与multipart格式，解析器拒绝非法UTF-8、原始NUL、路径文件名、不支持格式、坏CSV/重复JSON键和超限记录。原文仅在主库内有界保存，无任意本机文件读取、服务器URL抓取或压缩包解压。
+
+所有资产JSON及下载使用no-store；下载为attachment并设置nosniff。前端使用React转义，预览不是可执行HTML，导出保留原始文件字节。创建/上传幂等键按用户和工作区隔离，读取或重试不放松当前授权；权限刷新失败隐藏旧正文并保留本会话输入以供恢复，退出/换用户取消请求。复用既有会话安全，不更改登录/令牌协议，不声明全站ASVS认证。
+
+## 2026-11-16 工作流人工审核节点
+
+新增 POST /api/agent-platform/workspaces/{workspace_id}/workflow-runs/{workflow_run_id}/review。当前管理会话、工作区写权限、发起人归属及原始执行会话均由后端验证。决定绑定运行/节点与待审核原文的 SHA-256；同决定返回原回执，冲突决定拒绝，取消或过期不可恢复。短事务锁定现有事实并保存决定，不在事务内调模型。原文从冻结图和已完成上游结果重建，state_json 仅增加摘要、决定和时间，无SQL表结构变更。此审核不授权MCP调用。
+
+交互参考[Dify Human Input](https://dify.ai/blog/the-human-input-node-bringing-human-judgment-into-automated-workflows)的暂停、查看和选择流程；本轮是发起人审核的有界实现，不包含邮件审批、转交或编辑后续写。安全设计按[OWASP ASVS 5.0.0](https://asvs.owasp.org/)、[Authorization Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html)、[Authentication](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html)和[Session Management](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html)复核逐请求授权、对象归属、会话撤销与重放边界；不宣称完整ASVS认证。
+
+## 2026-11-16 独立智能体指令 Skills（首批内置技能历史记录）
+
+本节保留首次交付时的范围与记录。当前资源来源与使用授权以本文开头的资源章节为准；指令 Skill 选择现已包含官方资源与当前有权使用的个人上传资源。
+
+智能体编辑器新增可搜索的指令技能选择器：每个智能体最多选择4个内置技能，可预览完整内容、查看已选版本、移除或显式采用资源库新版本。技能名称与简介用于选择，完整指令仅在编辑权限页面按需展开；支持中文/英文、窄屏和明暗主题。选中技能参与未保存状态、保存回执核验和版本差异对比，失去权限或保存中不能编辑。新建和已有智能体均使用同一编辑器。
+
+AgentConfig新增可选instruction_skills。ID选择由服务器按内置目录展开为id/version/name/instruction快照，保存与发布校验完整快照和当前目录完全一致；拒绝重复ID、未知技能、部分字段、伪造内容和超限。最多4个技能，基础指令与技能合计32KiB UTF-8，完整配置仍受60KiB限制。保留skill_bindings/tool_bindings的既有空数组限制；指令技能不赋予工具、MCP或联网权限，不增加模型调用次数。
+
+调试、发布版本与工作流执行均在原有单次模型请求中使用技能；发布版本冻结内容，读取历史配置与运行不依赖当前技能目录。修改新草稿不会改变旧版本。工作流继承智能体技能，节点再次选择同一ID时保留继承版本并去重，其他节点技能仍按既有规则追加。恢复旧版本后如技能目录已经变化，编辑器要求查看新内容后再保存或发布，不隐式替换历史行为。
+
+验收：157项前端测试、完整配置单元套件、公开契约验证、typecheck、定向lint、生产构建、Go vet/build通过。`python .agents/agent-platform/database/studio.py --engine all`在sqlite 3.50.4、mysql 26.7.0、postgresql 18.6的fresh/upgrade路径通过，包含九项非执行前置与Studio阶段，冻结源代码未变化，自建数据库服务正常关闭。新增HTTP保存、调试、发布、草稿移除技能、旧版运行、幂等重放、工作流继承去重、模型令牌拒绝读取编辑内容及伪造快照拒绝；每个历史场景的3次本机模型请求对应3条既有500额度消费记录，无额外重复请求。首次组合验收因新旧夹具共用模型名导致请求落到其他本机服务而失败；修正为独立模型名后完整重跑通过，保留失败原始日志。六项证据校验拒绝缺标记、错误类型、失败、跳过、错引擎。
+
+应用继续使用远端MySQL `new-api`，无SQL表结构变化、远端测试库或测试数据导入。更新本地3000/3001预览二进制并核对HTML及静态资源，保持既有runtime_ready状态。实际UI组件经桌面/390px手机、中文/英文、明暗主题与选择反馈验证；本次未进行远端登录后的浏览器验收或外部付费模型调用。原始记录与截图只存ignored `.local-tests/agent-platform/studio/agent-skills-*`及本次delivery目录，测试源码仍留本地。
+
+这项能力是有界的内置指令技能；独立RAG知识库、工作流自动MCP调用、动态Supervisor和逐token工作流流式输出仍在后续计划中。
+
+## 2026-11-16 工作流输入变量与答案模板
+
+Agent、router、tool、join和output节点支持可选input_template；默认沿用自动合并上游结果，工具继续兼容固定tool_input，二者不可同时设置。配置面板统一输入方式，按上游节点名称搜索变量并插入光标位置，可明确选择允许跳过的分支留空。答案模板支持组合原始任务、祖先节点结果和Markdown排版，编辑纳入已有撤销/重做；连接变化导致引用失效时定位提示，未完成语法可保存草稿，发布由服务器严格检查。
+
+仅支持`{{input}}`、`{{nodes.ID.output}}`和`{{nodes.ID.output?}}`文本替换；最多64次引用，模板与渲染结果各32KiB UTF-8。来源必须是当前图的祖先节点，数据只来自当前运行；问号只允许已明确skipped的来源留空，未完成/缺失结果不能当空值继续，成功的空输出有效。替换值不二次求值，无表达式、脚本、文件或密钥访问。Agent保留任务指令和router格式要求，自定义模板替换自动组装的数据部分。输入失败终止节点及后继，尚未创建的模型Run不调度、不计费；既有调用账务沿用原规则。
+
+发布版本冻结模板，修改新草稿/重新发布不改变旧Run答案。读取用不可变图与持久化结果重建相同答案，Run图不回显作者模板或Task。现有JSON字段承载可选配置，本轮无SQL表/列迁移、无远端数据导入。应用仍连接远端MySQL `new-api`，自动化测试全部位于本地隔离数据库。
+
+验收：150项前端用例、typecheck、定向lint、生产构建和Go vet/build通过；`python .agents/agent-platform/database/studio.py --engine all`在sqlite 3.50.4、mysql 26.7.0、postgresql 18.6的fresh/upgrade路径通过，保留九项前置与Studio阶段及本机模拟上游，冻结输入未改变，正常关闭自建服务。覆盖模型输入精确映射、实际路由跳过可选变量、工具链/最终模板、历史冻结、重放、越界发布拒绝、渲染超限在模型准入前停止；六项原始证据验证拒绝缺标记/错误类型/失败/跳过/错引擎。首次独立SQLite并行用例曾出现内部错误并失败，随后同一生产代码的独立用例和完整矩阵通过；保留原始失败日志，不将其解释为已定位的生产修复。
+
+桌面与390px手机、中文/英文、明暗主题、变量搜索/插入/焦点和横向溢出经隔离生产组件验收；不将组件夹具当成远端登录或真实模型调用验收。原始日志与截图仅位于ignored `.local-tests/agent-platform/studio/input-*`及本次delivery目录。未提高runtime_ready，不宣称支持最低数据库版本、任意表达式或完整Dify/n8n功能对等。独立RAG知识库、工作流自动MCP调用、动态Supervisor和逐token工作流流式输出仍为后续任务。
+
+交互参考：[n8n数据映射](https://docs.n8n.io/build/work-with-data/reference-data/use-the-ui-mapper.md)、[Dify模板节点](https://docs.dify.ai/en/cloud/use-dify/nodes/template)；本实现是有界文本替换，不支持Jinja2。
+
+## 2026-11-16 工作流方案审阅与编辑恢复
+
+生成工作流现在先保留待审阅方案，展示当前/方案节点与连接数量、方案画布、任务内容、智能体发布版本和下一步连接；只有显式应用才替换编辑草稿，不自动保存、发布或执行。规划时冻结可选智能体目录，后续搜索不影响生成结果校验；重复完成收据不重复应用，待审阅方案纳入离开页面提醒。
+
+编辑器新增最多50步会话内撤销/重做，覆盖名称、节点、配置、连接与应用方案；连续输入/拖动合并为一次编辑，保存更新干净基线并保留恢复能力。快捷键保留输入框的原生撤销，权限暂失时禁用修改；删除或撤销掉选中节点后关闭其配置。私有编辑历史不写浏览器存储。连接检查提示缺少输入/输出、Agent版本、额度、工具、重复连接、环和非法路由标签，问题可定位到节点，未完成草稿仍可保存；这是编辑辅助，实际发布仍由服务端校验即时权限、模型、版本和预算。
+
+工具栏明确草稿保存状态与已发布版本，执行节点显示“查看结果”，方案审阅采用独立预览与可读步骤列表，支持手机、明暗主题与中英文。142项Agent/工作流回归通过，最终恢复边界另经8项定向测试与类型/lint/构建检查；浏览器在隔离组件页面检查桌面、390px手机、主题/语言、添加/撤销和方案详情，无横向溢出或错误日志。远端登录后的真实模型生成、保存与发布流程本轮未验收，不以隔离组件代替。原始证据仅存ignored `.local-tests/agent-platform/studio/workflow-authoring-*`。
+
+本轮仅改前端，不修改数据库结构、价格、权限或执行器，不导入测试数据，不重跑三库或提高runtime_ready。应用继续使用远端MySQL `new-api`，测试只在本地隔离环境。独立RAG知识库与工作流MCP节点仍按后续计划推进。
+
+## 2026-11-16 当前交付：远端应用、MCP单次调用与模型选择
+
+应用主库及日志库现已使用用户指定的远端MySQL `new-api`，本机3000/3001经固定目标SSH隧道接入。此节更新当前状态；下方历史段落中的“远端未连接”“MCP调用未实现”不再描述本次手动调用切片。自动化测试仅在本地独立隔离库运行，不创建远端测试库、不向应用库导入验收数据。
+
+模型选择已改为共享搜索弹窗，Agent编辑器和工作流节点复用。用户直接查看模型名称与目录简介，按名称/简介即时搜索，点击即回填；内部自动加载API分页，工作流就绪判断也使用完整授权目录。可选与其他模型分开展示，缺计费、专用非文本模型及兼容路由缺失有各自提示，不再统一标为“不可使用”。API-029新增有界纯文本description和安全原因码，旧unavailable仍可解析；模型目录简介缺失时明确提示未填写，不编造厂商、能力或上下文长度。保存及运行仍重验权限、精确模型名计费与选用AIToken Key，不放宽余额/计费边界。远端只读诊断发现13个已接通文本路由的模型没有该名称下的计费配置，另有1个专用重排序模型；未修改任何计费价格或调用模型供应商。
+
+资源库已采用分类引导、名称搜索、资源卡片与详情布局，支持桌面与移动端。旧“Agent智能调度”产品路径进入公开资源库，不再因工作台执行就绪开关而不可访问；目录模板仍不等于服务已安装或已授权。
+
+MCP已接通团队管理员人工确认的真实单次tools/call：连接/工具revision、schema_hash与精确参数绑定确认，受理和发出前重验会话、权限、启用状态及凭据。持久ag_mcp_calls记录调用摘要、单次dispatch和结果，不保存原始参数或秘密；相同意图幂等复用收据，不自动重放POST。网络在SQL事务外，每工作区最多4个未过期调用；20秒协议操作/30秒持久截止，未发出即过期为failed，已发出不确定为unknown，迟到结果不能覆盖，读历史不触发执行。官方Go SDK v1.8.0使用Streamable HTTP；输入Schema按精确JSON数值校验，禁止外部引用加载并限制数值复杂度；文本和结构化对象均有上限，秘密反射结果被丢弃。不产生AIToken模型调用或账务。个人MCP、Agent自动选MCP工具及工作流MCP节点仍待后续接入，P04-T05/T08整体不标完成。
+
+远端更新前已有可验证一致备份；只新增22张缺失Agent表和5个缺失功能选项，既有表结构不改，不覆盖账号、渠道、钱包或原记录。迁移前后保留40张业务表6360条原记录；原system_instances心跳单独排除，未使用其活动字段证明业务保留。后续复核发现渠道used_quota、用户request_count/last_login_at、订阅重置时间及进程心跳有正常运行字段变化；列级对照未发现渠道配置、账号字段或订阅配置被覆盖，初次迁移保留证明与后续活动观察分开保存，不声明运行数据永远不变。后续启动继续沿用独立进程所有权、私有DPAPI配置和127.0.0.1监听。worker和mcp已启用，runtime_ready仍为false。仅批准公开DeepWiki出站；已通过生产connector真实读取公开modelcontextprotocol/go-sdk文档目录一次，未用密钥、应用库或模型计费。远端管理登录后的MCP浏览器全流程尚未验收，不能以公开connector调用代替。
+
+本次最终冻结输入在mysql 26.7.0、sqlite 3.50.4、postgresql 18.6的fresh/upgrade均通过13阶段验收，包含鉴权、目录、配置、凭据、MCP发现与调用；各引擎无失败/跳过，现有记录及日志保留、重复/并发不重放、秘密保护和可控时钟恢复以原始Go事件核验。不是最低支持版本或真实进程终止认证。复现入口：`python .agents/agent-platform/database/invocation.py --engine all`，只创建本地隔离环境；本地测试源按项目约定ignored，缺少它们的新克隆不能声称测试通过。证据目录：`.local-tests/agent-platform/delivery/mcp-invocation-20261115-155946-7cf8b5a8/`。模型目录HTTP接口另在三库fresh/upgrade执行了具体原因码、目录简介、分页与即时鉴权断言，三个独立model-picker验收目录保存原始记录。MCP前端整合184项、模型与工作流相关135项分别通过，不把重叠测试相加；最终UI定向检查、类型、lint、生产构建与Go build/vet通过。模型弹窗在隔离组件页面核验桌面/390手机、简介搜索、选择回填和键盘返回焦点，尚不声称已验证远端登录后的完整编辑保存。
+
+## 2026-11-15 个人执行与工作流画布增量
+
+所有新增管理接口沿用有效 Bearer 管理会话，拒绝 PAT 和模型 Key；个人资源只认 owner，平台管理员不可越权读取。读取和准入再次验证实时身份，Key 目录不授予执行权限，不返回 Key 内容。根执行固定付款 Key；节点只接受工作区合法固定 Agent 版本，模型覆盖发布前重验配置和策略。前端按会话隔离/清理缓存，不自动重放失败 POST。按 OWASP ASVS 5.0.0 与 Authentication、Session Management、Authorization Cheat Sheets 检查访问控制、会话失效、横向越权和秘密不出日志；测试覆盖本次受影响控制，不声称完成整个 ASVS 认证。
+
 ## 1. 信任边界与实施状态
 
 本文落实开发计划第 4、8、9 章的认证、租户权限、凭据、网络与审计要求。涉及安全的代码变更必须先阅读仓库 `AGENTS.md` 及适用领域规则，再核对其要求的当前稳定 OWASP ASVS 和对应 Cheat Sheets；记录实际适用版本、要求及验证，不以本文宣称系统已经合规。
@@ -126,6 +212,22 @@ P01-T07 续发是新权限意图：重新检查 Key 控制权、持有人、角�
 - 轮换保留凭据引用及版本关系，不覆盖历史审计；并发 OAuth refresh 使用锁或版本比较，避免互相覆盖刷新令牌。
 - OAuth 连接绑定发起用户、Workspace、state 和重定向 URI，按协议需要使用 PKCE；不向第三方透传平台 Token。
 - 撤销优先于版本快照，删除密文按引用和留存策略执行；备份恢复须具备相应密钥版本的受控恢复流程。
+
+### P04-T01 已实现的凭据边界
+
+API-077至081复用显式Bearer管理会话及当前工作区管理员权限。PAT、模型Token、Cookie降级和developer/operator/viewer不能管理秘密；每次在短事务内锁定并复查用户、会话、Team、工作区及成员。列表和撤销允许清理suspended工作区，其余操作要求active。跨工作区404、角色不足403、会话失效401，响应no-store。当前交付后台API；管理页面与远程MCP连接后续接入。
+
+`AGENT_CREDENTIAL_KEYRING_FILE`指向部署侧只读Secret文件，格式为`{"active_key_id":"版本标识","keys":{"版本标识":"32字节随机主密钥的标准Base64"}}`。最多16个版本，标识为1–64位ASCII字母/数字/点/下划线/连字符；重复键、未知字段、错误长度或缺少当前版本均拒绝。格式说明不是可运行默认密钥。部署限制文件仅服务账户可读，并在密文备份之外受控保存旧主密钥，不写入仓库、Option、日志或业务库。
+
+独立vault持有密钥，通过HKDF-SHA256派生不同用途的AES-256和HMAC密钥；Go标准库AES-GCM随机nonce封装绑定Team、Workspace、凭据ID、kind、主密钥版本及secret_version，调换归属、行或版本不能解密。明文至多12000 UTF-8字节、密文至多16KiB；拒绝控制字符、空白和掩码占位。display_hint固定为掩码，不暴露实际长度、尾缀或普通秘密哈希。单个主密钥版本跨实例累计加密量须按库约定低于2^32并提前轮换；本批没有KMS/HSM或跨实例密钥用量计数。
+
+缺钥时可列表和撤销，秘密创建、轮换及使用拒绝。启动时MCP已启用却缺钥，或显式配置了坏文件，API初始化失败。配置按进程启动加载；新active_key_id仅影响新建/轮换，旧密文仍按原版本解密，不自动热加载或重封装。移除旧钥前须完成受控迁移及保留期检查，否则旧密文和旧创建意图不能核验。
+
+创建使用持久化Idempotency-Key及独立派生HMAC摘要；重放重查当前权限、保留的摘要密钥、期限和原凭据未变的active revision，不能恢复旧版本。PATCH仅改名称和精确DNS白名单；轮换以revision和secret_version共同CAS并递增，竞争失败保留赢家。撤销保留密文，当前或紧邻前一revision的重复命令只读确认。OAuth目前仅是不透明载荷kind，不代表授权/刷新流程交付。
+
+没有HTTP明文读取接口。内部WithSecret仅允许当前管理员，核对状态、期限、精确主机后，在短事务内解密并记录使用，提交后调用受控回调，退出时尽力清零缓冲。SQL锁内不运行网络，回调异常固定脱敏；developer/operator/worker的MCP绑定使用仍待真实连接及运行事实授权。主机白名单不替代SSRF、DNS或实际连接校验。
+
+业务、版本、创建收据和schema_version=11的credential_audit同事务提交，仅记录主体/租户/工作区/凭据ID、修订与秘密版本、固定动作、原因摘要及请求ID；不记录名称、主机、密文、主密钥或原文。独立日志失败保留pending事实并幂等补投，拒绝审计不读body/query。实现参考[OWASP ASVS 5.0.0](https://asvs.owasp.org/)、[Authentication](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html)、[Session Management](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html)、[Authorization](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html)、[Cryptographic Storage](https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html)及[Key Management](https://cheatsheetseries.owasp.org/cheatsheets/Key_Management_Cheat_Sheet.html)，不宣称整个ASVS或硬件密钥管理认证通过。
 
 ## 6. 出站网络与 SSRF
 
@@ -261,3 +363,59 @@ v2执行摘要绑定会话SID/SessionVersion/UserAuthVersion，或原模型Token
 精确两个取消路径不受新建开关阻断，暂停工作区仍可按当前权限停止；归档或失权不借“清理”绕过对象授权。只接受reason字段，拒绝query、重复/未知字段、null和非法编码；原理由不进入事件、日志或审计。v10取消审计只保存摘要及引用，旧版本不因新增kind而接受新字段。收据不附内容、费用、lease或凭据，不将终态或可读性当作可执行权限。
 
 2026-11-11按官方稳定ASVS5.0.0复核8.1.1–8.1.2、8.2.1–8.2.3、8.3.1–8.3.2、8.4.1及7.2.1、7.4.1–7.4.2的本切片适用边界；本次沿用既有登录协议，不声明全站认证或部署TLS验收。取消的Context不能证明供应商未执行；可信收费收尾窗口不授予新的动作或重放许可，未知费用仍保留给核账。
+
+### P04-T01a 凭据前端边界（2026-11-14）
+
+页面复用现有管理Bearer会话传输，每次写前刷新并核对原user/session，关闭自动认证写重放；服务端P04-T01继续负责当前管理员、工作区、revision及状态检查。前端隐藏入口不构成授权。读取严格校验公开元数据及no-store/request_id收据，不接受secret等额外字段。秘密只进入原生password输入和当前异步请求，提交即清空输入，成功/关闭重置；不持久化到Web Storage/URL/全局store，也不使用会缓存variables的mutation保存秘密。JavaScript字符串依赖运行时回收，不宣称浏览器内存可被可靠零化。
+
+未知写结果禁止同表单再提交，明确要求先刷新核实；确定的冲突不覆盖赢家，失权卸载表单，缺少加密配置保持后端关闭。撤销说明不可恢复和在途请求影响，不虚构尚未接入的MCP引用统计。未实现OAuth授权流程，也未新增或改变站点认证/CSRF/来源策略。
+
+本轮查阅OWASP [Authentication](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html)、[Session Management](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html)及[Secrets Management](https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html)（2026-11-14）。只记录本切片的会话重查、不持久化服务秘密和错误去敏验证，不宣称完成完整OWASP/ASVS认证，也未引入新的二次认证协议。
+
+P03-T07b（2026-11-14）：使用页只请求Agent元数据，不请求draft/model-options；按新鲜会话和工作区信息控制操作，admin/developer/operator候选角色与现有RunCreate一致，viewer只读。服务端身份、资源、固定版本、资金Key、预算和模型授权保持逐请求检查；不以隐藏UI代替授权，也不声称模型永远不会透露提示词。已按OWASP Authorization Cheat Sheet复核默认拒绝、逐请求授权和服务端校验，回归覆盖无草稿读取、operator/viewer差异、身份切换及禁止未发布运行，不宣称全量ASVS认证。 3000/3001均已更新最终前端；3000 worker关闭，3001仅本机固定模板模型可执行。新增Run3/4各扣500测试quota，Team钱包/Key剩98000，个人钱包未扣；MCP/Skill/scripts/runtime_ready保持false。本轮无外部模型请求，未改生产Go/数据库或重跑三库。原始证据仅在ignored `.local-tests/agent-platform/agent-experience/`；详见主计划P03-T07b。
+
+P04-T02目录仓储延续当前会话验证和默认拒绝：每次以服务端AuthSessionIdentity锁定用户/会话/团队/工作区和当前成员，只允许活跃工作区mcp:manage管理员，跨工作区不可读写，撤权/会话撤销/工作区暂停立即生效。凭据引用只选元数据，同工作区、类型、精确主机和有效期必须匹配；成功发现记录凭据secret_version，旧发现不能越过旋转/撤销。工具描述和annotations均不授予权限，缺失/schema变化/endpoint变更失效且发布快照保留。JSON schema本地解析拒绝外部加载；结构合法URL不等于获准出站。本切片无新HTTP认证或CSRF入口，无外部网络请求，P04-T03实际DNS/dial/代理/重定向策略和T04连接器仍未完成。参照[OWASP ASVS 5.0.0](https://asvs.owasp.org/)、[Authentication](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html)、[Session Management](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html)的服务端会话有效性、资源范围和安全审计要求；已用真实三库覆盖当前角色降级、跨工作区、会话撤销、事务回滚和凭据撤销，不宣称完整ASVS认证。
+
+P04-T03的出站边界已按[OWASP SSRF Prevention](https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html)和[MCP安全指南](https://modelcontextprotocol.io/docs/2025-11-25/tutorials/security/security_best_practices)实现：精确部署允许列表、实际连接绑定批准DNS结果、全部重定向拒绝及安全TLS。特殊地址以[IANA IPv4](https://www.iana.org/assignments/iana-ipv4-special-registry)与[IPv6](https://www.iana.org/assignments/iana-ipv6-special-registry)登记为参考，复用common并收紧NAT64/隧道/文档/非全局IPv6，云metadata和[Azure平台虚拟IP](https://learn.microsoft.com/en-us/azure/virtual-network/what-is-ip-address-168-63-129-16)不可由私网例外放行。开发回环例外必须在部署文件明确到host/port和单地址CIDR；生产public/private连接始终HTTPS，不能把客户勾选“内网”当授权。
+
+客户端无环境代理/cookie、无TLS跳过验证、无HTTP升级/CONNECT；跨源和同源3xx都在读取Location前关闭。对分块长度、压缩、响应时限、空闲和共享并发有强制上限，取消和关闭都会释放资源；拒绝与网络错误仅保留固定码，不记录目标拓扑、原始headers/body或密钥。后续SDK错误包装与认证仍须单独映射验证，当前无新HTTP认证/会话、OAuth或凭据消耗入口，不宣称完整ASVS、私网网络隔离或远程工具执行验收。专项命令和实际范围见第07规范；模块回退不得使用无限制HTTP客户端。
+
+P04-T04新增的MCP HTTP入口沿用现有显式Bearer管理会话/来源控制，不接受模型Key、PAT或Cookie降级。GET使用当前mcp:read，写和探测要求当前活跃工作区管理员mcp:manage；每次事务重验会话、成员及资源范围。API不接受secret或自定义headers；只消费同工作区、类型匹配、允许目标主机且未过期/撤销的加密凭据，捕获和消费均检查secret_version，网络之外完成SQL解密/使用审计，网络后再次复查。所有SDK请求经T03固定endpoint边界，不传播调用者会话或模型Token；401/403只映射固定认证失败，不取WWW-Authenticate中的资源文档，不启动OAuth。SDK/URL包装错误全部转为固定码，响应/audit均不保留上游正文、headers或instructions；广告schema/描述仍不构成执行授权。只有部署明确批准的开发回环例外允许HTTP虚构凭据，生产public/private仍须校验HTTPS。按OWASP ASVS 5.0.0及Authentication/Session Management的当前会话、服务端资源授权和安全审计要求执行了角色升降、会话撤销、跨租户、凭据撤销、并发fence与原子失败测试；不是完整ASVS认证。T05实际ToolInvoker、T06业务故障策略及T07页面仍未完成。
+
+
+## 2026-11-16 Studio目录与成员搜索
+
+目录查询以当前管理会话、个人所有权、活动团队成员关系及工作区授权约束SQL作用域，再计数/分页。目录只投影摘要，不返回工作流图、模型指令或成员敏感资料。成员搜索只在原成员管理权限锁定事实内返回当前团队的有效成员；真正添加继续走原写命令和审计，不跨越Team成员资格或计费边界。用户名参数按字面量匹配，未知/重复参数拒绝，响应禁止缓存，前端私有查询按用户和会话隔离。
+
+沿用OWASP ASVS5.0与Authorization Cheat Sheet的默认拒绝、逐请求授权和最小权限原则；本地HTTP/三库验收覆盖匿名/模型Key拒绝、跨所有者过滤、团队退出、禁用成员与会话撤销。该范围验证不等于整站ASVS认证，未改变登录或凭据机制。
+
+
+## 2026-11-16 智能体编写、对话入口与个人付费
+
+管理会话支持使用本人个人 Key 运行团队工作区资源，费用只从个人钱包扣除。资源 Team/Workspace 保持原归属；v2 执行快照可选 personal_funding:true 固定付款范围，签名 capability、逐次 Token 检查、ledger、重放、结算和清理都按同一范围核对。缺少该标记的历史团队执行及显式同团队 Key 保持原付款路径，公开 Token grant 不扩大。余额不足不切换钱包，Key 归属变化不能改变已受理请求的付款人。
+
+新增 instruction-runs 管理接口复用 debug Run 的事务准入、固定版本、Worker/Broker、正常计量及观察/取消能力，独立 run.instructions 幂等空间；未知受理只允许手动恢复同一请求，不自动 POST 重放。
+
+本次权限复核依据 [OWASP Authentication](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html)、[Session Management](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html) 与 [Authorization](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html) 指南的服务端授权、默认拒绝、每次请求重验和秘密最小暴露原则；ASVS 当前稳定版为 5.0.0，本轮不作整体合规认证。匿名、其他人 Key、错误团队 Key、资金归属变更、撤权与版本冲突有定向覆盖，客户端偏好不作为授权依据。
+
+
+## 2026-11-16 个人 Key、对话流程与基础模型知识问答
+
+知识问答服务端通过当前管理会话检查知识库属于当前工作区及编辑权限，按本人user_id、team_id=0读取真实个人Token，复用普通TokenAuth策略。客户端不读取或发送Key密钥。正文上限32 KiB；当前UI设置max_tokens=2048。流式响应no-store，无自动上游重试。已发出的请求不会持续重验撤权，浏览器会话变化会中止读取；来源引用正确性仍需用户核查。个人订阅规则保持既有relay行为，workspace不能切换到团队钱包。
+
+
+## 2026-11-16 当前规则：个人钱包按模型用量计费
+
+最终固定构建的前端回归共10文件125项通过（零失败/跳过），包含合并后的知识库与对话界面；typecheck、定向lint、Go vet和Go构建通过。3000/3001已更新为account-wallet，5个页面及每页9个关联资源hash核对一致，未登录的Agent/RAG执行请求返回401。交付清单为ignored studio/account-wallet-delivery.json；候选SHA256为dee5628d4e0f39761be2f5eb0413e1924dd58ce82aabb22285acc2dea65df6d0。
+
+复现入口：python .local-tests/agent-platform/run-account-wallet-matrix.py；RAG使用python .local-tests/agent-platform/rag-relay/run-local-matrix.py；固定前端检查使用python .local-tests/agent-platform/studio/test-account-wallet-frozen.py。均使用本地隔离环境，远端仅运行应用。
+
+根据最新产品要求，智能体、工作流、AI 编写指令、文档提炼和 RAG 对话统一使用发起人的个人钱包，无需设置或选择 API Key。工作区只控制资源归属和权限；团队钱包、订阅额度不参与此新路径。前端不再查询默认 Key，不读取此前保存的 Key 偏好，个人设置提供钱包入口。模型选择和模型本身的执行能力限制仍保留。
+
+管理会话省略 funding_token_id 时，由服务器构建 schema_version=3 的账号钱包执行快照，绑定真实用户、资源与租约；内部 funding token 为 0，不创建隐藏 Key，结算中的 Token 状态为 not_applicable。历史 v1/v2 快照及显式旧 Token 请求按原有鉴权和结算规则运行。公开模型 Key 不能开启账号钱包模式。工作流每个模型节点继承同一发起人钱包，独立按该节点模型结算，既有重放保护不变。
+
+RAG 仅需有效管理会话及知识库权限，直接调用基础模型，沿用现有模型定价、钱包预扣、结算和退款，不再需要 X-AIToken-Id。模型选择位于输入区发送按钮左侧。没有检索命中不调用模型；断流不自动重发、不保证退款。普通 /v1 API 和游乐场保留原有 Key、订阅与团队计费规则。
+
+本地验收：Agent/工作流与 RAG 两套矩阵在 SQLite 3.50.4、MySQL 26.7.0、PostgreSQL 18.6 的 fresh/upgrade 均通过，源码 hash 一致、隔离实例正常退出；覆盖无任何 Key、个人钱包扣费、订阅/团队余额不变、多模型工作流、幂等重放、余额不足和鉴权拒绝，RAG 另覆盖流式、失败退款与旧 API 兼容。前端本轮 101 项 Agent/工作流及 18 项 RAG 测试通过。证据分别为 ignored account-wallet-matrix-e7d06b53be/summary.json、rag-relay/matrix-wallet-9b02da9c8e/summary.json 和 studio/account-wallet-ui-final.json。没有调用付费供应商、没有远端测试数据或 schema 变更，不代表最低数据库版本验收。
+
+现有 Agent 执行预算证明仍仅支持 fixed 价格表达式，本轮未扩大可运行模型范围；RAG 使用普通 relay 的模型计费范围。runtime_ready 仍为 false。以下历史 Key 选择规范保留作变更记录，当前入口以本节为准。
