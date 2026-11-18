@@ -221,6 +221,10 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 		decision := service.DecideRelayRetry(c, newAPIError, common.RetryTimes-retryParam.GetRetry())
 		if service.IsAgentModelRelay(c) {
 			decision = service.PolicyDecision{Action: "stop", Reason: "agent_call_single_attempt", Source: "agent_broker"}
+		} else if relayInfo.IsAccountWallet {
+			decision = service.PolicyDecision{Action: "stop", Reason: "account_wallet_single_attempt", Source: "session_relay"}
+		} else if middleware.IsPersonalTokenRelay(c) {
+			decision = service.PolicyDecision{Action: "stop", Reason: "personal_key_single_attempt", Source: "session_relay"}
 		}
 		service.RecordPolicyFailure(c, channel.Id, newAPIError, decision)
 		processChannelError(c, *types.NewChannelError(channel.Id, channel.Type, channel.Name, channel.ChannelInfo.IsMultiKey, common.GetContextKeyString(c, constant.ContextKeyChannelKey), channel.GetAutoBan()), newAPIError, relayInfo)
@@ -415,9 +419,9 @@ func RelayTaskPluginEndpoint(c *gin.Context, fallback gin.HandlerFunc) {
 	}
 	switch pinned.Protocol {
 	case "openai_responses":
-		serveTaskPluginProtocol(c, pinned, defaultPluginProtocolBridgeDeps())
+		serveTaskPluginProtocol(c, pinned, defaultPluginProtocolBridgeDeps(c))
 	case pluginruntime.ProtocolOpenAIImage:
-		serveTaskPluginImageProtocol(c, pinned, defaultPluginProtocolBridgeDeps())
+		serveTaskPluginImageProtocol(c, pinned, defaultPluginProtocolBridgeDeps(c))
 	default:
 		fallback(c)
 	}
@@ -636,6 +640,9 @@ func executeTaskSubmissionWith(
 	task.PrivateData.UpstreamTaskID = result.UpstreamTaskID
 	task.PrivateData.BillingSource = relayInfo.BillingSource
 	task.PrivateData.SubscriptionId = relayInfo.SubscriptionId
+	if relayInfo.BillingSource == service.BillingSourceTeamWallet {
+		task.PrivateData.FundingTeamID = relayInfo.TokenTeamId
+	}
 	task.PrivateData.TokenId = relayInfo.TokenId
 	task.PrivateData.NodeName = common.NodeName
 	task.PrivateData.BillingContext = &model.TaskBillingContext{
