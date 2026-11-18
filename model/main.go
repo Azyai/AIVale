@@ -201,9 +201,6 @@ func InitDB() (err error) {
 				panic(err)
 			}
 		}
-		if err := ensureUserQuotaColumns(DB, common.MainDatabaseType()); err != nil {
-			return err
-		}
 		sqlDB, err := DB.DB()
 		if err != nil {
 			return err
@@ -213,6 +210,9 @@ func InitDB() (err error) {
 		sqlDB.SetConnMaxLifetime(time.Second * time.Duration(common.GetEnvOrDefault("SQL_MAX_LIFETIME", 60)))
 
 		if !common.IsMasterNode {
+			if err := ensureUserQuotaColumns(DB, common.MainDatabaseType()); err != nil {
+				return err
+			}
 			// Only the master node migrates. A node that cannot read the deadline
 			// keeps rejecting legacy access tokens instead of refusing to start.
 			if err := EnsureLegacyAccessTokenRetireAt(common.GetTimestamp()); err != nil {
@@ -278,9 +278,40 @@ func InitLogDB() (err error) {
 
 var userQuotaColumns = []string{"quota", "used_quota", "aff_quota", "aff_history"}
 
-// ensureUserQuotaColumns rejects a legacy 32-bit wallet schema before any
-// migrations run. The 64-bit-only build intentionally does not auto-upgrade
-// an existing wallet; operators must migrate it explicitly before starting.
+// MigrateUserQuotaColumns explicitly widens legacy monetary columns. GORM may
+// treat PostgreSQL integer aliases as equivalent during AutoMigrate, so funds
+// must not move until the physical schema has been inspected and widened.
+func MigrateUserQuotaColumns(db *gorm.DB, dbType common.DatabaseType) error {
+	if db == nil || dbType == common.DatabaseTypeSQLite || !db.Migrator().HasTable(&User{}) {
+		return nil
+	}
+	columns, err := db.Migrator().ColumnTypes(&User{})
+	if err != nil {
+		return fmt.Errorf("inspect legacy monetary columns: %w", err)
+	}
+	for _, expected := range userQuotaColumns {
+		found := false
+		for _, actual := range columns {
+			if !strings.EqualFold(actual.Name(), expected) {
+				continue
+			}
+			found = true
+			if !is64BitIntegerType(dbType, actual.DatabaseTypeName()) {
+				if err := db.Migrator().AlterColumn(&User{}, expected); err != nil {
+					return fmt.Errorf("widen users.%s: %w", expected, err)
+				}
+			}
+			break
+		}
+		if !found {
+			return fmt.Errorf("users.%s is missing after schema migration", expected)
+		}
+	}
+	return ensureUserQuotaColumns(db, dbType)
+}
+
+// ensureUserQuotaColumns checks the monetary schema after master migration.
+// Replica nodes remain read-only and refuse an unupgraded 32-bit schema.
 func ensureUserQuotaColumns(db *gorm.DB, dbType common.DatabaseType) error {
 	if common.GetEnvOrDefaultBool("SKIP_64BIT_QUOTA_SCHEMA_CHECK", false) {
 		common.SysLog("SKIP_64BIT_QUOTA_SCHEMA_CHECK=true; skipping user quota schema check")
@@ -367,11 +398,40 @@ func migrateDB() error {
 		&SubscriptionOrder{},
 		&UserSubscription{},
 		&SubscriptionPreConsumeRecord{},
+		&WalletTransitionReceipt{},
+		&AccountHierarchyEdge{},
+		&AccountHierarchyState{},
+		&UserQuotaTransfer{},
+		&Site{},
+		&SiteAudit{},
 		&Team{},
 		&TeamMember{},
 		&AgentWorkspace{},
 		&AgentWorkspaceMember{},
+		&Dataset{},
+		&DatasetVersion{},
+		&DatasetFile{},
+		&DatasetReceipt{},
+		&AgentCredential{},
+		&AgentMCPConnection{},
+		&AgentMCPTool{},
+		&AgentMCPCall{},
+		&AgentToolBinding{},
 		&AgentPersonalWorkspace{},
+		&AgentResource{},
+		&AgentWorkflow{},
+		&AgentWorkflowVersion{},
+		&AgentWorkflowRun{},
+		&AgentKnowledgeBase{},
+		&AgentKnowledgeDocument{},
+		&AgentKnowledgeChunk{},
+		&AgentKnowledgeAudit{},
+		&BusinessTask{},
+		&BusinessTaskApplication{},
+		&BusinessTaskDelivery{},
+		&BusinessTaskRunLink{},
+		&BusinessTaskEvent{},
+		&BusinessTaskReceipt{},
 		&AgentDefinition{},
 		&AgentVersion{},
 		&AgentRun{},
@@ -413,6 +473,15 @@ func migrateDB() error {
 		if err := DB.AutoMigrate(&SubscriptionPlan{}); err != nil {
 			return err
 		}
+	}
+	if err := MigrateUserQuotaColumns(DB, common.MainDatabaseType()); err != nil {
+		return err
+	}
+	if err := MigrateAccountHierarchy(); err != nil {
+		return err
+	}
+	if err := MigrateUsageWallets(); err != nil {
+		return err
 	}
 	return nil
 }
