@@ -47,7 +47,6 @@ import {
 import { usePlatformCatalog } from '@/features/platform-catalog'
 
 import {
-  BusinessMenuContent,
   CatalogNavLink,
   CatalogSearch,
   DeveloperMenuContent,
@@ -69,10 +68,9 @@ function PlatformNavigationMenu(props: {
   const closeMobile = () => setMobileOpen(false)
 
   const isProducts =
-    /^\/(products|pricing|keys|agent-platform|agent-demo|dataset-center)(\/|$)/.test(
+    /^\/(products|pricing|keys|agent-platform|agent-demo|dataset-center|knowledge|resources)(\/|$)/.test(
       props.pathname
     )
-  const isBusiness = /^\/business(\/|$)/.test(props.pathname)
   const docs = catalog.developerLinks.filter((link) => link.id !== 'rankings')
   const searchableProducts = catalog.showProducts ? catalog.products : []
   const showSearch = searchableProducts.length > 0 || docs.length > 0
@@ -121,17 +119,16 @@ function PlatformNavigationMenu(props: {
           )}
           {catalog.showBusiness && (
             <NavigationMenuItem value='business'>
-              <NavigationMenuTrigger
-                aria-current={isBusiness ? true : undefined}
-                className='aria-current:text-primary'
-              >
-                {t('Business Hall')}
-              </NavigationMenuTrigger>
-              <NavigationMenuContent
-                className={`w-[min(48rem,calc(100vw-3rem))] ${panelClassName}`}
-              >
-                <BusinessMenuContent onSelect={closeDesktop} />
-              </NavigationMenuContent>
+              <CatalogNavLink
+                link={{
+                  id: 'business',
+                  href: '/business',
+                  titleKey: 'Business Hall',
+                }}
+                openInNewTab
+                onSelect={closeDesktop}
+                className='hover:bg-muted data-[status=active]:text-primary flex h-9 items-center rounded-lg px-2.5 text-sm font-medium'
+              />
             </NavigationMenuItem>
           )}
           {catalog.developerLinks.length > 0 && (
@@ -244,19 +241,6 @@ function PlatformNavigationMenu(props: {
                   </AccordionContent>
                 </AccordionItem>
               )}
-              {catalog.showBusiness && (
-                <AccordionItem value='business'>
-                  <AccordionTrigger
-                    aria-current={isBusiness ? true : undefined}
-                    className='aria-current:text-primary min-h-11 items-center'
-                  >
-                    {t('Business Hall')}
-                  </AccordionTrigger>
-                  <AccordionContent className='[&_a]:no-underline'>
-                    <BusinessMenuContent onSelect={closeMobile} />
-                  </AccordionContent>
-                </AccordionItem>
-              )}
               {catalog.developerLinks.length > 0 && (
                 <AccordionItem value='developers'>
                   <AccordionTrigger className='min-h-11 items-center'>
@@ -271,6 +255,18 @@ function PlatformNavigationMenu(props: {
                 </AccordionItem>
               )}
             </Accordion>
+            {catalog.showBusiness && (
+              <CatalogNavLink
+                link={{
+                  id: 'business',
+                  href: '/business',
+                  titleKey: 'Business Hall',
+                }}
+                openInNewTab
+                onSelect={closeMobile}
+                className='data-[status=active]:text-primary flex min-h-11 items-center text-sm font-medium'
+              />
+            )}
             {[catalog.aboutLink, catalog.consoleLink].map(
               (link) =>
                 link && (

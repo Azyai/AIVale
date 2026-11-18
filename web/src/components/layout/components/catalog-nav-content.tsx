@@ -163,17 +163,23 @@ export function BusinessMenuContent(props: { onSelect: () => void }) {
     <div className='px-3 pt-3 lg:px-5 lg:pt-5'>
       <ul className='grid gap-3 lg:grid-cols-2'>
         {BUSINESS_AREAS.map((area) => (
-          <li
-            key={area.id}
-            className='border-primary/12 bg-primary/4 rounded-lg border p-4'
-          >
-            <div className='flex flex-wrap items-center gap-2 font-medium'>
-              {t(area.titleKey)}
-              <Badge variant='outline'>{t('Planned')}</Badge>
-            </div>
-            <p className='text-muted-foreground mt-1 text-sm leading-snug'>
-              {t(area.descriptionKey)}
-            </p>
+          <li key={area.id}>
+            <Link
+              to='/business'
+              search={{ area: area.id }}
+              onClick={props.onSelect}
+              className='border-primary/12 bg-primary/4 hover:bg-primary/8 focus-visible:ring-ring block rounded-lg border p-4 focus-visible:ring-2'
+            >
+              <div className='flex flex-wrap items-center gap-2 font-medium'>
+                {t(area.titleKey)}
+                <Badge variant='outline'>
+                  {t(RELEASE_STAGE_LABEL_KEYS[area.releaseStage])}
+                </Badge>
+              </div>
+              <p className='text-muted-foreground mt-1 text-sm leading-snug'>
+                {t(area.descriptionKey)}
+              </p>
+            </Link>
           </li>
         ))}
       </ul>
@@ -182,7 +188,7 @@ export function BusinessMenuContent(props: { onSelect: () => void }) {
         className={sectionLinkClassName}
         onClick={props.onSelect}
       >
-        {t('About the Business Hall')}
+        {t('Enter the Business Hall')}
         <ArrowRight className='size-4' aria-hidden />
       </Link>
     </div>
