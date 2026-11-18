@@ -21,6 +21,8 @@ import type { AgentConfig } from './schemas'
 const fields = [
   ['name', 'Name'],
   ['instructions', 'Instructions'],
+  ['instruction_skills', 'Instruction Skills'],
+  ['knowledge_base_ids', 'Knowledge bases'],
   ['model_policy', 'Model policy'],
   ['limits', 'Limits'],
   ['input_schema', 'Input schema'],
@@ -64,8 +66,24 @@ export function compareAgentConfigurations(
   budgetIncreased: boolean
 } {
   const groups = fields.map(([field, labelKey]) => {
-    const left = JSON.stringify(canonicalValue(before[field]), null, 2)
-    const right = JSON.stringify(canonicalValue(after[field]), null, 2)
+    const left = JSON.stringify(
+      canonicalValue(
+        field === 'instruction_skills' || field === 'knowledge_base_ids'
+          ? (before[field] ?? [])
+          : before[field]
+      ),
+      null,
+      2
+    )
+    const right = JSON.stringify(
+      canonicalValue(
+        field === 'instruction_skills' || field === 'knowledge_base_ids'
+          ? (after[field] ?? [])
+          : after[field]
+      ),
+      null,
+      2
+    )
     return {
       field,
       labelKey,

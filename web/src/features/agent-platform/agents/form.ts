@@ -20,8 +20,11 @@ import { z } from 'zod'
 
 import {
   agentConfigInputSchema,
+  agentKnowledgeBaseIdSchema,
   agentQuotaSchema,
   isAgentText,
+  composedInstructions,
+  instructionSkillsSchema,
   type AgentConfig,
 } from './schemas'
 
@@ -47,37 +50,56 @@ function inlineObject(raw: string): Record<string, unknown> | undefined {
     return undefined
   }
 }
-export const agentEditorFormSchema = z.object({
-  instructions: z
-    .string()
-    .refine((value) => isAgentText(value, 32768) && value.trim() !== ''),
-  model: z
-    .string()
-    .min(1)
-    .refine(
-      (value) =>
-        isAgentText(value, 256) &&
-        value.trim() === value &&
-        !/\p{Cc}/u.test(value)
-    ),
-  maxOutputTokens: integer(1, 1073741823),
-  temperature: z
-    .string()
-    .refine(
-      (value) =>
-        value === '' ||
-        (/^(0|1|2)(\.\d{1,6})?$/.test(value) && Number(value) <= 2)
-    ),
-  maxSteps: integer(1, 64),
-  timeoutSeconds: integer(1, 300),
-  maxCostQuota: z.union([z.literal(''), agentQuotaSchema]),
-  inputSchema: z.string().refine((value) => inlineObject(value) !== undefined),
-  outputSchema: z.string().refine((value) => inlineObject(value) !== undefined),
-})
+export const agentEditorFormSchema = z
+  .object({
+    instructionSkills: instructionSkillsSchema.optional(),
+    knowledgeBaseIds: z
+      .array(agentKnowledgeBaseIdSchema)
+      .max(4)
+      .refine((ids) => new Set(ids).size === ids.length),
+    instructions: z
+      .string()
+      .refine((value) => isAgentText(value, 32768) && value.trim() !== ''),
+    model: z
+      .string()
+      .min(1)
+      .refine(
+        (value) =>
+          isAgentText(value, 256) &&
+          value.trim() === value &&
+          !/\p{Cc}/u.test(value)
+      ),
+    maxOutputTokens: integer(1, 1073741823),
+    temperature: z
+      .string()
+      .refine(
+        (value) =>
+          value === '' ||
+          (/^(0|1|2)(\.\d{1,6})?$/.test(value) && Number(value) <= 2)
+      ),
+    maxSteps: integer(1, 64),
+    timeoutSeconds: integer(1, 300),
+    maxCostQuota: z.union([z.literal(''), agentQuotaSchema]),
+    inputSchema: z
+      .string()
+      .refine((value) => inlineObject(value) !== undefined),
+    outputSchema: z
+      .string()
+      .refine((value) => inlineObject(value) !== undefined),
+  })
+  .refine(
+    (values) =>
+      isAgentText(
+        composedInstructions(values.instructions, values.instructionSkills),
+        32768
+      ),
+    { path: ['instructionSkills'] }
+  )
 export type AgentEditorValues = z.infer<typeof agentEditorFormSchema>
 export function pendingEditorValues(_name = ''): AgentEditorValues {
   return {
     instructions: '',
+    knowledgeBaseIds: [],
     model: '',
     maxOutputTokens: '1024',
     temperature: '',
@@ -100,6 +122,8 @@ export function pendingEditorValues(_name = ''): AgentEditorValues {
 export function configToEditorValues(config: AgentConfig): AgentEditorValues {
   return {
     instructions: config.instructions,
+    knowledgeBaseIds: config.knowledge_base_ids ?? [],
+    instructionSkills: config.instruction_skills,
     model: config.model_policy.model,
     maxOutputTokens: String(config.model_policy.max_output_tokens),
     temperature:
@@ -119,6 +143,12 @@ export function editorValuesToConfig(values: AgentEditorValues, name: string) {
     schema_version: 1,
     name,
     instructions: parsed.instructions,
+    ...(parsed.knowledgeBaseIds.length
+      ? { knowledge_base_ids: parsed.knowledgeBaseIds }
+      : {}),
+    ...(parsed.instructionSkills?.length
+      ? { instruction_skills: parsed.instructionSkills }
+      : {}),
     model_policy: {
       model: parsed.model,
       max_output_tokens: Number(parsed.maxOutputTokens),

@@ -44,6 +44,43 @@ export const agentQuotaSchema = z
   .regex(/^(0|[1-9][0-9]{0,9})$/)
   .refine((value) => value.length < 10 || value <= '2147483647')
 const jsonObject = z.record(z.string(), z.unknown())
+export const agentKnowledgeBaseIdSchema = workspaceIdSchema.refine(
+  (id) => id.length < 16 || (id.length === 16 && id <= '9007199254740991')
+)
+export const instructionSkillSchema = z.strictObject({
+  id: z
+    .string()
+    .regex(/^(skill-[a-z0-9][a-z0-9-]{0,57}|user-[1-9][0-9]{0,18})$/),
+  version: z
+    .string()
+    .min(1)
+    .refine((value) => value.trim() !== '' && isAgentText(value, 64)),
+  name: z
+    .string()
+    .min(1)
+    .refine((value) => value.trim() !== '' && isAgentText(value, 256)),
+  instruction: z
+    .string()
+    .refine((value) => value.trim() !== '' && isAgentText(value, 32768)),
+})
+export type InstructionSkill = z.infer<typeof instructionSkillSchema>
+export const instructionSkillsSchema = z
+  .array(instructionSkillSchema)
+  .max(4)
+  .refine(
+    (items) => new Set(items.map((item) => item.id)).size === items.length
+  )
+export function composedInstructions(
+  instructions: string,
+  skills: InstructionSkill[] = []
+) {
+  return (
+    instructions +
+    skills
+      .map((skill) => `\n\nSkill: ${skill.name}\n${skill.instruction}`)
+      .join('')
+  )
+}
 export const agentConfigSchema = z
   .strictObject({
     schema_version: z.literal(1),
@@ -51,6 +88,18 @@ export const agentConfigSchema = z
     instructions: z
       .string()
       .refine((value) => isAgentText(value, 32768) && value.trim() !== ''),
+    instruction_skills: z
+      .array(instructionSkillSchema)
+      .max(8)
+      .refine(
+        (items) => new Set(items.map((item) => item.id)).size === items.length
+      )
+      .optional(),
+    knowledge_base_ids: z
+      .array(agentKnowledgeBaseIdSchema)
+      .max(4)
+      .refine((ids) => new Set(ids).size === ids.length)
+      .optional(),
     model_policy: z.strictObject({
       model: z
         .string()
@@ -76,16 +125,31 @@ export const agentConfigSchema = z
       max_cost_quota: agentQuotaSchema,
     }),
   })
-  .refine((value) => utf8.encode(JSON.stringify(value)).length <= 61440)
+  .refine(
+    (value) =>
+      utf8.encode(JSON.stringify(value)).length <= 61440 &&
+      isAgentText(
+        composedInstructions(value.instructions, value.instruction_skills),
+        32768
+      )
+  )
 export type AgentConfig = z.infer<typeof agentConfigSchema>
 export const agentConfigInputSchema = z
   .strictObject({
     ...agentConfigSchema.shape,
+    instruction_skills: instructionSkillsSchema.optional(),
     limits: agentConfigSchema.shape.limits.extend({
       max_cost_quota: agentQuotaSchema.optional(),
     }),
   })
-  .refine((value) => utf8.encode(JSON.stringify(value)).length <= 61440)
+  .refine(
+    (value) =>
+      utf8.encode(JSON.stringify(value)).length <= 61440 &&
+      isAgentText(
+        composedInstructions(value.instructions, value.instruction_skills),
+        32768
+      )
+  )
 export type AgentConfigInput = z.infer<typeof agentConfigInputSchema>
 export const agentSummarySchema = z.strictObject({
   id: workspaceIdSchema,
@@ -166,7 +230,15 @@ export const modelOptionSchema = z
       .min(1)
       .refine((value) => isAgentText(value, 256)),
     available: z.boolean(),
-    unavailable_reason: z.enum(['unavailable']).nullable(),
+    unavailable_reason: z
+      .enum([
+        'unavailable',
+        'route_unavailable',
+        'text_model_required',
+        'pricing_unconfigured',
+      ])
+      .nullable(),
+    description: z.string().max(2400).optional().default(''),
   })
   .refine((value) => value.available === (value.unavailable_reason === null))
 export const modelOptionsSchema = agentPageSchema(modelOptionSchema)
