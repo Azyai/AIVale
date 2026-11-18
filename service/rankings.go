@@ -12,14 +12,14 @@ import (
 )
 
 const (
-	rankingCacheTTL          = 5 * time.Minute
-	rankingLeaderboardLimit  = 20
+	rankingCacheTTL             = 5 * time.Minute
+	rankingLeaderboardLimit     = 20
 	rankingUserLeaderboardLimit = 30
-	rankingHistoryLimit      = 10
-	rankingVendorLimit       = 5
-	rankingMoverLimit        = 6
-	rankingOthersLabel       = "Others"
-	rankingUnknownVendor     = "Unknown"
+	rankingHistoryLimit         = 10
+	rankingVendorLimit          = 5
+	rankingMoverLimit           = 6
+	rankingOthersLabel          = "Others"
+	rankingUnknownVendor        = "Unknown"
 )
 
 type RankingsResponse struct {
@@ -116,7 +116,6 @@ type VendorShareSeries struct {
 
 type rankingPeriodConfig struct {
 	id          string
-	duration    time.Duration
 	bucketSize  int64
 	labelLayout string
 	hasPrevious bool
@@ -125,6 +124,11 @@ type rankingPeriodConfig struct {
 type rankingCacheItem struct {
 	expiresAt time.Time
 	data      *RankingsResponse
+}
+
+type rankingCacheKey struct {
+	siteID int
+	period string
 }
 
 type rankingModelMeta struct {
@@ -144,31 +148,35 @@ type vendorAggregate struct {
 
 var (
 	rankingCacheMu sync.Mutex
-	rankingCache   = map[string]rankingCacheItem{}
+	rankingCache   = map[rankingCacheKey]rankingCacheItem{}
 )
 
-func GetRankingsSnapshot(period string) (*RankingsResponse, error) {
+func GetRankingsSnapshot(period string, siteID int) (*RankingsResponse, error) {
+	if siteID < 0 {
+		return nil, model.ErrSiteInvalid
+	}
 	config, err := rankingConfig(period)
 	if err != nil {
 		return nil, err
 	}
 
 	now := time.Now()
+	key := rankingCacheKey{siteID: siteID, period: config.id}
 	rankingCacheMu.Lock()
-	if item, ok := rankingCache[config.id]; ok && now.Before(item.expiresAt) {
+	if item, ok := rankingCache[key]; ok && now.Before(item.expiresAt) {
 		rankingCacheMu.Unlock()
 		return item.data, nil
 	}
 	rankingCacheMu.Unlock()
 
-	data, err := buildRankingsSnapshot(config, now)
+	data, err := buildRankingsSnapshot(config, now, siteID)
 	if err != nil {
 		return nil, err
 	}
 
 	rankingCacheMu.Lock()
-	rankingCache[config.id] = rankingCacheItem{
-		expiresAt: now.Add(rankingCacheTTL),
+	rankingCache[key] = rankingCacheItem{
+		expiresAt: rankingCacheExpiry(now, rankingCacheTTL),
 		data:      data,
 	}
 	rankingCacheMu.Unlock()
@@ -179,25 +187,25 @@ func GetRankingsSnapshot(period string) (*RankingsResponse, error) {
 func rankingConfig(period string) (rankingPeriodConfig, error) {
 	switch period {
 	case "", "week":
-		return rankingPeriodConfig{id: "week", duration: 7 * 24 * time.Hour, bucketSize: 24 * 3600, labelLayout: "Jan 2", hasPrevious: true}, nil
+		return rankingPeriodConfig{id: "week", bucketSize: 24 * 3600, labelLayout: "Jan 2", hasPrevious: true}, nil
 	case "today":
-		return rankingPeriodConfig{id: "today", duration: 24 * time.Hour, bucketSize: 3600, labelLayout: "15:04", hasPrevious: true}, nil
+		return rankingPeriodConfig{id: "today", bucketSize: 3600, labelLayout: "15:04", hasPrevious: true}, nil
 	case "month":
-		return rankingPeriodConfig{id: "month", duration: 30 * 24 * time.Hour, bucketSize: 24 * 3600, labelLayout: "Jan 2", hasPrevious: true}, nil
+		return rankingPeriodConfig{id: "month", bucketSize: 24 * 3600, labelLayout: "Jan 2", hasPrevious: true}, nil
 	case "year":
-		return rankingPeriodConfig{id: "year", duration: 365 * 24 * time.Hour, bucketSize: 7 * 24 * 3600, labelLayout: "Jan 2", hasPrevious: true}, nil
+		return rankingPeriodConfig{id: "year", bucketSize: 7 * 24 * 3600, labelLayout: "Jan 2", hasPrevious: true}, nil
 	default:
 		return rankingPeriodConfig{}, fmt.Errorf("invalid ranking period: %s", period)
 	}
 }
 
-func buildRankingsSnapshot(config rankingPeriodConfig, now time.Time) (*RankingsResponse, error) {
+func buildRankingsSnapshot(config rankingPeriodConfig, now time.Time, siteID int) (*RankingsResponse, error) {
 	startTime, endTime := rankingTimeRange(config, now)
-	currentTotals, err := model.GetRankingQuotaTotals(startTime, endTime)
+	currentTotals, err := model.GetRankingQuotaTotals(startTime, endTime, siteID)
 	if err != nil {
 		return nil, err
 	}
-	currentBuckets, err := model.GetRankingQuotaBuckets(startTime, endTime, config.bucketSize)
+	currentBuckets, err := model.GetRankingQuotaBuckets(startTime, endTime, config.bucketSize, siteID)
 	if err != nil {
 		return nil, err
 	}
@@ -205,18 +213,18 @@ func buildRankingsSnapshot(config rankingPeriodConfig, now time.Time) (*Rankings
 	var previousTotals []model.RankingQuotaTotal
 	var previousUserTotals []model.RankingUserTotal
 	if config.hasPrevious {
-		previousStart, previousEnd := previousRankingTimeRange(config, startTime)
-		previousTotals, err = model.GetRankingQuotaTotals(previousStart, previousEnd)
+		previousStart, previousEnd := previousRankingTimeRange(config, startTime, endTime)
+		previousTotals, err = model.GetRankingQuotaTotals(previousStart, previousEnd, siteID)
 		if err != nil {
 			return nil, err
 		}
-		previousUserTotals, err = model.GetRankingUserTotals(previousStart, previousEnd)
+		previousUserTotals, err = model.GetRankingUserTotals(previousStart, previousEnd, siteID)
 		if err != nil {
 			return nil, err
 		}
 	}
 
-	currentUserTotals, err := model.GetRankingUserTotals(startTime, endTime)
+	currentUserTotals, err := model.GetRankingUserTotals(startTime, endTime, siteID)
 	if err != nil {
 		return nil, err
 	}
@@ -244,18 +252,54 @@ func buildRankingsSnapshot(config rankingPeriodConfig, now time.Time) (*Rankings
 	}, nil
 }
 
+// Ranking periods use Beijing calendar boundaries regardless of the server timezone.
+var rankingLocation = time.FixedZone("Asia/Shanghai", 8*60*60)
+
 func rankingTimeRange(config rankingPeriodConfig, now time.Time) (int64, int64) {
-	endTime := now.Unix()
-	if config.duration <= 0 {
-		return 0, endTime
+	local := now.In(rankingLocation)
+	year, month, day := local.Date()
+	start := time.Date(year, month, day, 0, 0, 0, 0, rankingLocation)
+	switch config.id {
+	case "week":
+		start = start.AddDate(0, 0, -(int(start.Weekday())+6)%7)
+	case "month":
+		start = time.Date(year, month, 1, 0, 0, 0, 0, rankingLocation)
+	case "year":
+		start = time.Date(year, time.January, 1, 0, 0, 0, 0, rankingLocation)
 	}
-	return now.Add(-config.duration).Unix(), endTime
+	return start.Unix(), now.Unix()
 }
 
-func previousRankingTimeRange(config rankingPeriodConfig, currentStart int64) (int64, int64) {
-	previousEnd := currentStart - 1
-	previousStart := time.Unix(currentStart, 0).Add(-config.duration).Unix()
-	return previousStart, previousEnd
+func previousRankingTimeRange(config rankingPeriodConfig, currentStart, currentEnd int64) (int64, int64) {
+	start := time.Unix(currentStart, 0).In(rankingLocation)
+	var previous time.Time
+	switch config.id {
+	case "today":
+		previous = start.AddDate(0, 0, -1)
+	case "week":
+		previous = start.AddDate(0, 0, -7)
+	case "month":
+		previous = start.AddDate(0, -1, 0)
+	case "year":
+		previous = start.AddDate(-1, 0, 0)
+	}
+	previousEnd := previous.Unix() + currentEnd - currentStart
+	if previousEnd >= currentStart {
+		previousEnd = currentStart - 1
+	}
+	return previous.Unix(), previousEnd
+}
+
+// Even caches for longer periods contain a calendar-day detail and cannot cross midnight.
+func rankingCacheExpiry(now time.Time, ttl time.Duration) time.Time {
+	local := now.In(rankingLocation)
+	year, month, day := local.Date()
+	midnight := time.Date(year, month, day+1, 0, 0, 0, 0, rankingLocation)
+	expiry := now.Add(ttl)
+	if midnight.Before(expiry) {
+		return midnight
+	}
+	return expiry
 }
 
 func buildRankingModelMeta() map[string]rankingModelMeta {
@@ -589,7 +633,7 @@ func rankingBucketTs(bucket int64) string {
 }
 
 func rankingBucketLabel(bucket int64, config rankingPeriodConfig) string {
-	return time.Unix(bucket, 0).Format(config.labelLayout)
+	return time.Unix(bucket, 0).In(rankingLocation).Format(config.labelLayout)
 }
 
 func rankingRankMap(totals []model.RankingQuotaTotal) map[string]int {

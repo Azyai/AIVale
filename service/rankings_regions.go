@@ -65,15 +65,24 @@ type regionCacheItem struct {
 	data      *RegionsResponse
 }
 
+type regionCacheKey struct {
+	siteID   int
+	period   string
+	province string
+}
+
 var (
 	regionCacheMu sync.Mutex
-	regionCache   = map[string]regionCacheItem{}
+	regionCache   = map[regionCacheKey]regionCacheItem{}
 )
 
 // GetRegionsSnapshot aggregates quota_data by the region admins maintain on
 // each user. province selects the drill-down level: empty returns the whole
 // country, a province name adds its city breakdown and usage detail.
-func GetRegionsSnapshot(period string, province string) (*RegionsResponse, error) {
+func GetRegionsSnapshot(period string, province string, siteID int) (*RegionsResponse, error) {
+	if siteID < 0 {
+		return nil, model.ErrSiteInvalid
+	}
 	config, err := rankingConfig(period)
 	if err != nil {
 		return nil, err
@@ -81,7 +90,7 @@ func GetRegionsSnapshot(period string, province string) (*RegionsResponse, error
 	province = normalizeRegionName(province)
 
 	now := time.Now()
-	key := config.id + "|" + province
+	key := regionCacheKey{siteID: siteID, period: config.id, province: province}
 	regionCacheMu.Lock()
 	if item, ok := regionCache[key]; ok && now.Before(item.expiresAt) {
 		regionCacheMu.Unlock()
@@ -89,13 +98,13 @@ func GetRegionsSnapshot(period string, province string) (*RegionsResponse, error
 	}
 	regionCacheMu.Unlock()
 
-	data, err := buildRegionsSnapshot(config, province, now)
+	data, err := buildRegionsSnapshot(config, province, now, siteID)
 	if err != nil {
 		return nil, err
 	}
 
 	regionCacheMu.Lock()
-	regionCache[key] = regionCacheItem{expiresAt: now.Add(regionCacheTTL), data: data}
+	regionCache[key] = regionCacheItem{expiresAt: rankingCacheExpiry(now, regionCacheTTL), data: data}
 	regionCacheMu.Unlock()
 
 	return data, nil
@@ -109,17 +118,17 @@ func normalizeRegionName(name string) string {
 	return name
 }
 
-func buildRegionsSnapshot(config rankingPeriodConfig, province string, now time.Time) (*RegionsResponse, error) {
+func buildRegionsSnapshot(config rankingPeriodConfig, province string, now time.Time, siteID int) (*RegionsResponse, error) {
 	startTime, endTime := rankingTimeRange(config, now)
-	rows, err := model.GetRegionUsageTotals(startTime, endTime)
+	rows, err := model.GetRegionUsageTotals(startTime, endTime, siteID)
 	if err != nil {
 		return nil, err
 	}
 
 	var previousRows []model.RegionUsageRow
 	if config.hasPrevious {
-		previousStart, previousEnd := previousRankingTimeRange(config, startTime)
-		previousRows, err = model.GetRegionUsageTotals(previousStart, previousEnd)
+		previousStart, previousEnd := previousRankingTimeRange(config, startTime, endTime)
+		previousRows, err = model.GetRegionUsageTotals(previousStart, previousEnd, siteID)
 		if err != nil {
 			return nil, err
 		}
@@ -179,7 +188,7 @@ func buildRegionsSnapshot(config rankingPeriodConfig, province string, now time.
 		cityStats = sortRegionStats(buildRegionStats(cities, provinceTokens, config.hasPrevious))
 	}
 
-	detail, err := buildRegionDetail(config, province, now)
+	detail, err := buildRegionDetail(config, province, now, siteID)
 	if err != nil {
 		return nil, err
 	}
@@ -201,24 +210,24 @@ func buildRegionsSnapshot(config rankingPeriodConfig, province string, now time.
 	}, nil
 }
 
-func buildRegionDetail(config rankingPeriodConfig, province string, now time.Time) (RegionDetail, error) {
+func buildRegionDetail(config rankingPeriodConfig, province string, now time.Time, siteID int) (RegionDetail, error) {
 	detail := RegionDetail{Province: province, Series: []RegionPoint{}}
 	todayStart, monthStart, yearStart := calendarRegionRanges(now)
 	endTime := now.Unix()
 
 	var err error
-	if detail.TodayTokens, err = regionTokensSince(todayStart, endTime, province); err != nil {
+	if detail.TodayTokens, err = regionTokensSince(todayStart, endTime, province, siteID); err != nil {
 		return detail, err
 	}
-	if detail.MonthTokens, err = regionTokensSince(monthStart, endTime, province); err != nil {
+	if detail.MonthTokens, err = regionTokensSince(monthStart, endTime, province, siteID); err != nil {
 		return detail, err
 	}
-	if detail.YearTokens, err = regionTokensSince(yearStart, endTime, province); err != nil {
+	if detail.YearTokens, err = regionTokensSince(yearStart, endTime, province, siteID); err != nil {
 		return detail, err
 	}
 
 	startTime, seriesEnd := rankingTimeRange(config, now)
-	buckets, err := regionSeriesBuckets(startTime, seriesEnd, config.bucketSize, province)
+	buckets, err := regionSeriesBuckets(startTime, seriesEnd, config.bucketSize, province, siteID)
 	if err != nil {
 		return detail, err
 	}
@@ -232,23 +241,24 @@ func buildRegionDetail(config rankingPeriodConfig, province string, now time.Tim
 	return detail, nil
 }
 
-func regionTokensSince(startTime int64, endTime int64, province string) (int64, error) {
+func regionTokensSince(startTime int64, endTime int64, province string, siteID int) (int64, error) {
 	if province == "" {
-		return model.GetTotalTokensInRange(startTime, endTime)
+		return model.GetTotalTokensInRange(startTime, endTime, siteID)
 	}
-	return model.GetRegionTokens(startTime, endTime, province, "")
+	return model.GetRegionTokens(startTime, endTime, province, "", siteID)
 }
 
-func regionSeriesBuckets(startTime int64, endTime int64, bucketSize int64, province string) ([]model.RegionUsageBucket, error) {
+func regionSeriesBuckets(startTime int64, endTime int64, bucketSize int64, province string, siteID int) ([]model.RegionUsageBucket, error) {
 	if province == "" {
-		return model.GetTotalUsageBuckets(startTime, endTime, bucketSize)
+		return model.GetTotalUsageBuckets(startTime, endTime, bucketSize, siteID)
 	}
-	return model.GetRegionUsageBuckets(startTime, endTime, bucketSize, province, "")
+	return model.GetRegionUsageBuckets(startTime, endTime, bucketSize, province, "", siteID)
 }
 
 func calendarRegionRanges(now time.Time) (todayStart int64, monthStart int64, yearStart int64) {
+	now = now.In(rankingLocation)
 	year, month, day := now.Date()
-	location := now.Location()
+	location := rankingLocation
 	todayStart = time.Date(year, month, day, 0, 0, 0, 0, location).Unix()
 	monthStart = time.Date(year, month, 1, 0, 0, 0, 0, location).Unix()
 	yearStart = time.Date(year, time.January, 1, 0, 0, 0, 0, location).Unix()
