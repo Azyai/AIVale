@@ -45,8 +45,8 @@ import {
   leaveTeam,
   refreshTeamInviteCode,
   removeTeamMember,
-  updateTeamName,
 } from './api'
+import { TeamNameForm } from './team-name-form'
 import type { TeamSelfData } from './types'
 
 export function Team() {
@@ -166,31 +166,8 @@ function TeamOverviewCard({
 }) {
   const isOwner = data.role === 'owner'
   const [renaming, setRenaming] = useState(false)
-  const [name, setName] = useState(data.team.name)
   const [refreshing, setRefreshing] = useState(false)
   const [inviteCode, setInviteCode] = useState(data.invite_code)
-
-  const handleRename = async () => {
-    const trimmed = name.trim()
-    if (!trimmed || trimmed === data.team.name) {
-      setRenaming(false)
-      setName(data.team.name)
-      return
-    }
-    try {
-      const res = await updateTeamName({ name: trimmed })
-      if (res.success) {
-        toast.success(t('Updated successfully'))
-        onChanged()
-      } else {
-        handleServerError(res)
-      }
-    } catch (error) {
-      handleServerError(error, t('Request failed'))
-    } finally {
-      setRenaming(false)
-    }
-  }
 
   const handleRefreshCode = async () => {
     setRefreshing(true)
@@ -273,27 +250,11 @@ function TeamOverviewCard({
         <div className='space-y-3'>
           <div className='flex flex-wrap items-center gap-2'>
             {renaming ? (
-              <>
-                <Input
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  className='max-w-xs'
-                  autoFocus
-                />
-                <Button size='sm' onClick={handleRename}>
-                  {t('Save changes')}
-                </Button>
-                <Button
-                  size='sm'
-                  variant='ghost'
-                  onClick={() => {
-                    setRenaming(false)
-                    setName(data.team.name)
-                  }}
-                >
-                  {t('Cancel')}
-                </Button>
-              </>
+              <TeamNameForm
+                name={data.team.name}
+                onSaved={onChanged}
+                onClose={() => setRenaming(false)}
+              />
             ) : (
               <Button
                 size='sm'

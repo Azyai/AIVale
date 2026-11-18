@@ -37,6 +37,8 @@ export const userSchema = z.object({
   username: z.string(),
   display_name: z.string(),
   parent_user_id: z.number().optional(),
+  site_id: z.number().optional(),
+  is_site_root: z.boolean().optional(),
   organization_name: z.string().optional(),
   password: z.string().optional(),
   github_id: z.string().optional(),

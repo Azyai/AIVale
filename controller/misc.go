@@ -72,7 +72,6 @@ func GetStatus(c *gin.Context) {
 		"telegram_oauth_configured":   oauth.TelegramConfigurationError() == nil,
 		"telegram_bot_name":           common.TelegramBotName,
 		"theme":                       "default",
-		"theme_defaults":              common.OptionMap["ThemeDefaults"],
 		"system_name":                 common.SystemName,
 		"logo":                        common.Logo,
 		"footer_html":                 common.Footer,
@@ -180,6 +179,7 @@ func GetStatus(c *gin.Context) {
 		data["custom_oauth_providers"] = providersInfo
 	}
 
+	var themeOverrides map[string]string
 	if value, ok := c.Get("site"); ok {
 		site, valid := value.(*model.Site)
 		if !valid {
@@ -191,6 +191,7 @@ func GetStatus(c *gin.Context) {
 			writeSiteError(c, err)
 			return
 		}
+		themeOverrides = brand.ThemeDefaults
 		data["site_revision"] = site.Revision
 		data["system_name"], data["logo"], data["favicon"] = brand.SystemName, brand.Logo, brand.Favicon
 		data["home_title"], data["home_description"] = brand.HomeTitle, brand.HomeDescription
@@ -202,14 +203,6 @@ func GetStatus(c *gin.Context) {
 		}
 		if brand.LoginTitle == "" {
 			data["login_panel_title"] = data["system_name"]
-		}
-		if len(brand.ThemeDefaults) > 0 {
-			encoded, err := common.Marshal(brand.ThemeDefaults)
-			if err != nil {
-				writeSiteError(c, err)
-				return
-			}
-			data["theme_defaults"] = string(encoded)
 		}
 		data["server_address"] = middleware.RequestSiteOrigin(c)
 		// Provider callbacks and WebAuthn RP configuration are currently main-site
@@ -223,12 +216,44 @@ func GetStatus(c *gin.Context) {
 		data["passkey_rp_ids"] = []string{}
 		data["custom_oauth_providers"] = []any{}
 	}
+	data["theme_defaults"] = publicThemeDefaults(common.OptionMap["ThemeDefaults"], themeOverrides)
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"message": "",
 		"data":    data,
 	})
 	return
+}
+
+// publicThemeDefaults normalizes the visitor-facing theme defaults served by
+// /api/status. The light/dark default is fixed to dark platform-wide, so any
+// stored or per-site legacy `mode` is ignored. A subsite only replaces the axes
+// it explicitly sets; empty or absent axes inherit the main site. The stored
+// option is never rewritten.
+func publicThemeDefaults(mainRaw string, siteOverrides map[string]string) string {
+	axes := map[string]string{}
+	if err := common.UnmarshalJsonStr(model.DefaultThemeDefaultsJSON, &axes); err != nil {
+		axes = map[string]string{}
+	}
+	var main map[string]string
+	if err := common.UnmarshalJsonStr(mainRaw, &main); err == nil {
+		for key, value := range main {
+			if _, ok := axes[key]; ok && value != "" {
+				axes[key] = value
+			}
+		}
+	}
+	for key, value := range siteOverrides {
+		if _, ok := axes[key]; ok && value != "" {
+			axes[key] = value
+		}
+	}
+	axes["mode"] = "dark"
+	encoded, err := common.Marshal(axes)
+	if err != nil {
+		return model.DefaultThemeDefaultsJSON
+	}
+	return string(encoded)
 }
 
 func GetNotice(c *gin.Context) {

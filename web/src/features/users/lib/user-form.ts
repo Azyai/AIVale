@@ -75,7 +75,6 @@ export function transformFormDataToPayload(
   const payload: UserFormData & { id?: number } = {
     username: data.username,
     display_name: data.display_name || data.username,
-    parent_user_id: data.parent_user_id,
     organization_name: data.organization_name?.trim() || '',
     password: data.password || undefined,
     province: data.province || '',
@@ -86,6 +85,7 @@ export function transformFormDataToPayload(
 
   // For create: only send required fields
   if (userId === undefined) {
+    payload.parent_user_id = data.parent_user_id
     payload.role = role
   } else {
     // For update: quota is adjusted atomically via /api/user/manage, not sent here

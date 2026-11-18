@@ -20,7 +20,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useQuery } from '@tanstack/react-query'
 import { Pencil } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { useForm } from 'react-hook-form'
+import { useForm, type ControllerRenderProps } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
@@ -32,7 +32,15 @@ import {
   sideDrawerHeaderClassName,
 } from '@/components/drawer-layout'
 import { Button } from '@/components/ui/button'
-import { Combobox } from '@/components/ui/combobox'
+import {
+  Combobox,
+  ComboboxContent,
+  ComboboxEmpty,
+  ComboboxInput,
+  ComboboxItem,
+  ComboboxList,
+  useComboboxAnchor,
+} from '@/components/ui/combobox'
 import {
   Form,
   FormControl,
@@ -62,6 +70,7 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet'
 import { Textarea } from '@/components/ui/textarea'
+import { useDebounce } from '@/hooks/use-debounce'
 import { getCurrencyDisplay, getCurrencyLabel } from '@/lib/currency'
 import { formatQuota, parseQuotaFromDollars } from '@/lib/format'
 import { handleServerError } from '@/lib/handle-server-error'
@@ -71,10 +80,11 @@ import { AuthOperationError } from '@/lib/secure-verification'
 import { requireServerSuccess } from '@/lib/server-error-message'
 import { useAuthStore } from '@/stores/auth-store'
 
-import { createUser, updateUser, getUser, getGroups } from '../api'
+import { createUser, updateUser, getUser, getGroups, searchUsers } from '../api'
 import {
   BINDING_FIELDS,
   ERROR_MESSAGES,
+  isUserDeleted,
   SUCCESS_MESSAGES,
   USER_STATUS,
 } from '../constants'
@@ -95,6 +105,142 @@ type UsersMutateDrawerProps = {
   currentRow?: User
 }
 
+type ParentOption = { value: number | 'previous' | 'next' | 'retry'; label: string }
+
+function parentOption(user: User): ParentOption {
+  const name = user.display_name && user.display_name !== user.username
+    ? `${user.display_name} (${user.username})`
+    : user.username
+  return { value: user.id, label: `${name} · #${user.id}` }
+}
+
+function ParentAdministratorField(props: {
+  field: ControllerRenderProps<UserFormValues, 'parent_user_id'>
+  operatorId: number
+  target: User | null
+  disabled: boolean
+}) {
+  const { t } = useTranslation()
+  const anchor = useComboboxAnchor()
+  const [open, setOpen] = useState(false)
+  const [search, setSearch] = useState('')
+  const [page, setPage] = useState(1)
+  const [picked, setPicked] = useState<ParentOption | null>(null)
+  const keyword = useDebounce(search.trim(), 250)
+  const searching = keyword !== search.trim()
+  const targetId = props.target?.id
+  const targetSite = props.target?.site_id
+  const parentId = props.target?.parent_user_id ?? 0
+  // The saved parent may be off-page, disabled, or no longer searchable. Its
+  // label is for display only; it does not add that account to the choices.
+  const currentParent = useQuery({
+    queryKey: ['user-parent-label', props.operatorId, parentId],
+    enabled: parentId > 0 && props.field.value === parentId,
+    queryFn: async () => {
+      const parent = requireServerSuccess(await getUser(parentId)).data
+      return parent?.id === parentId ? parentOption(parent) : null
+    },
+    retry: false,
+    gcTime: 0,
+    meta: { errorToast: false },
+  })
+  const candidates = useQuery({
+    queryKey: ['user-parent-options', props.operatorId, targetId, targetSite, keyword, page],
+    enabled: open && !props.disabled && !searching,
+    queryFn: async () => {
+      const result = requireServerSuccess(await searchUsers({
+        role: String(ROLE.ADMIN), status: String(USER_STATUS.ENABLED), keyword,
+        p: page, page_size: 25, sort_by: 'id', sort_order: 'asc',
+      })).data
+      const options = (result?.items ?? []).filter((user) =>
+        Number.isSafeInteger(user.id) && user.id > 0 &&
+        user.id !== props.operatorId && user.id !== targetId &&
+        user.role === ROLE.ADMIN && user.status === USER_STATUS.ENABLED && !isUserDeleted(user) &&
+        user.site_id !== undefined && Number.isSafeInteger(user.site_id) && user.site_id >= 0 &&
+        (!targetId || (user.site_id === targetSite && user.parent_user_id !== targetId))
+      ).map(parentOption)
+      // Use the server's unfiltered count even if this page has no local matches.
+      return { options, hasNext: !!result && result.page * result.page_size < result.total }
+    },
+    retry: false,
+    gcTime: 0,
+    meta: { errorToast: false },
+  })
+  const platform: ParentOption = { value: 0, label: t('Platform account') }
+  const allowPlatform = !props.target || targetSite === 0
+  const options: ParentOption[] = []
+  if (allowPlatform && !search.trim()) options.push(platform)
+  if (!searching) {
+    if (page > 1) options.push({ value: 'previous', label: t('Previous page') })
+    if (candidates.isError) options.push({ value: 'retry', label: t('Retry') })
+    else if (candidates.data) {
+      options.push(...candidates.data.options)
+      if (candidates.data.hasNext) options.push({ value: 'next', label: t('Next page') })
+    }
+  }
+  const value = props.field.value
+  let selected: ParentOption | null = null
+  if (value === 0 && allowPlatform) selected = platform
+  else if (picked && picked.value === value) selected = picked
+  else if (value && value === parentId) {
+    selected = currentParent.data ?? { value, label: t('Parent administrator: #{{id}}', { id: value }) }
+  }
+
+  return (
+    <FormItem>
+      <FormLabel>{t('Parent administrator')}</FormLabel>
+      <Combobox<ParentOption>
+        items={options}
+        value={selected}
+        disabled={props.disabled}
+        filter={null}
+        isItemEqualToValue={(item, choice) => item.value === choice.value}
+        open={open}
+        inputValue={open ? search : selected?.label ?? ''}
+        onOpenChange={(nextOpen) => {
+          setOpen(nextOpen)
+          if (!nextOpen) { setSearch(''); setPage(1) }
+        }}
+        onInputValueChange={(text, details) => {
+          if (details.reason === 'input-change') { setSearch(text); setPage(1) }
+        }}
+        onValueChange={(choice, details) => {
+          if (!choice) return
+          if (typeof choice.value !== 'number') {
+            details.cancel()
+            if (choice.value === 'retry') void candidates.refetch()
+            else setPage(page + (choice.value === 'next' ? 1 : -1))
+            return
+          }
+          setPicked(choice)
+          props.field.onChange(choice.value)
+        }}
+      >
+        <div ref={anchor}>
+          <FormControl>
+            <ComboboxInput
+              ref={props.field.ref}
+              onBlur={props.field.onBlur}
+              placeholder={t('Search by username')}
+              triggerAriaLabel={t('Open')}
+              className='w-full'
+              disabled={props.disabled}
+            />
+          </FormControl>
+        </div>
+        <ComboboxContent anchor={anchor}>
+          {candidates.isError && !searching && <p role='alert' className='px-2 py-1 text-sm'>{t('Failed to search users')}</p>}
+          <ComboboxEmpty>{searching || candidates.isFetching ? t('Searching...') : t('No results found')}</ComboboxEmpty>
+          <ComboboxList>
+            {(option: ParentOption) => <ComboboxItem key={option.value} value={option}>{option.label}</ComboboxItem>}
+          </ComboboxList>
+        </ComboboxContent>
+      </Combobox>
+      <FormMessage />
+    </FormItem>
+  )
+}
+
 export function UsersMutateDrawer({
   open,
   onOpenChange,
@@ -102,11 +248,12 @@ export function UsersMutateDrawer({
 }: UsersMutateDrawerProps) {
   const { t } = useTranslation()
   const isUpdate = !!currentRow
-  const { triggerRefresh, requestVerification } = useUsers()
+  const { triggerRefresh, requestVerification, verificationActive } = useUsers()
   const currentUser = useAuthStore((s) => s.auth.user)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [quotaDialogOpen, setQuotaDialogOpen] = useState(false)
   const [loadedUserId, setLoadedUserId] = useState<number | null>(null)
+  const [loadedUser, setLoadedUser] = useState<User | null>(null)
   // Fetch groups
   const { data: groupsData } = useQuery({
     queryKey: ['groups', currentUser?.id],
@@ -141,6 +288,7 @@ export function UsersMutateDrawer({
   useEffect(() => {
     let cancelled = false
     setLoadedUserId(null)
+    setLoadedUser(null)
     if (open && isUpdate && currentRow) {
       form.reset(USER_FORM_DEFAULT_VALUES)
       // For update, fetch fresh data
@@ -149,6 +297,7 @@ export function UsersMutateDrawer({
           if (cancelled) return
           if (result.success && result.data) {
             form.reset(transformUserToFormDefaults(result.data))
+            setLoadedUser(result.data)
             setLoadedUserId(currentRow.id)
           } else {
             handleServerError(result, t('Failed to load'))
@@ -176,6 +325,7 @@ export function UsersMutateDrawer({
     provinces.find((province) => province.name === selectedProvince)?.cities ??
     []
   const isPlatformAdmin = currentUser?.role === ROLE.SUPER_ADMIN
+  const isSiteRoot = currentRow?.is_site_root === true
 
   const onSubmit = async (data: UserFormValues) => {
     if (isUpdate && loadedUserId !== currentRow?.id) return
@@ -192,20 +342,31 @@ export function UsersMutateDrawer({
     setIsSubmitting(true)
     try {
       const payload = transformFormDataToPayload(data, currentRow?.id)
+      const selectedParent = data.parent_user_id ?? 0
+      const ownershipChanged =
+        isUpdate &&
+        isPlatformAdmin &&
+        !isSiteRoot &&
+        selectedParent !== (loadedUser?.parent_user_id ?? 0)
       if (currentUser?.role !== ROLE.SUPER_ADMIN) {
         delete payload.admin_permissions
         delete payload.group
         if (isUpdate) delete payload.parent_user_id
         else payload.parent_user_id = currentUser?.id
+      } else if (ownershipChanged) {
+        payload.parent_user_id = selectedParent
       }
-      // Credential changes and administrator creation retain step-up verification.
+      // Credential changes, ownership changes and administrator creation retain
+      // step-up verification bound to the edited account.
       let proofToken: string | undefined
       if (isUpdate && currentRow) {
-        if (payload.password) {
+        if (payload.password || ownershipChanged) {
           const proof = await requestVerification({
             scope: 'admin.user.update',
             context: { user_id: currentRow.id },
-            title: t('Verify to update user credentials'),
+            title: payload.password
+              ? t('Verify to update user credentials')
+              : t('Verify to change account ownership'),
             description: t(
               'Confirm your identity before changing the account {{username}}.',
               { username: currentRow.username }
@@ -270,7 +431,7 @@ export function UsersMutateDrawer({
   return (
     <>
       <Sheet
-        open={open}
+        open={open && !verificationActive}
         onOpenChange={(v) => {
           onOpenChange(v)
           if (!v) {
@@ -386,35 +547,21 @@ export function UsersMutateDrawer({
                     </FormItem>
                   )}
                 />
-                {isPlatformAdmin ? (
+                {isPlatformAdmin && !isSiteRoot && (
                   <FormField
                     control={form.control}
                     name='parent_user_id'
                     render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>{t('Parent administrator ID')}</FormLabel>
-                        <FormControl>
-                          <Input
-                            type='number'
-                            min={0}
-                            step={1}
-                            value={field.value ?? 0}
-                            onChange={(event) =>
-                              field.onChange(event.target.valueAsNumber)
-                            }
-                            disabled={currentRow?.role === ROLE.SUPER_ADMIN}
-                          />
-                        </FormControl>
-                        <FormDescription>
-                          {t(
-                            'Use 0 for a platform account, or enter an enabled organization administrator ID.'
-                          )}
-                        </FormDescription>
-                        <FormMessage />
-                      </FormItem>
+                      <ParentAdministratorField
+                        field={field}
+                        operatorId={currentUser?.id ?? 0}
+                        target={loadedUser ?? currentRow ?? null}
+                        disabled={currentRow?.role === ROLE.SUPER_ADMIN}
+                      />
                     )}
                   />
-                ) : (
+                )}
+                {!isPlatformAdmin && (
                   <p className='text-muted-foreground text-sm'>
                     {t(
                       'New accounts belong to your organization. You can manage only your subordinate accounts.'
@@ -646,7 +793,7 @@ export function UsersMutateDrawer({
                         </Label>
                         <Input
                           value={
-                            (currentRow?.[key as keyof User] as string) || '-'
+                            (loadedUser?.[key as keyof User] as string) || '-'
                           }
                           disabled
                           className='mt-1'

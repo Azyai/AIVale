@@ -362,9 +362,14 @@ func GetAllUsers(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
+	items, err := managedUserListItems(c, users)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
 
 	pageInfo.SetTotal(int(total))
-	pageInfo.SetItems(users)
+	pageInfo.SetItems(items)
 
 	common.ApiSuccess(c, pageInfo)
 	return
@@ -393,11 +398,68 @@ func SearchUsers(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
+	items, err := managedUserListItems(c, users)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
 
 	pageInfo.SetTotal(int(total))
-	pageInfo.SetItems(users)
+	pageInfo.SetItems(items)
 	common.ApiSuccess(c, pageInfo)
 	return
+}
+
+// managedUserListItems projects account rows for the management list. Credential
+// material, the personal settings blob, payment and third-party binding
+// identifiers are never listed; detail views fetch the single account instead.
+// The platform operator additionally receives is_site_root, marking the assigned
+// owner of each subsite (even while the site is disabled) so the UI can withhold
+// destructive actions. Organization administrators never receive the field.
+func managedUserListItems(c *gin.Context, users []*model.User) ([]map[string]any, error) {
+	isOperator := c.GetInt("role") == common.RoleRootUser
+	adminBySite := map[int]int{}
+	if isOperator {
+		siteIDs := make([]int, 0, len(users))
+		for _, user := range users {
+			if user.SiteID != 0 {
+				siteIDs = append(siteIDs, user.SiteID)
+			}
+		}
+		if len(siteIDs) > 0 {
+			var sites []model.Site
+			if err := model.DB.Select("id", "admin_user_id").Where("id IN ?", siteIDs).Find(&sites).Error; err != nil {
+				return nil, err
+			}
+			for _, site := range sites {
+				adminBySite[site.ID] = site.AdminUserID
+			}
+		}
+	}
+	privateFields := []string{
+		"password", "original_password", "verification_code", "access_token",
+		"setting", "stripe_customer",
+		"github_id", "discord_id", "oidc_id", "wechat_id", "telegram_id", "linux_do_id",
+	}
+	items := make([]map[string]any, 0, len(users))
+	for _, user := range users {
+		encoded, err := common.Marshal(user)
+		if err != nil {
+			return nil, err
+		}
+		var item map[string]any
+		if err := common.Unmarshal(encoded, &item); err != nil {
+			return nil, err
+		}
+		for _, field := range privateFields {
+			delete(item, field)
+		}
+		if isOperator {
+			item["is_site_root"] = user.SiteID != 0 && adminBySite[user.SiteID] == user.Id
+		}
+		items = append(items, item)
+	}
+	return items, nil
 }
 
 func canManageTargetRole(myRole int, targetRole int) bool {
