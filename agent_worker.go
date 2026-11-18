@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
+	"sync"
 	"syscall"
 	"time"
 
@@ -16,6 +17,7 @@ import (
 	"github.com/QuantumNous/new-api/model"
 	runrepository "github.com/QuantumNous/new-api/repository/agentrun"
 	runapplication "github.com/QuantumNous/new-api/service/agentrun/application"
+	"github.com/QuantumNous/new-api/service/agentworkflow"
 	"github.com/QuantumNous/new-api/setting/agent_setting"
 	"github.com/joho/godotenv"
 )
@@ -59,7 +61,8 @@ func serveAgentWorker(ctx context.Context) error {
 		}
 	}
 	// Validate configuration and deployment identity before opening a database
-	// or claiming work. Without a protected model transport, remain in standby.
+	// or claiming work. A protected model transport is required for model work;
+	// deterministic workflow tools can still run without one.
 	if err := options.Validate(); err != nil {
 		return err
 	}
@@ -98,5 +101,48 @@ func serveAgentWorker(ctx context.Context) error {
 	} else {
 		common.SysLog("Agent worker started; single text execution adapter ready")
 	}
-	return worker.Run(ctx)
+	workflowTables := 0
+	for _, table := range []any{&model.AgentWorkflow{}, &model.AgentWorkflowVersion{}, &model.AgentWorkflowRun{}} {
+		if db.Migrator().HasTable(table) {
+			workflowTables++
+		}
+	}
+	// Preserve standby on older installations that have no workflow schema.
+	// A partial migration must never start a scheduler.
+	if workflowTables == 0 && executor == nil {
+		return worker.Run(ctx)
+	}
+	if workflowTables != 3 {
+		return errors.New("workflow schema is not ready; start the API migration before the worker")
+	}
+	concurrency := 2
+	if raw := os.Getenv("AGENT_WORKER_CONCURRENCY"); raw != "" {
+		value, err := strconv.Atoi(raw)
+		if err != nil || value < 1 || value > 8 {
+			return errors.New("agent worker concurrency must be between 1 and 8")
+		}
+		concurrency = value
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	var group sync.WaitGroup
+	errorsCh := make(chan error, concurrency+1)
+	group.Go(func() { errorsCh <- agentworkflow.RunScheduler(ctx, db); cancel() })
+	for range concurrency {
+		slot, err := runapplication.NewWorker(runrepository.NewWorkerRepository(db), executor, options)
+		if err != nil {
+			cancel()
+			group.Wait()
+			return err
+		}
+		group.Go(func() { errorsCh <- slot.Run(ctx); cancel() })
+	}
+	group.Wait()
+	close(errorsCh)
+	for err := range errorsCh {
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
