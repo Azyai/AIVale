@@ -148,6 +148,20 @@ func DecodeJson(reader io.Reader, v any) error {
 	return kitutil.DecodeJson(reader, v)
 }
 
+// DecodeJSONNumbers preserves numeric tokens for schema validation and hashes.
+func DecodeJSONNumbers(reader io.Reader, v any) error {
+	decoder := json.NewDecoder(reader)
+	decoder.UseNumber()
+	if err := decoder.Decode(v); err != nil {
+		return err
+	}
+	var trailing any
+	if err := decoder.Decode(&trailing); err != io.EOF {
+		return ErrInvalidJSONObject
+	}
+	return nil
+}
+
 // DecodeJsonWithValidation decodes JSON and applies Gin's configured binding-tag
 // validator, including binding:"required" and any registered custom validators.
 func DecodeJsonWithValidation(reader io.Reader, v any) error {
@@ -179,4 +193,19 @@ func GetJsonType(data RawMessage) string {
 // JsonRawMessageToString returns JSON strings as their decoded value and other JSON values as raw text.
 func JsonRawMessageToString(data RawMessage) string {
 	return kitutil.JsonRawMessageToString(data)
+}
+
+// FormatJSON preserves numeric lexemes while formatting bounded tool input.
+func FormatJSON(data []byte, pretty bool) ([]byte, error) {
+	var buffer bytes.Buffer
+	var err error
+	if pretty {
+		err = json.Indent(&buffer, data, "", "  ")
+	} else {
+		err = json.Compact(&buffer, data)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return buffer.Bytes(), nil
 }
