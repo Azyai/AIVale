@@ -72,6 +72,8 @@ const makeError = (
           'schema_version',
           'instructions',
           'config.instructions',
+          'instruction_skills',
+          'config.instruction_skills',
           'model_policy',
           'model_policy.model',
           'config.model_policy.model',
@@ -296,6 +298,22 @@ export async function saveAgentDraft(
     parsed.data.data.config.name !== config.name ||
     parsed.data.data.config.model_policy.model !== config.model_policy.model ||
     parsed.data.data.config.instructions !== config.instructions ||
+    JSON.stringify(
+      (parsed.data.data.config.instruction_skills ?? []).map((skill) => [
+        skill.id,
+        skill.version,
+        skill.name,
+        skill.instruction,
+      ])
+    ) !==
+      JSON.stringify(
+        (config.instruction_skills ?? []).map((skill) => [
+          skill.id,
+          skill.version,
+          skill.name,
+          skill.instruction,
+        ])
+      ) ||
     !workspaceWriteReceiptHeadersMatch(response.headers, parsed.data.request_id)
   ) {
     throw makeError('INVALID_RESPONSE', response.status)
@@ -364,4 +382,36 @@ export async function listAgentModelOptions(
     throw makeError('INVALID_RESPONSE')
   }
   return data
+}
+
+// The picker and workflow gate need the complete authorized catalog. Transport
+// pagination stays internal; a partial first page must never mean no models.
+export async function listAllAgentModelOptions(
+  workspaceId: string,
+  signal?: AbortSignal
+) {
+  const first = await listAgentModelOptions(
+    workspaceId,
+    { page: 1, page_size: 100, q: '' },
+    signal
+  )
+  const items = [...first.items]
+  const pages = Math.ceil(first.total / 100)
+  if (pages > 100) throw makeError('INVALID_RESPONSE')
+  for (let page = 2; page <= pages; page++) {
+    signal?.throwIfAborted()
+    const next = await listAgentModelOptions(
+      workspaceId,
+      { page, page_size: 100, q: '' },
+      signal
+    )
+    if (next.total !== first.total || next.items.length === 0) {
+      throw makeError('INVALID_RESPONSE')
+    }
+    items.push(...next.items)
+  }
+  if (new Set(items.map((item) => item.model)).size !== first.total) {
+    throw makeError('INVALID_RESPONSE')
+  }
+  return { ...first, items }
 }

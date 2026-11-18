@@ -78,9 +78,9 @@ export function usePrivateAgentQuery<T>(
   session: WorkspaceWriteSession | undefined,
   enabled: boolean,
   fetcher: (signal: AbortSignal) => Promise<T>,
-  interval: number | false = false
+  interval: number | false | ((data: T | undefined) => number | false) = false
 ) {
-  return useQuery({
+  return useQuery<{ kind: 'ready'; data: T } | { kind: 'unavailable' }>({
     queryKey: [
       'agent-platform',
       'agents',
@@ -95,7 +95,15 @@ export function usePrivateAgentQuery<T>(
     refetchOnMount: 'always',
     refetchOnWindowFocus: 'always',
     refetchOnReconnect: 'always',
-    refetchInterval: interval,
+    refetchInterval:
+      typeof interval === 'function'
+        ? (query) =>
+            interval(
+              query.state.data?.kind === 'ready'
+                ? query.state.data.data
+                : undefined
+            )
+        : interval,
     refetchIntervalInBackground: false,
     meta: { errorToast: false, errorRedirect: false },
     queryFn: async ({ signal }) => {
