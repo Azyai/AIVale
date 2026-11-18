@@ -17,9 +17,21 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { createFileRoute } from '@tanstack/react-router'
+import { z } from 'zod'
 
-import { BusinessOverviewPage } from '@/features/products'
+import { BusinessHallLanding } from '@/features/business-hall'
 
 export const Route = createFileRoute('/business/')({
-  component: BusinessOverviewPage,
+  validateSearch: z.object({
+    area: z
+      .enum(['tasks', 'runs', 'dispatch', 'approvals', 'bounties'])
+      .optional()
+      .catch(undefined),
+  }),
+  component: BusinessIndex,
 })
+
+function BusinessIndex() {
+  const search = Route.useSearch()
+  return <BusinessHallLanding area={search.area} />
+}
