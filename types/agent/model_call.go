@@ -11,6 +11,9 @@ import (
 // ModelCallIdentity is server-resolved context for one logical model attempt.
 // It is neither a client DTO nor an authorization or settlement permit.
 type ModelCallIdentity struct {
+	SiteID           int    `json:"-"`
+	WalletFunding    bool   `json:"-"`
+	PersonalFunding  bool   `json:"-"`
 	TeamID           int64  `json:"-"`
 	WorkspaceID      int64  `json:"-"`
 	RunID            int64  `json:"-"`
@@ -27,12 +30,30 @@ type ModelCallIdentity struct {
 	RequestHash      string `json:"-"`
 }
 
+// FundingTeamID is distinct from the resource Team for personal-funded session
+// Runs. Only the authenticated admission snapshot may populate PersonalFunding.
+func (identity ModelCallIdentity) FundingTeamID() int64 {
+	if identity.WalletFunding || identity.PersonalFunding {
+		return 0
+	}
+	return identity.TeamID
+}
+
 func ValidateModelCallIdentity(identity ModelCallIdentity) error {
+	if identity.SiteID < 0 {
+		return NewInvalidArgument("site_id", "A valid site is required")
+	}
+	if identity.WalletFunding && (identity.FundingTokenID != 0 || identity.CallerTokenID != nil || identity.PersonalFunding != (identity.TeamID > 0)) {
+		return NewInvalidArgument("wallet_funding", "Account wallet funding requires a management session")
+	}
+	if identity.PersonalFunding && (identity.TeamID <= 0 || identity.CallerTokenID != nil) {
+		return NewInvalidArgument("personal_funding", "Personal funding requires a management session")
+	}
 	for _, field := range []struct {
 		name string
 		id   int64
 	}{{"team_id", identity.TeamID}, {"workspace_id", identity.WorkspaceID}, {"run_id", identity.RunID}, {"step_id", identity.StepID}, {"agent_id", identity.AgentID}, {"agent_version_id", identity.AgentVersionID}, {"execution_user_id", identity.ExecutionUserID}, {"funding_token_id", identity.FundingTokenID}} {
-		if field.id <= 0 {
+		if field.id < 0 || field.id == 0 && field.name != "team_id" && !(field.name == "funding_token_id" && identity.WalletFunding) {
 			return NewInvalidArgument(field.name, "A positive resource ID is required")
 		}
 	}
@@ -89,10 +110,16 @@ type GatewayCallLink struct {
 // ValidateGatewayCallLink checks consistency only. It cannot authenticate a
 // producer, resolve a real database reference or make an unknown effect final.
 func ValidateGatewayCallLink(link GatewayCallLink) error {
-	for _, id := range []string{link.GatewayCallID, link.TeamID, link.WorkspaceID, link.RunID, link.StepID, link.AgentID, link.AgentVersionID, link.ExecutionUserID, link.FundingTokenID} {
+	if link.TeamID != "0" && !validModelCallID(link.TeamID) {
+		return NewError(InternalError, nil)
+	}
+	for _, id := range []string{link.GatewayCallID, link.WorkspaceID, link.RunID, link.StepID, link.AgentID, link.AgentVersionID, link.ExecutionUserID} {
 		if !validModelCallID(id) {
 			return NewError(InternalError, nil)
 		}
+	}
+	if link.FundingTokenID != "0" && !validModelCallID(link.FundingTokenID) || link.FundingTokenID == "0" && link.CallerTokenID != nil {
+		return NewError(InternalError, nil)
 	}
 	if link.CallerTokenID != nil && (!validModelCallID(*link.CallerTokenID) || *link.CallerTokenID != link.FundingTokenID) || link.ConsumeLogID != nil && !validModelCallID(*link.ConsumeLogID) ||
 		!validModelCallReference(link.LogicalCallID) || !validModelCallReference(link.GatewayRequestID) ||
@@ -101,12 +128,12 @@ func ValidateGatewayCallLink(link GatewayCallLink) error {
 		return NewError(InternalError, nil)
 	}
 	if link.PreconsumeQuota != nil && !validModelCallQuota(*link.PreconsumeQuota) || link.ActualQuota != nil && !validModelCallQuota(*link.ActualQuota) ||
-		!validGatewayCommitState(link.FundingState) || !validGatewayCommitState(link.TokenState) {
+		!validGatewayCommitState(link.FundingState) || !(validGatewayCommitState(link.TokenState) || link.FundingTokenID == "0" && link.TokenState == "not_applicable") {
 		return NewError(InternalError, nil)
 	}
 	switch link.State {
 	case "settled":
-		if link.ActualQuota == nil || !confirmedGatewayCommitState(link.FundingState) || !confirmedGatewayCommitState(link.TokenState) {
+		if link.ActualQuota == nil || !confirmedGatewayCommitState(link.FundingState) || !(link.FundingTokenID == "0" && link.TokenState == "not_applicable" || link.FundingTokenID != "0" && confirmedGatewayCommitState(link.TokenState)) {
 			return NewError(InternalError, nil)
 		}
 	case "prepared", "dispatched", "responded", "rejected", "outcome_unknown":
