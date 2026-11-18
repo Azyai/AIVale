@@ -1,0 +1,350 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "AIVale MCP tool review and explicit invocation",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/api/agent-platform/workspaces/{workspace_id}/mcp-connections/{connection_id}/enable": {
+      "post": {
+        "operationId": "enableMCPConnection",
+        "security": [
+          {
+            "dashboardSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "./mcp-discovery.schema.json#/$defs/id"
+            }
+          },
+          {
+            "name": "connection_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "./mcp-discovery.schema.json#/$defs/id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success; Cache-Control: no-store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./mcp-discovery.schema.json#/$defs/connectionResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Safe structured error; no automatic retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./mcp-discovery.schema.json#/$defs/errorResponse"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./mcp-discovery.schema.json#/$defs/revisionRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agent-platform/workspaces/{workspace_id}/mcp-connections/{connection_id}/tools/{tool_id}/policy": {
+      "patch": {
+        "operationId": "reviewMCPTool",
+        "security": [
+          {
+            "dashboardSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "./mcp-discovery.schema.json#/$defs/id"
+            }
+          },
+          {
+            "name": "connection_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "./mcp-discovery.schema.json#/$defs/id"
+            }
+          },
+          {
+            "name": "tool_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "./mcp-invocation.schema.json#/$defs/id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success; Cache-Control: no-store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./mcp-discovery.schema.json#/$defs/toolResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Safe structured error; no automatic retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./mcp-discovery.schema.json#/$defs/errorResponse"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./mcp-invocation.schema.json#/$defs/policyRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agent-platform/workspaces/{workspace_id}/mcp-connections/{connection_id}/tools/{tool_id}/calls": {
+      "post": {
+        "operationId": "callMCPTool",
+        "security": [
+          {
+            "dashboardSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "./mcp-discovery.schema.json#/$defs/id"
+            }
+          },
+          {
+            "name": "connection_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "./mcp-discovery.schema.json#/$defs/id"
+            }
+          },
+          {
+            "name": "tool_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "./mcp-invocation.schema.json#/$defs/id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 16,
+              "maxLength": 128,
+              "pattern": "^[!-~]+$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success; Cache-Control: no-store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./mcp-invocation.schema.json#/$defs/callResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Safe structured error; no automatic retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./mcp-discovery.schema.json#/$defs/errorResponse"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./mcp-invocation.schema.json#/$defs/callRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agent-platform/workspaces/{workspace_id}/mcp-connections/{connection_id}/calls": {
+      "get": {
+        "operationId": "listMCPCalls",
+        "security": [
+          {
+            "dashboardSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "./mcp-discovery.schema.json#/$defs/id"
+            }
+          },
+          {
+            "name": "connection_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "./mcp-discovery.schema.json#/$defs/id"
+            }
+          },
+          {
+            "name": "after_id",
+            "in": "query",
+            "schema": {
+              "$ref": "./mcp-invocation.schema.json#/$defs/id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success; Cache-Control: no-store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./mcp-invocation.schema.json#/$defs/callsResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Safe structured error; no automatic retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./mcp-discovery.schema.json#/$defs/errorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agent-platform/workspaces/{workspace_id}/mcp-connections/{connection_id}/calls/{call_id}": {
+      "get": {
+        "operationId": "readMCPCall",
+        "security": [
+          {
+            "dashboardSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "./mcp-discovery.schema.json#/$defs/id"
+            }
+          },
+          {
+            "name": "connection_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "./mcp-discovery.schema.json#/$defs/id"
+            }
+          },
+          {
+            "name": "call_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "./mcp-invocation.schema.json#/$defs/id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success; Cache-Control: no-store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./mcp-invocation.schema.json#/$defs/callResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Safe structured error; no automatic retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./mcp-discovery.schema.json#/$defs/errorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "dashboardSession": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Existing verified live dashboard session only."
+      }
+    }
+  }
+}

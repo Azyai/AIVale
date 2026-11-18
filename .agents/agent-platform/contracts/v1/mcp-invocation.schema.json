@@ -1,0 +1,303 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:aivale:agent-platform:mcp-invocation:1.0.0",
+  "title": "AIVale explicit MCP invocation",
+  "x-contract": {
+    "scope": "Current workspace administrator explicitly approves a read-only tool and confirms each exact call. This is not autonomous Agent/Workflow tool execution.",
+    "authorization": "Live dashboard session revalidated at admission, dispatch and output reads. PATs and model API Keys rejected; current team workspace administration required. Remote readOnlyHint never enables a tool.",
+    "confirmation": "POST confirmed=true includes connection/tool revisions, schema hash and exact arguments. A durable actor/request digest is committed before dispatch. Arguments and authentication secrets are not persisted in the call ledger.",
+    "idempotency": "Idempotency-Key 16..128 visible ASCII required. Same actor/key/payload returns the existing receipt without a second dispatch. Different payload or actor conflicts. No automatic POST replay. Calls do not debit an AIToken balance.",
+    "recovery": "30-second durable deadline. Expired running receipts project failed before dispatch, unknown after dispatch. Reads do not mutate state. Late results cannot replace expired receipts. Never retry unknown automatically.",
+    "bounds": {
+      "arguments_bytes": 16384,
+      "arguments_depth": 16,
+      "arguments_values": 1024,
+      "numeric_lexeme_bytes": 256,
+      "numeric_exponent_absolute_maximum": 1000,
+      "text_bytes": 32768,
+      "structured_content_bytes": 16384,
+      "encoded_result_bytes": 65536,
+      "operation_seconds": 20,
+      "receipt_seconds": 30,
+      "active_calls_per_workspace": 4
+    },
+    "result": "Text and structured object only. JSON and POST SSE responses use the existing egress transport and official Go SDK. Binary content, resource fetches, OAuth, sampling and elicitation are not enabled. Upstream diagnostics and secret echoes are discarded.",
+    "database": "Additive ag_mcp_calls primary-database table; original connections, immutable bindings, Agent versions, wallet and logs retained. No remote import or overwrite.",
+    "feature_gate": "agent_setting.enabled and mcp_enabled. Deployment egress allowlist remains mandatory; runtime_ready remains false."
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[0-1][0-9]{17}|92[0-1][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[0-1][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-6]|9223372036854775807)$",
+      "maxLength": 19,
+      "description": "Canonical positive signed-int64 decimal string, maximum 9223372036854775807."
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "policyRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "expected_revision": {
+          "$ref": "#/$defs/revision"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "risk_level": {
+          "enum": [
+            "read_only",
+            "unknown"
+          ]
+        }
+      },
+      "required": [
+        "expected_revision",
+        "enabled",
+        "risk_level"
+      ]
+    },
+    "callRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "connection_revision": {
+          "$ref": "#/$defs/revision"
+        },
+        "expected_revision": {
+          "$ref": "#/$defs/revision"
+        },
+        "schema_hash": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "arguments": {
+          "type": "object"
+        },
+        "confirmed": {
+          "const": true
+        }
+      },
+      "required": [
+        "connection_revision",
+        "expected_revision",
+        "schema_hash",
+        "arguments",
+        "confirmed"
+      ]
+    },
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "structured_content": {
+          "type": [
+            "object",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "text",
+        "structured_content"
+      ]
+    },
+    "call": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "connection_id": {
+          "$ref": "#/$defs/id"
+        },
+        "tool_id": {
+          "$ref": "#/$defs/id"
+        },
+        "tool_name": {
+          "type": "string"
+        },
+        "schema_hash": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "status": {
+          "enum": [
+            "running",
+            "succeeded",
+            "failed",
+            "unknown"
+          ]
+        },
+        "error_code": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "result": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/result"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "created_at": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "finished_at": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "duration_ms": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "id",
+        "connection_id",
+        "tool_id",
+        "tool_name",
+        "schema_hash",
+        "status",
+        "error_code",
+        "result",
+        "created_at",
+        "finished_at",
+        "duration_ms"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "succeeded"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "result": {
+                "$ref": "#/$defs/result"
+              },
+              "error_code": {
+                "type": "null"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "result": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "callResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "success": {
+          "const": true
+        },
+        "code": {
+          "const": "OK"
+        },
+        "message": {
+          "const": ""
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "data": {
+          "$ref": "#/$defs/call"
+        }
+      },
+      "required": [
+        "success",
+        "code",
+        "message",
+        "request_id",
+        "data"
+      ]
+    },
+    "callsResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "success": {
+          "const": true
+        },
+        "code": {
+          "const": "OK"
+        },
+        "message": {
+          "const": ""
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "data": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "items": {
+              "type": "array",
+              "maxItems": 100,
+              "items": {
+                "$ref": "#/$defs/call"
+              }
+            },
+            "next_after_id": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/id"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "items",
+            "next_after_id"
+          ]
+        }
+      },
+      "required": [
+        "success",
+        "code",
+        "message",
+        "request_id",
+        "data"
+      ]
+    }
+  }
+}

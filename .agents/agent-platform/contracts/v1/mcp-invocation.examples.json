@@ -1,0 +1,32 @@
+{
+  "policyRequest": {
+    "expected_revision": 1,
+    "enabled": true,
+    "risk_level": "read_only"
+  },
+  "callRequest": {
+    "connection_revision": 4,
+    "expected_revision": 2,
+    "schema_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "arguments": {
+      "repoName": "modelcontextprotocol/go-sdk"
+    },
+    "confirmed": true
+  },
+  "call": {
+    "id": "1",
+    "connection_id": "1",
+    "tool_id": "1",
+    "tool_name": "read_wiki_structure",
+    "schema_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "status": "succeeded",
+    "error_code": null,
+    "result": {
+      "text": "Documentation topics",
+      "structured_content": null
+    },
+    "created_at": 1794715200000,
+    "finished_at": 1794715200420,
+    "duration_ms": 420
+  }
+}
