@@ -122,6 +122,10 @@
             "const": "workspace:read"
           },
           "description": "Only current workspace-level unconditional actions, filtered by role and state. Metadata actions never include private content. Resource-conditional actions remain denied."
+        },
+        "personal": {
+          "type": "boolean",
+          "description": "True only for the current owner personal resource container; omitted for Team workspaces."
         }
       },
       "required": [
@@ -219,6 +223,10 @@
           "maxLength": 4096,
           "pattern": "^[^\\x00]*$",
           "description": "UTF-8 public description; server limit is 4096 encoded bytes."
+        },
+        "personal": {
+          "type": "boolean",
+          "description": "True only for the current owner personal resource container; omitted for Team workspaces."
         }
       },
       "required": [
