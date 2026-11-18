@@ -170,6 +170,10 @@ func FinishAgentTextExecution(tx *gorm.DB, command agenttypes.TextExecutionFinis
 	if err != nil {
 		return empty, err
 	}
+	fundingTeamID, err := AgentRunFundingTeamID(run)
+	if err != nil {
+		return empty, err
+	}
 	if run.LeaseEpoch != command.Lease.Fence.LeaseEpoch || run.DeadlineAt != command.Lease.DeadlineAt {
 		return empty, ErrAgentTextExecutionState
 	}
@@ -294,8 +298,8 @@ func FinishAgentTextExecution(tx *gorm.DB, command agenttypes.TextExecutionFinis
 				return empty, ErrAgentTextExecutionState
 			}
 			if *run.LeaseExpiresAt > now {
-				identity := agenttypes.ModelCallIdentity{TeamID: run.TeamID, WorkspaceID: run.WorkspaceID, RunID: run.ID, StepID: step.ID, AgentID: run.AgentID, AgentVersionID: run.AgentVersionID,
-					ExecutionUserID: run.CreatedBy, FundingTokenID: run.FundingTokenID, CallerTokenID: run.CallerTokenID, LogicalCallID: call.LogicalCallID, GatewayRequestID: call.GatewayRequestID, Attempt: 1, LeaseEpoch: run.LeaseEpoch, RequestHash: call.RequestHash}
+				identity := agenttypes.ModelCallIdentity{SiteID: run.SiteID, PersonalFunding: run.TeamID > 0 && fundingTeamID == 0, TeamID: run.TeamID, WorkspaceID: run.WorkspaceID, RunID: run.ID, StepID: step.ID, AgentID: run.AgentID, AgentVersionID: run.AgentVersionID,
+					WalletFunding: AgentRunUsesAccountWallet(run), ExecutionUserID: run.CreatedBy, FundingTokenID: run.FundingTokenID, CallerTokenID: run.CallerTokenID, LogicalCallID: call.LogicalCallID, GatewayRequestID: call.GatewayRequestID, Attempt: 1, LeaseEpoch: run.LeaseEpoch, RequestHash: call.RequestHash}
 				if _, err := ReleaseAgentModelCallUnissued(tx, agenttypes.ModelCallLedgerCommand{Identity: identity, LeaseOwner: command.Lease.Fence.LeaseOwner, EventKey: agentTextExecutionEventKey(run, "model_call.released")}); err != nil {
 					return empty, err
 				}
@@ -335,8 +339,8 @@ func FinishAgentTextExecution(tx *gorm.DB, command agenttypes.TextExecutionFinis
 			}
 		case AgentGatewayCallStateSettled:
 			sourceDigest := sha256.Sum256([]byte("agent-model-gateway-settled\x00" + call.GatewayRequestID + "\x00" + call.LogicalCallID + "\x001"))
-			if call.ActualQuota == nil || *call.ActualQuota < 0 || *call.ActualQuota > common.MaxQuota || call.FundingState != AgentGatewayCallCommitStateApplied || call.TokenState != AgentGatewayCallCommitStateApplied ||
-				call.FundingSource == nil || *call.FundingSource != "team_wallet" || call.ReconcileStatus != AgentGatewayCallReconcileConfirmed || call.SettledAt == nil || call.RespondedAt == nil || call.UsageJSON == nil || call.PricingSnapshotJSON == nil ||
+			if call.ActualQuota == nil || *call.ActualQuota < 0 || *call.ActualQuota > common.MaxQuota || call.FundingState != AgentGatewayCallCommitStateApplied || !agentAccountTokenSettlementConfirmed(AgentRunUsesAccountWallet(run), call.TokenState) ||
+				call.FundingSource == nil || !AgentRunFundingSourceMatches(fundingTeamID, *call.FundingSource) || call.ReconcileStatus != AgentGatewayCallReconcileConfirmed || call.SettledAt == nil || call.RespondedAt == nil || call.UsageJSON == nil || call.PricingSnapshotJSON == nil ||
 				reservation.Status != AgentBudgetReservationStatusSettled || reservation.SettledQuota == nil || *reservation.SettledQuota != *call.ActualQuota || reservation.SettledAt == nil || reservation.ReleasedAt != nil || step.Status != AgentRunStepStatusSucceeded || step.FinishedAt == nil ||
 				len(usages) != 1 || usages[0].TeamID != run.TeamID || usages[0].WorkspaceID != run.WorkspaceID || usages[0].StepID != step.ID || usages[0].GatewayCallID == nil || *usages[0].GatewayCallID != call.ID ||
 				usages[0].LogicalCallID != call.LogicalCallID || usages[0].Quota != *call.ActualQuota || usages[0].SourceKind != AgentUsageItemSourceKindModel || usages[0].ItemKind != AgentUsageItemKindCharge ||

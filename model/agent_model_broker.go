@@ -20,6 +20,33 @@ var (
 	ErrAgentModelBrokerDenied  = errors.New("internal model broker authorization denied")
 )
 
+func recheckAgentKnowledgeBrokerAccess(db *gorm.DB, run *AgentRun, role string, refs []string) error {
+	if len(refs) == 0 {
+		return nil
+	}
+	auth, authErr := ReadAgentRunExecutionAuth(run)
+	if authErr != nil || auth.SchemaVersion < 2 || auth.SubjectType != "session" ||
+		!slices.Contains([]string{AgentWorkspaceRoleAdmin, AgentWorkspaceRoleDeveloper}, role) {
+		return ErrAgentModelBrokerDenied
+	}
+	ids := make([]int64, 0, len(refs))
+	for _, ref := range refs {
+		id, parseErr := strconv.ParseInt(ref, 10, 64)
+		if parseErr != nil || id <= 0 || id > agenttypes.MaxSafeInteger || strconv.FormatInt(id, 10) != ref {
+			return ErrAgentModelBrokerDenied
+		}
+		ids = append(ids, id)
+	}
+	if err := ValidateAgentKnowledgeReferences(db, AgentScope{WorkspaceID: run.WorkspaceID, TeamID: run.TeamID}, ids); err != nil {
+		var problem *agenttypes.Error
+		if errors.As(err, &problem) {
+			return ErrAgentModelBrokerDenied
+		}
+		return err
+	}
+	return nil
+}
+
 // ReadAgentModelBrokerFacts reads one coherent main-database statement, without
 // credential material or auth/role caches. Formal v2 admission rechecks its
 // original session or Token grant generation on every controlled action.
@@ -31,66 +58,72 @@ func ReadAgentModelBrokerFacts(db *gorm.DB, ref agenttypes.ModelBrokerRef) (agen
 	db = db.Session(&gorm.Session{Logger: logger.Discard})
 	var row struct {
 		AgentRun
-		UserStatus           int
-		UserRole             int
-		UserAuthVersion      int64
-		UserGroup            string
-		TeamOwner            int64
-		TeamQuota            int64
-		TeamRole             string
-		MemberRole           string
-		MemberStatus         string
-		WorkspaceStatus      string
-		WorkspaceArchive     *int64
-		WorkspacePolicy      string
-		WorkspaceBudget      int64
-		WorkspaceSeconds     int64
-		WorkspaceSlots       int64
-		DefinitionStatus     string
-		DefinitionArchive    *int64
-		VersionKind          string
-		VersionRevoked       *int64
-		VersionPublished     *int64
-		ConfigJSON           string
-		ConfigHash           string
-		StepKind             string
-		StepStatus           string
-		StepEpoch            int64
-		StepAttempt          int64
-		TokenStatus          int
-		TokenExpires         int64
-		TokenUnlimited       bool
-		TokenRemaining       int64
-		TokenGroup           string
-		TokenLimitsEnabled   bool
-		TokenLimits          string
-		TokenIPs             *string
-		TokenAutoGroups      string
-		ActiveSubscriptionID *int64
+		UserStatus         int
+		UserRole           int
+		UserAuthVersion    int64
+		UserGroup          string
+		UserQuota          int64
+		PersonalOwner      *int64
+		TeamOwner          int64
+		TeamQuota          int64
+		TeamRole           string
+		MemberRole         string
+		MemberStatus       string
+		WorkspaceStatus    string
+		WorkspaceArchive   *int64
+		WorkspacePolicy    string
+		WorkspaceBudget    int64
+		WorkspaceSeconds   int64
+		WorkspaceSlots     int64
+		DefinitionStatus   string
+		DefinitionArchive  *int64
+		VersionKind        string
+		VersionRevoked     *int64
+		VersionPublished   *int64
+		ConfigJSON         string
+		ConfigHash         string
+		StepKind           string
+		StepStatus         string
+		StepEpoch          int64
+		StepAttempt        int64
+		TokenStatus        int
+		TokenTeamID        int64
+		TokenExpires       int64
+		TokenUnlimited     bool
+		TokenRemaining     int64
+		TokenGroup         string
+		TokenLimitsEnabled bool
+		TokenLimits        string
+		TokenIPs           *string
+		TokenAutoGroups    string
 	}
 	err := db.Table("ag_runs AS r").Select(
-		"r.id, r.team_id, r.workspace_id, r.agent_id, r.agent_version_id, r.created_by, r.funding_token_id, r.caller_token_id, r.auth_snapshot_json, r.mode, r.status, r.revision, r.lease_owner, r.lease_epoch, r.lease_expires_at, r.heartbeat_at, r.last_event_seq, r.deadline_at, r.cancel_requested_at, r.execution_budget_ms, r.active_elapsed_ms, r.active_started_at, r.budget_limit_quota, r.budget_reserved_quota, r.budget_consumed_quota, r.max_model_calls, r.max_tool_calls, r.max_steps, r.model_call_count, r.tool_call_count, r.step_count, r.usage_state, r.requires_reconcile, "+
-			"u.status AS user_status, u.role AS user_role, u.auth_version AS user_auth_version, "+db.Statement.Quote("u.group")+" AS user_group, t.owner_user_id AS team_owner, t.quota AS team_quota, tm.role AS team_role, COALESCE(wm.role, '') AS member_role, COALESCE(wm.status, '') AS member_status, "+
+		"r.id, r.site_id, r.team_id, r.workspace_id, r.agent_id, r.agent_version_id, r.created_by, r.funding_token_id, r.caller_token_id, r.auth_snapshot_json, r.mode, r.status, r.revision, r.lease_owner, r.lease_epoch, r.lease_expires_at, r.heartbeat_at, r.last_event_seq, r.deadline_at, r.cancel_requested_at, r.execution_budget_ms, r.active_elapsed_ms, r.active_started_at, r.budget_limit_quota, r.budget_reserved_quota, r.budget_consumed_quota, r.max_model_calls, r.max_tool_calls, r.max_steps, r.model_call_count, r.tool_call_count, r.step_count, r.usage_state, r.requires_reconcile, "+
+			"u.status AS user_status, u.role AS user_role, u.auth_version AS user_auth_version, u.quota AS user_quota, w.owner_user_id AS personal_owner, "+db.Statement.Quote("u.group")+" AS user_group, COALESCE(t.owner_user_id, 0) AS team_owner, COALESCE(t.quota, 0) AS team_quota, COALESCE(tm.role, '') AS team_role, COALESCE(wm.role, '') AS member_role, COALESCE(wm.status, '') AS member_status, "+
 			"w.status AS workspace_status, w.archived_at AS workspace_archive, w.policy_json AS workspace_policy, w.max_run_budget_quota AS workspace_budget, w.max_run_seconds AS workspace_seconds, w.max_active_runs AS workspace_slots, "+
 			"a.status AS definition_status, a.archived_at AS definition_archive, v.version_kind, v.revoked_at AS version_revoked, v.published_at AS version_published, v.config_json, v.config_hash, "+
 			"s.kind AS step_kind, s.status AS step_status, s.lease_epoch AS step_epoch, s.attempt AS step_attempt, "+
-			"k.status AS token_status, k.expired_time AS token_expires, k.unlimited_quota AS token_unlimited, k.remain_quota AS token_remaining, "+db.Statement.Quote("k.group")+" AS token_group, k.model_limits_enabled AS token_limits_enabled, k.model_limits AS token_limits, k.allow_ips AS token_ips, k.auto_groups AS token_auto_groups, us.id AS active_subscription_id").
-		Joins("JOIN users AS u ON u.id = r.created_by AND u.deleted_at IS NULL").
-		Joins("JOIN teams AS t ON t.id = r.team_id").
-		Joins("JOIN team_members AS tm ON tm.team_id = r.team_id AND tm.user_id = r.created_by").
+			"k.team_id AS token_team_id, k.status AS token_status, k.expired_time AS token_expires, k.unlimited_quota AS token_unlimited, k.remain_quota AS token_remaining, "+db.Statement.Quote("k.group")+" AS token_group, k.model_limits_enabled AS token_limits_enabled, k.model_limits AS token_limits, k.allow_ips AS token_ips, k.auto_groups AS token_auto_groups").
+		Joins("JOIN users AS u ON u.id = r.created_by AND u.site_id = r.site_id AND u.deleted_at IS NULL").
+		Joins("LEFT JOIN teams AS t ON t.id = r.team_id AND EXISTS (SELECT 1 FROM users team_owner WHERE team_owner.id = t.owner_user_id AND team_owner.site_id = u.site_id AND team_owner.deleted_at IS NULL)").
+		Joins("LEFT JOIN team_members AS tm ON tm.team_id = r.team_id AND tm.user_id = r.created_by").
 		Joins("JOIN ag_workspaces AS w ON w.id = r.workspace_id AND w.team_id = r.team_id").
 		Joins("LEFT JOIN ag_workspace_members AS wm ON wm.team_id = r.team_id AND wm.workspace_id = r.workspace_id AND wm.user_id = r.created_by").
 		Joins("JOIN ag_agents AS a ON a.id = r.agent_id AND a.workspace_id = r.workspace_id AND a.team_id = r.team_id").
 		Joins("JOIN ag_agent_versions AS v ON v.id = r.agent_version_id AND v.agent_id = r.agent_id AND v.workspace_id = r.workspace_id AND v.team_id = r.team_id").
 		Joins("JOIN ag_run_steps AS s ON s.id = ? AND s.run_id = r.id AND s.workspace_id = r.workspace_id AND s.team_id = r.team_id", ref.StepID).
-		Joins("JOIN tokens AS k ON k.id = r.funding_token_id AND k.user_id = r.created_by AND k.team_id = r.team_id AND k.deleted_at IS NULL").
-		Joins("LEFT JOIN user_subscriptions AS us ON us.team_id = r.team_id AND us.user_id = r.created_by AND us.status = ? AND us.end_time > ?", "active", time.Now().Unix()).
+		Joins("LEFT JOIN tokens AS k ON k.id = r.funding_token_id AND k.user_id = r.created_by AND (k.team_id = 0 OR k.team_id = r.team_id) AND k.deleted_at IS NULL").
 		Where("r.id = ?", ref.RunID).Take(&row).Error
 	if err != nil {
 		return empty, err
 	}
 	now := time.Now().UnixMilli()
 	run := &row.AgentRun
+	fundingTeamID, err := AgentRunFundingTeamID(run)
+	walletFunding := AgentRunUsesAccountWallet(run)
+	if err != nil || !walletFunding && row.TokenTeamID != fundingTeamID {
+		return empty, ErrAgentModelBrokerDenied
+	}
 	if err := RecheckAgentRunExecutionAuthority(db, run); err != nil {
 		return empty, err
 	}
@@ -100,14 +133,16 @@ func ReadAgentModelBrokerFacts(db *gorm.DB, ref agenttypes.ModelBrokerRef) (agen
 		row.WorkspaceStatus != AgentWorkspaceStatusActive || row.WorkspaceArchive != nil || row.WorkspaceSlots < 1 ||
 		row.DefinitionStatus != AgentDefinitionStatusActive || row.DefinitionArchive != nil || !agentRunVersionMatchesMode(run, row.VersionKind, row.VersionPublished, row.VersionRevoked, now) ||
 		row.StepKind != AgentRunStepKindModel || row.StepEpoch != ref.LeaseEpoch || row.StepAttempt != 1 || !slices.Contains([]string{AgentRunStepStatusPending, AgentRunStepStatusRunning, AgentRunStepStatusSucceeded}, row.StepStatus) ||
-		row.TokenStatus != common.TokenStatusEnabled || row.TokenExpires != -1 && row.TokenExpires <= now/1000 || !row.TokenUnlimited && row.TokenRemaining < 0 ||
-		row.TokenGroup == "auto" || strings.TrimSpace(row.TokenAutoGroups) != "" || row.TokenIPs != nil && strings.TrimSpace(*row.TokenIPs) != "" || row.ActiveSubscriptionID != nil {
+		!walletFunding && (row.TokenStatus != common.TokenStatusEnabled || row.TokenExpires != -1 && row.TokenExpires <= now/1000 || !row.TokenUnlimited && row.TokenRemaining < 0 ||
+			row.TokenGroup == "auto" || strings.TrimSpace(row.TokenAutoGroups) != "" || row.TokenIPs != nil && strings.TrimSpace(*row.TokenIPs) != "") {
 		return empty, ErrAgentModelBrokerDenied
 	}
 	role := ""
-	if row.TeamOwner == run.CreatedBy && row.TeamRole == TeamRoleOwner {
+	if run.TeamID == 0 && row.PersonalOwner != nil && *row.PersonalOwner == run.CreatedBy {
 		role = AgentWorkspaceRoleAdmin
-	} else if row.TeamOwner != run.CreatedBy && row.TeamRole == TeamRoleMember && row.MemberStatus == AgentWorkspaceMemberStatusActive {
+	} else if run.TeamID > 0 && row.PersonalOwner == nil && row.TeamOwner == run.CreatedBy && row.TeamRole == TeamRoleOwner {
+		role = AgentWorkspaceRoleAdmin
+	} else if run.TeamID > 0 && row.PersonalOwner == nil && row.TeamOwner != run.CreatedBy && row.TeamRole == TeamRoleMember && row.MemberStatus == AgentWorkspaceMemberStatusActive {
 		role = row.MemberRole
 	}
 	if !slices.Contains([]string{AgentWorkspaceRoleAdmin, AgentWorkspaceRoleDeveloper, AgentWorkspaceRoleOperator}, role) ||
@@ -128,6 +163,19 @@ func ReadAgentModelBrokerFacts(db *gorm.DB, ref agenttypes.ModelBrokerRef) (agen
 		len(row.ConfigJSON) > 60*1024 || objectErr != nil || common.UnmarshalJsonStr(row.ConfigJSON, &config) != nil || hex.EncodeToString(digest[:]) != row.ConfigHash ||
 		config.SchemaVersion != 1 || config.ModelPolicy.Model == "" || config.ModelPolicy.MaxOutputTokens < 1 || config.Limits.MaxModelCalls != 1 || config.Limits.MaxToolCalls != 0 ||
 		config.Limits.MaxSteps < 1 || config.Limits.MaxSteps > 64 || config.Limits.TimeoutSeconds < 1 || config.Limits.TimeoutSeconds > 300 || len(config.ToolBindings) != 0 || len(config.SkillBindings) != 0 {
+		return empty, ErrAgentModelBrokerDenied
+	}
+	// A knowledge-bearing request may have been prepared before access was
+	// revoked. Recheck its stronger read permission and every bound base at
+	// each broker action, including immediately before funding-key resolution.
+	if err := recheckAgentKnowledgeBrokerAccess(db, run, role, config.KnowledgeBaseIDs); err != nil {
+		return empty, err
+	}
+	if err := AuthorizeAgentInstructionSkills(db, run.CreatedBy, run.WorkspaceID, run.TeamID, config.InstructionSkills); err != nil {
+		var problem *agenttypes.Error
+		if !errors.As(err, &problem) || problem.Code() == agenttypes.InternalError {
+			return empty, err
+		}
 		return empty, ErrAgentModelBrokerDenied
 	}
 	versionQuota, err := strconv.ParseInt(config.Limits.MaxCostQuota, 10, 64)
@@ -151,21 +199,22 @@ func ReadAgentModelBrokerFacts(db *gorm.DB, ref agenttypes.ModelBrokerRef) (agen
 	if !available {
 		return empty, ErrAgentModelBrokerDenied
 	}
-	// This first broker slice supports only a proven team-wallet source. Do
-	// not add subscription balances or fall back to a member's personal wallet.
-	availableQuota := max(int64(0), min(row.TeamQuota, common.MaxQuota))
-	if !row.TokenUnlimited {
+	// The immutable admission snapshot fixes the wallet; never fall back
+	// between users; Team membership is only a resource authorization scope.
+	walletQuota := row.UserQuota
+	availableQuota := max(int64(0), min(walletQuota, common.MaxQuota))
+	if !walletFunding && !row.TokenUnlimited {
 		availableQuota = min(availableQuota, row.TokenRemaining)
 	}
-	facts := agenttypes.ModelBrokerFacts{Identity: agenttypes.ModelCallIdentity{TeamID: run.TeamID, WorkspaceID: run.WorkspaceID, RunID: run.ID, StepID: ref.StepID, AgentID: run.AgentID, AgentVersionID: run.AgentVersionID,
-		ExecutionUserID: run.CreatedBy, FundingTokenID: run.FundingTokenID, CallerTokenID: run.CallerTokenID, Attempt: 1, LeaseEpoch: run.LeaseEpoch},
+	facts := agenttypes.ModelBrokerFacts{Identity: agenttypes.ModelCallIdentity{SiteID: run.SiteID, WalletFunding: walletFunding, TeamID: run.TeamID, WorkspaceID: run.WorkspaceID, RunID: run.ID, StepID: ref.StepID, AgentID: run.AgentID, AgentVersionID: run.AgentVersionID,
+		ExecutionUserID: run.CreatedBy, FundingTokenID: run.FundingTokenID, PersonalFunding: fundingTeamID == 0 && run.TeamID > 0, CallerTokenID: run.CallerTokenID, Attempt: 1, LeaseEpoch: run.LeaseEpoch},
 		RunRevision: run.Revision, DeadlineAt: run.DeadlineAt, LeaseExpiresAt: *run.LeaseExpiresAt,
 		RunLimits: agenttypes.ModelCallLedgerLimits{MaxCostQuota: min(run.BudgetLimitQuota, versionQuota, row.WorkspaceBudget), MaxModelCalls: 1, MaxToolCalls: 0,
 			MaxSteps: min(int64(run.MaxSteps), config.Limits.MaxSteps), MaxOutputTokens: uint64(config.ModelPolicy.MaxOutputTokens), ExecutionBudgetMS: min(run.ExecutionBudgetMS, config.Limits.TimeoutSeconds*1000, row.WorkspaceSeconds*1000)},
 		BudgetConsumedQuota: run.BudgetConsumedQuota, BudgetReservedQuota: run.BudgetReservedQuota, ModelCallCount: int64(run.ModelCallCount), StepCount: int64(run.StepCount), ActiveElapsedMS: run.ActiveElapsedMS, ActiveStartedAt: *run.ActiveStartedAt,
 		ConfigHash: row.ConfigHash, ConfigJSON: row.ConfigJSON, ModelName: config.ModelPolicy.Model, WorkspacePolicyJSON: row.WorkspacePolicy, WorkspaceMaxBudgetQuota: row.WorkspaceBudget, WorkspaceMaxSeconds: row.WorkspaceSeconds,
-		UserGroup: row.UserGroup, TokenGroup: row.TokenGroup, TokenModelLimitsEnabled: row.TokenLimitsEnabled, TokenModelLimits: row.TokenLimits, AvailableQuota: availableQuota, FundingSource: "team_wallet"}
-	if !row.TokenUnlimited {
+		UserGroup: row.UserGroup, TokenGroup: row.TokenGroup, TokenModelLimitsEnabled: row.TokenLimitsEnabled, TokenModelLimits: row.TokenLimits, AvailableQuota: availableQuota, FundingSource: AgentRunWalletSource(fundingTeamID)}
+	if !walletFunding && !row.TokenUnlimited {
 		remaining := row.TokenRemaining
 		facts.TokenRemainingQuota = &remaining
 	}
@@ -186,9 +235,12 @@ func ResolveAgentModelBrokerFundingKey(db *gorm.DB, ref agenttypes.ModelBrokerRe
 	if !AgentModelBrokerIdentityMatches(facts.Identity, identity) || facts.ModelName != modelName || facts.ConfigHash != configHash {
 		return "", ErrAgentModelBrokerDenied
 	}
+	if identity.WalletFunding {
+		return "", nil
+	}
 	var token Token
 	err = db.Session(&gorm.Session{Logger: logger.Discard}).Select("id", "key").
-		Where("id = ? AND user_id = ? AND team_id = ? AND status = ? AND (expired_time = ? OR expired_time > ?)", identity.FundingTokenID, identity.ExecutionUserID, identity.TeamID, common.TokenStatusEnabled, -1, time.Now().Unix()).Take(&token).Error
+		Where("id = ? AND user_id = ? AND team_id = ? AND status = ? AND (expired_time = ? OR expired_time > ?)", identity.FundingTokenID, identity.ExecutionUserID, identity.FundingTeamID(), common.TokenStatusEnabled, -1, time.Now().Unix()).Take(&token).Error
 	if err != nil {
 		return "", err
 	}
@@ -201,9 +253,16 @@ func ResolveAgentModelBrokerFundingKey(db *gorm.DB, ref agenttypes.ModelBrokerRe
 // AgentModelBrokerIdentityMatches compares the persistent identity portion.
 // Call/request IDs and digest are separately bound by the call ledger.
 func AgentModelBrokerIdentityMatches(persisted, supplied agenttypes.ModelCallIdentity) bool {
-	return persisted.TeamID == supplied.TeamID && persisted.WorkspaceID == supplied.WorkspaceID && persisted.RunID == supplied.RunID && persisted.StepID == supplied.StepID && persisted.AgentID == supplied.AgentID &&
+	return persisted.SiteID == supplied.SiteID && persisted.WalletFunding == supplied.WalletFunding && persisted.PersonalFunding == supplied.PersonalFunding && persisted.TeamID == supplied.TeamID && persisted.WorkspaceID == supplied.WorkspaceID && persisted.RunID == supplied.RunID && persisted.StepID == supplied.StepID && persisted.AgentID == supplied.AgentID &&
 		persisted.AgentVersionID == supplied.AgentVersionID && persisted.ExecutionUserID == supplied.ExecutionUserID && persisted.FundingTokenID == supplied.FundingTokenID &&
 		agentJournalPointerEqual(persisted.CallerTokenID, supplied.CallerTokenID) && persisted.Attempt == supplied.Attempt && persisted.LeaseEpoch == supplied.LeaseEpoch
+}
+
+func agentAccountTokenSettlementConfirmed(wallet bool, state string) bool {
+	if wallet {
+		return state == AgentGatewayCallCommitStateNotApplicable
+	}
+	return state == AgentGatewayCallCommitStateApplied
 }
 
 // FinishAgentModelBrokerCall joins the caller's short transaction. Only the
@@ -218,7 +277,7 @@ func FinishAgentModelBrokerCall(tx *gorm.DB, receipt agenttypes.ModelBrokerRecei
 		receipt.ConsumeLogID != nil && *receipt.ConsumeLogID <= 0 || receipt.ChannelID != nil && *receipt.ChannelID <= 0 ||
 		receipt.UpstreamRequestID != nil && (len(*receipt.UpstreamRequestID) < 1 || len(*receipt.UpstreamRequestID) > 128 || strings.ContainsAny(*receipt.UpstreamRequestID, "\r\n\x00")) ||
 		!slices.Contains([]string{AgentGatewayCallCommitStatePending, AgentGatewayCallCommitStateUnknown, AgentGatewayCallCommitStateApplied, AgentGatewayCallCommitStateRefunded}, receipt.FundingState) ||
-		!slices.Contains([]string{AgentGatewayCallCommitStatePending, AgentGatewayCallCommitStateUnknown, AgentGatewayCallCommitStateApplied, AgentGatewayCallCommitStateRefunded}, receipt.TokenState) {
+		!(slices.Contains([]string{AgentGatewayCallCommitStatePending, AgentGatewayCallCommitStateUnknown, AgentGatewayCallCommitStateApplied, AgentGatewayCallCommitStateRefunded}, receipt.TokenState) || cmd.Identity.WalletFunding && receipt.TokenState == AgentGatewayCallCommitStateNotApplicable) {
 		return empty, ErrAgentModelBrokerInvalid
 	}
 	if _, transactional := tx.Statement.ConnPool.(gorm.TxCommitter); !transactional {
@@ -252,7 +311,10 @@ func FinishAgentModelBrokerCall(tx *gorm.DB, receipt agenttypes.ModelBrokerRecei
 	if err != nil {
 		return empty, err
 	}
-	confirmed := receipt.ActualQuota != nil && receipt.FundingState == AgentGatewayCallCommitStateApplied && receipt.TokenState == AgentGatewayCallCommitStateApplied
+	confirmed := receipt.ActualQuota != nil && receipt.FundingState == AgentGatewayCallCommitStateApplied && agentAccountTokenSettlementConfirmed(cmd.Identity.WalletFunding, receipt.TokenState)
+	if receipt.FundingSource != "" && !AgentRunFundingSourceMatches(cmd.Identity.FundingTeamID(), receipt.FundingSource) {
+		return empty, ErrAgentModelBrokerInvalid
+	}
 	if call.State == AgentGatewayCallStateSettled {
 		if !confirmed || !agentJournalPointerEqual(call.ActualQuota, receipt.ActualQuota) || !agentJournalPointerEqual(call.PreconsumeQuota, receipt.PreconsumeQuota) ||
 			!agentJournalPointerEqual(call.ConsumeLogID, receipt.ConsumeLogID) || !agentJournalPointerEqual(call.ChannelID, receipt.ChannelID) ||
@@ -283,9 +345,6 @@ func FinishAgentModelBrokerCall(tx *gorm.DB, receipt agenttypes.ModelBrokerRecei
 		callUpdates["consume_log_id"] = *receipt.ConsumeLogID
 	}
 	if receipt.FundingSource != "" {
-		if receipt.FundingSource != "team_wallet" && receipt.FundingSource != "subscription" {
-			return empty, ErrAgentModelBrokerInvalid
-		}
 		callUpdates["funding_source"] = receipt.FundingSource
 	}
 	// An unknown financial outcome may still have a verified response, usage
@@ -339,7 +398,7 @@ func FinishAgentModelBrokerCall(tx *gorm.DB, receipt agenttypes.ModelBrokerRecei
 	}
 	actual := *receipt.ActualQuota
 	if receipt.RespondedAt < *call.DispatchedAt || receipt.RespondedAt > now || !agentLedgerJSONObjectValid(receipt.UsageJSON) || !agentLedgerJSONObjectValid(receipt.PricingSnapshotJSON) ||
-		receipt.FundingSource != "team_wallet" && receipt.FundingSource != "subscription" || actual > common.MaxQuota-run.BudgetConsumedQuota {
+		!AgentRunFundingSourceMatches(cmd.Identity.FundingTeamID(), receipt.FundingSource) || actual > common.MaxQuota-run.BudgetConsumedQuota {
 		return empty, ErrAgentModelBrokerInvalid
 	}
 	// A trusted observation may exceed its estimate; keep the actual charge.
