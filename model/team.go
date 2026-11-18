@@ -16,9 +16,7 @@ const (
 	TeamRoleMember = "member"
 )
 
-// Team is a multi-tenant billing scope. Team tokens bill the team's shared
-// resources (team subscription pool + team wallet) and never the personal
-// wallet of the requesting member.
+// Team scopes shared resources. Every request is paid by the requesting user.
 type Team struct {
 	Id          int    `json:"id"`
 	Name        string `json:"name" gorm:"type:varchar(128);not null"`
@@ -54,6 +52,16 @@ type TeamMember struct {
 }
 
 func (m *TeamMember) BeforeCreate(tx *gorm.DB) error {
+	var count int64
+	err := tx.Table("teams").Joins("JOIN users team_owner ON team_owner.id = teams.owner_user_id AND team_owner.deleted_at IS NULL").
+		Joins("JOIN users member_user ON member_user.id = ? AND member_user.site_id = team_owner.site_id AND member_user.deleted_at IS NULL", m.UserId).
+		Where("teams.id = ?", m.TeamId).Count(&count).Error
+	if err != nil {
+		return err
+	}
+	if count != 1 {
+		return errors.New("team membership must stay within the same site")
+	}
 	if m.JoinedAt == 0 {
 		m.JoinedAt = common.GetTimestamp()
 	}
@@ -100,6 +108,13 @@ func GetUserTeam(userId int) (*Team, *TeamMember, error) {
 	if err != nil {
 		return nil, nil, err
 	}
+	var count int64
+	if err := DB.Model(&User{}).Where("id = ? AND site_id = (?)", userId, DB.Model(&User{}).Select("site_id").Where("id = ?", team.OwnerUserId)).Count(&count).Error; err != nil {
+		return nil, nil, err
+	}
+	if count != 1 {
+		return nil, nil, gorm.ErrRecordNotFound
+	}
 	return team, &member, nil
 }
 
@@ -114,7 +129,9 @@ func GetTeamMembers(teamId int) ([]TeamMemberInfo, error) {
 		return nil, errors.New("invalid team id")
 	}
 	var members []TeamMember
-	if err := DB.Where("team_id = ?", teamId).Order("joined_at asc, id asc").Find(&members).Error; err != nil {
+	if err := DB.Where("team_id = ?", teamId).
+		Where("user_id IN (?)", DB.Model(&User{}).Select("id").Where("site_id = (?)", DB.Table("teams").Select("team_owner.site_id").Joins("JOIN users team_owner ON team_owner.id = teams.owner_user_id").Where("teams.id = ?", teamId))).
+		Order("joined_at asc, id asc").Find(&members).Error; err != nil {
 		return nil, err
 	}
 	result := make([]TeamMemberInfo, 0, len(members))
@@ -331,13 +348,6 @@ func JoinTeamByInviteCode(userId int, code string) (*Team, error) {
 			return err
 		}
 		now := common.GetTimestamp()
-		available, availErr := teamSeatsAvailableTx(tx, team.Id, now)
-		if availErr != nil {
-			return availErr
-		}
-		if !available {
-			return errors.New("团队席位已满，无法加入")
-		}
 		member := &TeamMember{
 			TeamId:   team.Id,
 			UserId:   userId,
@@ -347,8 +357,8 @@ func JoinTeamByInviteCode(userId int, code string) (*Team, error) {
 		if err := tx.Create(member).Error; err != nil {
 			return err
 		}
-		// 团队有生效订阅时，为新人分配与成员相同的按人额度
-		return allocateTeamQuotaOnJoinTx(tx, team.Id, userId, now)
+		// Team membership grants resource access only.
+		return nil
 	})
 	if err != nil {
 		return nil, err
@@ -511,11 +521,14 @@ func DecreaseTeamQuota(teamId int, quota int) error {
 }
 
 func IncreaseTeamQuotaTx(tx *gorm.DB, teamId int, quota int64) error {
-	if quota == 0 {
-		return nil
+	if tx == nil || quota < 0 {
+		return errors.New("invalid legacy team credit")
 	}
-	return tx.Model(&Team{}).Where("id = ?", teamId).
-		Update("quota", gorm.Expr("quota + ?", quota)).Error
+	var receipt WalletTransitionReceipt
+	if err := tx.Where("source_type = ? AND source_id = ? AND status = ?", "team_wallet", teamId, "converted").Take(&receipt).Error; err != nil {
+		return err
+	}
+	return applyWalletTransitionDeltaTx(tx, receipt.UserID, quota)
 }
 
 // ---------------------------------------------------------------------------
