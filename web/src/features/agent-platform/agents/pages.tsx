@@ -27,9 +27,10 @@ import { LoadingState } from '@/components/loading-state'
 import { buttonVariants } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
 
+import { CollaborationInvitation } from '../collaboration/invitation'
 import type { WorkspaceWriteSession } from '../lib/workspace-write-transport'
 import { getAgent, getAgentDraft, listAgents } from './api'
-import { AgentTable } from './components/agent-table'
+import { AgentCatalog } from './components/agent-catalog'
 import { CreateAgent } from './components/create-agent'
 import { AgentEditorForm } from './components/editor-form'
 import { AgentListFilters } from './components/list-filters'
@@ -66,7 +67,12 @@ function AgentListSession(props: {
     ['list', props.workspaceId, props.search],
     context.session,
     context.verified,
-    (signal) => listAgents(props.workspaceId, props.search, signal)
+    (signal) =>
+      listAgents(
+        props.workspaceId,
+        { ...props.search, status: props.search.status || 'active' },
+        signal
+      )
   )
   const onChange = (search: AgentListSearch) => {
     void navigate({
@@ -118,11 +124,12 @@ function AgentListSession(props: {
             description={t('Create an Agent or change your filters.')}
           />
         ) : (
-          <AgentTable
+          <AgentCatalog
             workspaceId={props.workspaceId}
             page={data}
             search={props.search}
             mayWrite={context.canWrite}
+            session={context.session}
             onSearchChange={onChange}
           />
         )}
@@ -130,31 +137,17 @@ function AgentListSession(props: {
     )
   }
   return (
-    <section className='mt-7 min-w-0' aria-label={t('Agents')}>
-      <AgentPageBack workspaceId={props.workspaceId} />
-      <Separator className='my-5' />
-      <header className='mb-5 flex flex-wrap items-start justify-between gap-4'>
+    <section className='min-w-0' aria-label={t('Agents')}>
+      <header className='studio-page-heading'>
         <div>
-          <h2 className='text-2xl font-semibold'>{t('Agents')}</h2>
+          <h2>{t('My Agents')}</h2>
           <p className='text-muted-foreground mt-1 max-w-prose text-sm'>
-            {t('Create and configure text Agents in this workspace.')}
+            {t(
+              'A little expertise, made your own. Create an Agent and put it to work.'
+            )}
           </p>
         </div>
         <div className='flex flex-wrap gap-2'>
-          {context.session && (
-            <Link
-              to='/agent-platform/w/$workspace_id/runs'
-              params={{ workspace_id: props.workspaceId }}
-              search={{
-                page: 1,
-                page_size: 20,
-                sort: 'created_at:desc,id:desc',
-              }}
-              className={buttonVariants({ variant: 'outline' })}
-            >
-              {t('Run history')}
-            </Link>
-          )}
           {context.session && context.canWrite && (
             <CreateAgent
               workspaceId={props.workspaceId}
@@ -177,6 +170,7 @@ function AgentListSession(props: {
           )}
         </div>
       </header>
+      <CollaborationInvitation workspaceId={props.workspaceId} />
       {content}
     </section>
   )
@@ -304,7 +298,18 @@ function EditorSession(props: {
         ))}
       {currentMetadata && currentDraft && (
         <div hidden={!verified} inert={!verified}>
-          <div className='mb-5 flex justify-end'>
+          <div className='mb-5 flex flex-wrap justify-end gap-2'>
+            <Link
+              to='/agent-platform/w/$workspace_id/agents/$agent_id'
+              params={{
+                workspace_id: props.workspaceId,
+                agent_id: props.agentId,
+              }}
+              search={props.returnSearch}
+              className={buttonVariants({ variant: 'outline', size: 'sm' })}
+            >
+              {t('Use Agent')}
+            </Link>
             <Link
               to='/agent-platform/w/$workspace_id/agents/$agent_id/versions'
               params={{
@@ -373,24 +378,6 @@ function AgentAccessState(props: { signedIn: boolean }) {
         ) : undefined
       }
     />
-  )
-}
-function AgentPageBack(props: { workspaceId: string }) {
-  const { t } = useTranslation()
-  return (
-    <Link
-      to='/agent-platform/w/$workspace_id'
-      params={{ workspace_id: props.workspaceId }}
-      search={{
-        page: 1,
-        page_size: 20,
-        sort: 'created_at:desc,id:desc',
-        q: '',
-      }}
-      className={buttonVariants({ variant: 'ghost', size: 'sm' })}
-    >
-      {t('Back to workspace')}
-    </Link>
   )
 }
 function EditorBack(props: { workspaceId: string; search: AgentListSearch }) {
