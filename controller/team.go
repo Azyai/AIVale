@@ -12,12 +12,12 @@ import (
 // ---- User APIs ----
 
 type TeamSelfResponse struct {
-	Team        *model.Team             `json:"team"`
-	Role        string                  `json:"role"`
-	Quota       int64                   `json:"quota"`
-	InviteCode  string                  `json:"invite_code"` // owner only; empty for members
-	Members     []model.TeamMemberInfo  `json:"members"`
-	TokenCount  int64                   `json:"token_count"`
+	Team          *model.Team              `json:"team"`
+	Role          string                   `json:"role"`
+	Quota         int64                    `json:"quota"`
+	InviteCode    string                   `json:"invite_code"` // owner only; empty for members
+	Members       []model.TeamMemberInfo   `json:"members"`
+	TokenCount    int64                    `json:"token_count"`
 	Subscriptions []model.UserSubscription `json:"subscriptions"`
 }
 
@@ -151,9 +151,9 @@ func RemoveTeamMember(c *gin.Context) {
 // ---- Admin APIs ----
 
 type AdminTeamListQuery struct {
-	Page    int    `form:"page"`
-	PageSize int   `form:"page_size"`
-	Keyword string `form:"keyword"`
+	Page     int    `form:"page"`
+	PageSize int    `form:"page_size"`
+	Keyword  string `form:"keyword"`
 }
 
 func AdminListTeams(c *gin.Context) {
@@ -179,34 +179,7 @@ type AdminUpdateTeamQuotaRequest struct {
 }
 
 func AdminUpdateTeamQuota(c *gin.Context) {
-	teamId, err := strconv.Atoi(c.Param("id"))
-	if err != nil || teamId <= 0 {
-		common.ApiErrorMsg(c, "参数错误")
-		return
-	}
-	var req AdminUpdateTeamQuotaRequest
-	if err := c.ShouldBindJSON(&req); err != nil || req.Delta == 0 {
-		common.ApiErrorMsg(c, "参数错误")
-		return
-	}
-	team, err := model.GetTeamById(teamId)
-	if err != nil {
-		common.ApiError(c, err)
-		return
-	}
-	var updateErr error
-	if req.Delta > 0 {
-		updateErr = model.IncreaseTeamQuota(team.Id, req.Delta)
-	} else {
-		updateErr = model.DecreaseTeamQuota(team.Id, -int(req.Delta))
-	}
-	if updateErr != nil {
-		common.ApiError(c, updateErr)
-		return
-	}
-	newQuota, _ := model.GetTeamQuota(team.Id)
-	model.RecordLog(team.OwnerUserId, model.LogTypeManage, "管理员调整了团队钱包额度")
-	common.ApiSuccess(c, gin.H{"quota": newQuota})
+	common.ApiErrorMsg(c, "团队钱包已停用，请向下级用户的个人钱包分配资金")
 }
 
 func AdminGetTeamDetail(c *gin.Context) {
