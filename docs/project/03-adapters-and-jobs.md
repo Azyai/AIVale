@@ -120,3 +120,9 @@ Webhook 使用独立 hook secret 对原始 body 签名，结合时间戳和事�
 删除采用先标记、后异步 GC，并检查发布版本、检查点、审批、活跃下载和 `retention_hold`。对象删除与数据库引用非原子，须可重试并核查孤儿对象；未核账调用及必要财务关联不得随内容级联删除。
 
 新增适配器必须验证取消、限流、超限、故障、授权撤销和恢复路径。验证与证据按 [测试与验收规范](07-acceptance.md) 执行，源码及产物的提交边界按 [Git 提交规范](08-git-commit.md) 与 [内容管理规范](09-repository-hygiene.md) 执行。
+
+P04-T03新增`service/agentmcp/outbound`，供后续远程MCP适配器显式注入，T03当时没有SDK或主程序调用；T04已完成API装配，见下文。组合根须从部署自有文件调用`LoadFile`，复用不可变Policy，再按每个已授权连接的完整endpoint构造`New`；空文件路径返回拒绝全部策略，坏文件不回退。连接配置、凭据主机清单、客户请求和工具输出均不能修改该策略。策略契约与示例位于`.agents/agent-platform/contracts/v1/mcp-egress-policy.*.json`。客户端不支持环境代理、任意TLS覆盖或自动重定向，HTTP仅供显式开发回环目标。
+
+Transport在每次请求的实际拨号路径解析并检查全部DNS答案、直连批准IP及核对peer，维持原域名CA/SNI/证书名检查；严格绑定请求endpoint和Host，拒绝外部返回URL的追加获取。连接不复用且HTTP请求不自动重放；后续SDK自身重连仍须T04/T06约束。DNS/拨号3秒、TLS3秒、头与读写空闲5秒、总响应30秒，头32KiB/体2MiB；分块也受限，只允许identity编码。跨客户端共享Policy并发槽默认8、上限64，body结束、取消和遗失Close后的截止均释放。Transport错误不保留底层网络文本，SDK的URL包装错误必须在application边界再次转为固定业务分类。策略变更需要重建客户端，不能宣称热更新、T05工具授权或T06业务重试已完成。
+
+P04-T04现已将官方Go SDK v1.8.0装配在service/agentmcp/connector，controller/agentmcp → application → repository/agentmcp保持窄端口。API启动从AGENT_MCP_EGRESS_POLICY_FILE加载一份共享Policy，空值拒绝全部，显式坏配置拒绝启动；每次操作独立构造受控transport，所有SDK HTTP（含会话结束）均经过该边界。远程握手与分页不持有SQL事务，凭据由WithSecretVersion在短事务验证/审计并解密后交给网络回调，结束后清除。20秒操作窗口、24次HTTP、64个RPC事件、总RPC2MiB、8页和128项工具形成多重预算；禁用SDK重连/独立SSE/OAuth回退，仅支持JSON和POST SSE。原始schema先严格解析再交SDK，保留数字字面值并拒绝重复字段，外部schema加载仍拒绝。只保存实现的tools能力摘要，不保存服务端instructions、原始错误或任意扩展能力。实际工具执行与Eino ToolInvoker仍留T05，不把发现工具当授权。
