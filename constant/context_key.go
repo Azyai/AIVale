@@ -53,6 +53,8 @@ const (
 	ContextKeyUserGroup   ContextKey = "user_group"
 	ContextKeyUsingGroup  ContextKey = "group"
 	ContextKeyUserName    ContextKey = "username"
+	// Set only by trusted server code after account authentication.
+	ContextKeyAccountWallet ContextKey = "account_wallet"
 
 	ContextKeyLocalCountTokens ContextKey = "local_count_tokens"
 
