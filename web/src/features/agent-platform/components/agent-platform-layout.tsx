@@ -16,23 +16,23 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { Outlet, useLocation } from '@tanstack/react-router'
+import { Link, Outlet, useLocation } from '@tanstack/react-router'
 import { LockKeyhole } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { EmptyState } from '@/components/empty-state'
 import { ErrorState } from '@/components/error-state'
-import { AppHeader } from '@/components/layout/components/app-header'
 import { LoadingState } from '@/components/loading-state'
+import { ProfileDropdown } from '@/components/profile-dropdown'
 import { SkipToMain } from '@/components/skip-to-main'
-import { Button } from '@/components/ui/button'
+import { ThemeSwitch } from '@/components/theme-switch'
+import { Button, buttonVariants } from '@/components/ui/button'
 import {
   SidebarInset,
   SidebarProvider,
   SidebarTrigger,
 } from '@/components/ui/sidebar'
-import { getCookie } from '@/lib/cookies'
 import { useAuthStore } from '@/stores/auth-store'
 
 import {
@@ -40,11 +40,15 @@ import {
   useAgentPlatformCapabilities,
 } from '../queries'
 import { AgentPlatformSidebar } from './agent-platform-sidebar'
+import { StudioWorkspacePicker } from './studio-workspace-picker'
+
+import '../studio.css'
 
 export function AgentPlatformLayout() {
   const { t } = useTranslation()
   const capabilities = useAgentPlatformCapabilities()
   const available = isAgentPlatformAvailable(capabilities)
+  const href = useLocation({ select: (location) => location.href })
   const historicalRunView = useLocation({
     select: (location) =>
       /^\/agent-platform\/w\/[1-9][0-9]{0,18}\/runs(?:\/[1-9][0-9]{0,18})?\/?$/.test(
@@ -64,7 +68,23 @@ export function AgentPlatformLayout() {
     capabilities.isFetchedAfterMount &&
     capabilities.data?.enabled === true
   let content: ReactNode
-  if (historicalRunView) {
+  if (!session && !historicalRunView) {
+    content = (
+      <EmptyState
+        icon={LockKeyhole}
+        title={t('Sign in to the workbench')}
+        action={
+          <Link
+            to='/sign-in'
+            search={{ redirect: href }}
+            className={buttonVariants({ variant: 'outline' })}
+          >
+            {t('Sign in')}
+          </Link>
+        }
+      />
+    )
+  } else if (historicalRunView) {
     // Historical Run APIs authorize independently of creation availability.
     content = null
   } else if (capabilities.isError || capabilities.fetchStatus === 'paused') {
@@ -107,34 +127,40 @@ export function AgentPlatformLayout() {
   }
 
   return (
-    <SidebarProvider
-      defaultOpen={getCookie('sidebar_state') !== 'false'}
-      className='console-root flex-col'
-    >
+    <SidebarProvider defaultOpen className='agent-studio'>
       <SkipToMain />
-      <AppHeader productId='workbench' />
-      <div className='console-content flex min-h-0 w-full flex-1'>
+      <div className='flex min-h-screen w-full flex-1'>
         {available && <AgentPlatformSidebar />}
         <SidebarInset
           id='content'
           tabIndex={-1}
-          className='@container/content min-w-0 scroll-mt-24'
+          className='studio-inset @container/content min-w-0'
         >
-          {available && (
-            <div className='border-border/60 flex items-center border-b px-3 py-1.5 md:hidden'>
-              <SidebarTrigger
-                className='size-10'
-                aria-label={t('Toggle workbench navigation')}
-              />
-              <span className='text-muted-foreground ml-2 text-sm font-medium'>
-                {t('Agent workbench')}
-              </span>
+          <header className='studio-topbar'>
+            <div className='flex items-center gap-3'>
+              {available && (
+                <SidebarTrigger
+                  className='size-11 md:hidden'
+                  aria-label={t('Toggle workbench navigation')}
+                />
+              )}
+              {available && <StudioWorkspacePicker />}
             </div>
-          )}
-          <div className='mx-auto w-full max-w-6xl px-5 pt-7 pb-14 sm:px-8 md:pt-10'>
-            <h1 className='text-2xl font-semibold tracking-tight sm:text-3xl'>
-              {t('Agent workbench')}
-            </h1>
+            <div className='flex items-center gap-2'>
+              {available && (
+                <Button
+                  variant='ghost'
+                  render={<Link to='/agent-platform/chat' />}
+                >
+                  {t('Conversations')}
+                </Button>
+              )}
+              <ThemeSwitch />
+              <ProfileDropdown />
+            </div>
+          </header>
+          <div className='studio-page'>
+            <h1 className='sr-only'>{t('Agent workbench')}</h1>
             {content}
             {(retainOutlet || historicalRunView) && (
               <div

@@ -18,167 +18,276 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { Link, useLocation } from '@tanstack/react-router'
 import {
-  BookOpen,
+  ArrowUpRight,
   Bot,
   FolderKanban,
-  PanelLeft,
-  Play,
+  History,
+  KeyRound,
+  Library,
+  Network,
+  MessageSquare,
   UserRound,
 } from 'lucide-react'
+import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import {
   Sidebar,
   SidebarContent,
   SidebarGroup,
-  SidebarGroupLabel,
   SidebarHeader,
+  SidebarFooter,
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
-  SidebarRail,
+  SidebarMenuSub,
+  SidebarMenuSubItem,
+  SidebarMenuSubButton,
   useSidebar,
 } from '@/components/ui/sidebar'
+import { useAuthStore } from '@/stores/auth-store'
 
-import { workbenchTools } from '../workbench-tools'
+import { workspaceIdSchema } from '../lib/workspace-read-transport'
+import { resourceLabels } from '../library/catalog'
+import { useAgentWorkspace, usePersonalWorkspace } from '../queries'
 
 export function AgentPlatformSidebar() {
   const { t } = useTranslation()
   const path = useLocation({ select: (location) => location.pathname })
-  const { setOpenMobile, toggleSidebar } = useSidebar()
+  const resourceKind = useLocation({
+    select: (location) => location.search.kind,
+  })
+  const { setOpenMobile, isMobile } = useSidebar()
   const closeMobile = () => setOpenMobile(false)
-  const agentsActive = /^\/agent-platform\/w\/[1-9][0-9]*\/agents(?:\/|$)/.test(
-    path
-  )
-  const teamActive =
-    path === '/agent-platform/workspaces' ||
-    (path.startsWith('/agent-platform/w/') && !agentsActive)
-  const selectedWorkspaceId = path.match(
+  const userId = useAuthStore((state) => state.auth.user?.id)
+  const personal = usePersonalWorkspace()
+  const legacyId = useLocation({
+    select: (location) =>
+      path.startsWith('/agent-platform/tools/')
+        ? workspaceIdSchema.safeParse(location.search.workspace_id).data
+        : undefined,
+  })
+  const pathId = path.match(
     /^\/agent-platform\/w\/([1-9][0-9]{0,18})(?:\/|$)/
   )?.[1]
-
+  const personalId =
+    personal.query.data?.kind === 'ready'
+      ? personal.query.data.workspace?.workspace_id
+      : undefined
+  let remembered: string | undefined
+  try {
+    remembered =
+      sessionStorage.getItem(`studio-workspace:${userId}`) ?? undefined
+  } catch {
+    /* Storage is optional. */
+  }
+  if (remembered && !/^[1-9][0-9]{0,18}$/.test(remembered)) {
+    remembered = undefined
+  }
+  const personalRoute =
+    path === '/agent-platform/personal' || path === '/agent-platform/agents'
+  const workspaceId =
+    pathId ??
+    legacyId ??
+    (personalRoute ? personalId : (remembered ?? personalId)) ??
+    undefined
+  useEffect(() => {
+    const selectedId = pathId ?? legacyId
+    if (selectedId && userId) {
+      try {
+        sessionStorage.setItem(`studio-workspace:${userId}`, selectedId)
+      } catch {
+        /* Storage is optional. */
+      }
+    }
+  }, [pathId, legacyId, userId])
+  const workspace = useAgentWorkspace(workspaceId ?? '')
+  const current =
+    workspace.signedIn &&
+    workspace.query.isFetchedAfterMount &&
+    !workspace.query.isError &&
+    workspace.query.data?.kind === 'ready'
+      ? workspace.query.data.workspace
+      : undefined
+  const agentsActive =
+    path === '/agent-platform/agents' || /\/w\/\d+\/agents(?:\/|$)/.test(path)
+  const workflowsActive = path.endsWith('/collaboration')
+  const links = [
+    {
+      label: 'Conversations',
+      icon: MessageSquare,
+      active: path === '/agent-platform/chat',
+      link: <Link to='/agent-platform/chat' onClick={closeMobile} />,
+    },
+    {
+      label: 'Agents',
+      icon: Bot,
+      active: agentsActive,
+      link: workspaceId ? (
+        <Link
+          to='/agent-platform/w/$workspace_id/agents'
+          params={{ workspace_id: workspaceId }}
+          onClick={closeMobile}
+        />
+      ) : (
+        <Link to='/agent-platform/agents' onClick={closeMobile} />
+      ),
+    },
+    {
+      label: 'Workflows',
+      icon: Network,
+      active: workflowsActive,
+      link: <Link to='/agent-platform/collaboration' onClick={closeMobile} />,
+    },
+    {
+      label: 'Resource Hall',
+      icon: Library,
+      active: path === '/agent-platform/library',
+      link: <Link to='/agent-platform/library' onClick={closeMobile} />,
+    },
+    {
+      label: 'Workspaces',
+      icon: FolderKanban,
+      active:
+        path === '/agent-platform/workspaces' ||
+        path === '/agent-platform/personal' ||
+        /^\/agent-platform\/w\/\d+$/.test(path),
+      link: <Link to='/agent-platform/workspaces' onClick={closeMobile} />,
+    },
+  ]
   return (
-    <Sidebar collapsible='icon'>
+    <Sidebar
+      collapsible={isMobile ? 'offcanvas' : 'none'}
+      className='studio-sidebar'
+    >
       <SidebarHeader>
-        <SidebarMenu>
-          <SidebarMenuItem>
-            <SidebarMenuButton
-              onClick={toggleSidebar}
-              tooltip={t('Toggle workbench navigation')}
-              aria-label={t('Toggle workbench navigation')}
-            >
-              <PanelLeft aria-hidden='true' />
-              <span>{t('Agent workbench')}</span>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-        </SidebarMenu>
+        <Link
+          to='/agent-platform/agents'
+          className='studio-brand'
+          onClick={closeMobile}
+        >
+          <Bot aria-hidden='true' />
+          <span>
+            AIVale <small>Agent Studio</small>
+          </span>
+        </Link>
       </SidebarHeader>
       <SidebarContent>
         <nav aria-label={t('Workbench navigation')}>
           <SidebarGroup>
-            <SidebarGroupLabel>{t('Workspaces')}</SidebarGroupLabel>
+            <SidebarMenu>
+              {links.map((item) => (
+                <SidebarMenuItem key={item.label}>
+                  <SidebarMenuButton
+                    isActive={item.active}
+                    aria-current={item.active ? 'page' : undefined}
+                    render={item.link}
+                  >
+                    <item.icon aria-hidden='true' />
+                    <span>{t(item.label)}</span>
+                  </SidebarMenuButton>
+                  {item.label === 'Resource Hall' && (
+                    <SidebarMenuSub>
+                      {(['skill', 'tool', 'mcp'] as const).map((kind) => (
+                        <SidebarMenuSubItem key={kind}>
+                          <SidebarMenuSubButton
+                            className='min-h-11'
+                            isActive={
+                              path === '/agent-platform/library' &&
+                              resourceKind === kind
+                            }
+                            render={
+                              <Link
+                                to='/agent-platform/library'
+                                search={{ kind }}
+                                onClick={closeMobile}
+                              />
+                            }
+                          >
+                            <span>{t(resourceLabels[kind])}</span>
+                          </SidebarMenuSubButton>
+                        </SidebarMenuSubItem>
+                      ))}
+                    </SidebarMenuSub>
+                  )}
+                </SidebarMenuItem>
+              ))}
+            </SidebarMenu>
+          </SidebarGroup>
+          <SidebarGroup>
             <SidebarMenu>
               <SidebarMenuItem>
                 <SidebarMenuButton
-                  isActive={path === '/agent-platform/personal'}
-                  tooltip={t('Personal workspace')}
                   render={
-                    <Link to='/agent-platform/personal' onClick={closeMobile} />
+                    <Link to='/agent-platform/settings' onClick={closeMobile} />
                   }
                 >
                   <UserRound aria-hidden='true' />
-                  <span>{t('Personal workspace')}</span>
+                  <span>{t('Personal settings')}</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
-              {selectedWorkspaceId && (
+              {workspaceId && (
                 <SidebarMenuItem>
                   <SidebarMenuButton
-                    isActive={agentsActive}
-                    tooltip={t('Agents')}
+                    isActive={/\/runs(?:\/|$)/.test(path)}
                     render={
                       <Link
-                        to='/agent-platform/w/$workspace_id/agents'
-                        params={{ workspace_id: selectedWorkspaceId }}
-                        aria-current={agentsActive ? 'page' : undefined}
+                        to='/agent-platform/w/$workspace_id/runs'
+                        params={{ workspace_id: workspaceId }}
                         search={{
                           page: 1,
                           page_size: 20,
                           sort: 'created_at:desc,id:desc',
-                          q: '',
-                          status: '',
-                          tag: '',
                         }}
                         onClick={closeMobile}
                       />
                     }
                   >
-                    <Bot aria-hidden='true' />
-                    <span>{t('Agents')}</span>
+                    <History aria-hidden='true' />
+                    <span>{t('Run history')}</span>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
               )}
-              <SidebarMenuItem>
-                <SidebarMenuButton
-                  isActive={teamActive}
-                  tooltip={t('Team workspaces')}
-                  render={
-                    <Link
-                      to='/agent-platform/workspaces'
-                      aria-current={teamActive ? 'page' : undefined}
-                      onClick={closeMobile}
-                    />
-                  }
-                >
-                  <FolderKanban aria-hidden='true' />
-                  <span>{t('Team workspaces')}</span>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-            </SidebarMenu>
-          </SidebarGroup>
-          <SidebarGroup>
-            <SidebarGroupLabel>{t('Workbench tools')}</SidebarGroupLabel>
-            <SidebarMenu>
-              {workbenchTools.map(({ id, icon: Icon, title }) => (
-                <SidebarMenuItem key={id}>
-                  <SidebarMenuButton
-                    isActive={path === `/agent-platform/tools/${id}`}
-                    tooltip={t(title)}
-                    render={
-                      <Link
-                        to='/agent-platform/tools/$tool'
-                        params={{ tool: id }}
-                        onClick={closeMobile}
-                      />
-                    }
-                  >
-                    <Icon aria-hidden='true' />
-                    <span>{t(title)}</span>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              ))}
-              <SidebarMenuItem>
-                <SidebarMenuButton
-                  tooltip={t('Knowledge Base')}
-                  render={<Link to='/knowledge-base' onClick={closeMobile} />}
-                >
-                  <BookOpen aria-hidden='true' />
-                  <span>{t('Knowledge Base')}</span>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-              <SidebarMenuItem>
-                <SidebarMenuButton
-                  tooltip={t('Try the agent demo')}
-                  render={<Link to='/agent-demo' onClick={closeMobile} />}
-                >
-                  <Play aria-hidden='true' />
-                  <span>{t('Try the agent demo')}</span>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
+              {workspaceId &&
+                current?.effective_permissions.includes(
+                  'credential:manage'
+                ) && (
+                  <SidebarMenuItem>
+                    <SidebarMenuButton
+                      isActive={path.endsWith('/credentials')}
+                      render={
+                        <Link
+                          to='/agent-platform/w/$workspace_id/credentials'
+                          params={{ workspace_id: workspaceId }}
+                          search={{
+                            page: 1,
+                            page_size: 20,
+                            type: '',
+                            status: '',
+                          }}
+                          onClick={closeMobile}
+                        />
+                      }
+                    >
+                      <KeyRound aria-hidden='true' />
+                      <span>{t('Credentials')}</span>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                )}
             </SidebarMenu>
           </SidebarGroup>
         </nav>
       </SidebarContent>
-      <SidebarRail />
+      <SidebarFooter>
+        <Link
+          to='/products/$productId'
+          params={{ productId: 'workbench' }}
+          className='studio-home-link'
+        >
+          <ArrowUpRight className='size-4' aria-hidden='true' />
+          <span>{t('About Agent Studio')}</span>
+        </Link>
+      </SidebarFooter>
     </Sidebar>
   )
 }
