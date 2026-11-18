@@ -2,6 +2,8 @@
 
 当前公共契约版本为 **1.1.0**。首个纯文本Agent契约由 **P00-T02** 建立，**P00-T06** 在同一v1目录显式补充通用内部错误与分页排序约定。它是后续数据库、Go DTO、前端类型与接口实现的共同输入。
 
+P04-T01以独立1.0.0的`credentials.schema/openapi/examples.json`冻结API-077至081：当前管理会话管理员可列表、新建、编辑名称/主机白名单、轮换和撤销，秘密只写不读。创建需Idempotency-Key，变更需expected_revision，创建重放仅接受未变的active原版本。响应只有元数据和固定掩码，撤销带受影响连接ID数组；当前无MCP连接表，该数组为空，P04-T02按实际引用接线。列表仅允许type/status/page/page_size，写请求不收query。密钥配置和内部使用见`docs/project/06-security-and-permissions.md`；不提供明文读取、OAuth授权、MCP网络连接或自动密钥热加载。
+
 P01-T03在共享1.1.0契约上新增独立版本1.0.0的工作区只读接口描述，正式注册API-001/003；其他远期业务仍不因契约存在而开放。Schema和样例校验不能代替服务端鉴权、真实计费、数据库兼容性或安全合规验证。
 
 `run-api.*`由P03-T06的1.0.0受理/读取八接口，在P03-T08扩展为独立1.1.0十接口：API-037/038增加严格reason JSON的管理/公开取消，202返回当前状态小收据，无需幂等Key，重复重新鉴权。管理按当前角色和Run归属，公开另需当前run:cancel及原caller Token；关闭创建、工作区暂停或余额耗尽不自动撤销停止权。取消不抹除既有费用、重发模型或覆盖已提交成功；步骤列表和取消UI不随接口契约自动开放。
@@ -345,3 +347,68 @@ created_at:desc,id:desc
 创建仅接受Authorization及Idempotency-Key头、严格JSON和降低限额，公开caller必须等于funding。管理元数据、内容和费用分别授权，公开历史只限原caller及当前run:read；实际请求/每批SSE都从主库重验。正文、输入、metadata、inline输出及安全整数上限在服务端执行，Schema不替代原始重复字段/字节数、实时鉴权或实际费用验证。
 
 SSE的`id`/Last-Event-ID为`run_id:seq`，after_seq初始0；双游标必须一致，未来/错误运行400，真实水位过期410附详情Link。当前SQL不裁剪；不能把序号空隙当过期。事件只输出白名单状态，不返回原journal载荷；开流后错误只含固定分类，连接60秒、单次写5秒，断线不取消运行。取消、步骤列表、对话、工具与审批没有因契约存在而开放；runtime_ready仍待整体闭环验收。
+
+## P04-T03 MCP部署出站策略
+
+`mcp-egress-policy.schema.json`及4份`mcp-egress-policy.examples.json`约束部署自有的配置文件，不是客户API或凭据。LoadFile/Parse还会严格验证规范host/CIDR、元数据禁用及实际网络类别；Schema不能替代DNS/peer/证书检查。默认targets为空，public/private仅HTTPS，开发HTTP例外必须是精确回环范围。没有新增已启用环境变量或管理接口；T04组合根将显式加载并复用Policy。
+
+P04-T04以独立1.0.0的mcp-discovery.schema/openapi/examples.json冻结API-066至073/075九条真实接口，包含当前会话范围、expected_revision、创建/发现幂等、有界after_id/limit分页、工具摘要与详情、三种认证和三种选定协议版本。测试只握手，发现只读远端；无效/不完整目录不替换旧目录。新的AGENT_MCP_EGRESS_POLICY_FILE已由API启动加载，默认拒绝；契约和目录不授予工具执行、OAuth或私网权限。API-074/076、绑定比较与前端后续接入，不以旧计划字段或样例推断当前可用能力。
+
+## 个人执行与工作流契约
+
+2026-11-16 增补：`run-api` 1.2.0 新增管理会话 `POST /api/agent-platform/workspaces/{workspace_id}/agents/{agent_id}/instruction-runs`。请求包含当前 `draft_revision`、个人设置选中的 `funding_token_id`，以及严格 `input:{text,model}`。服务端冻结专用编写指令为私有 debug 版本，经原 Worker/Broker/计费链执行；不修改已保存草稿或当前发布版本，用户检查结果后自行采用、保存、发布。`run.instructions` 独立幂等空间，不自动重发未知请求；原 Run 查询/取消/用量规则继续适用。
+
+工作台 Key 目录现只返回当前调用者的个人 Key，个人设置在当前浏览器记住数值 ID（不保存秘密），默认第一条可用 Key。会话可使用同一枚个人 Key 在不同团队工作区执行；资源归属仍为原 Team/Workspace，付款归属由不可变 `personal_funding:true` 快照固定为个人钱包，并进入签名 capability 与结算验证。历史未带该标记的团队执行以及显式同团队 Key 保持原付款路径，公开 Token 授权不扩大。对话页组合现有已发布 Agent/工作流执行接口，每项任务独立，不隐含跨任务记忆。
+
+`personal-workspace.md` 更新真实个人容器和 workspace_id，workspaces.schema.json 增加可选 personal。`workflows.schema.json`、`workflows.openapi.json`、`workflows.examples.json` 描述管理会话下的图草稿/发布/根执行/查询/取消及无秘密 Key 目录。图编排只承诺有界文本 Agent DAG，不代表工具、RAG、任意 Supervisor 或 token 流式接口。模型覆盖冻结独立配置版本；规划是普通独立计费 Run，生成不自动发布。
+
+
+## 内置资源与工作流扩展（2026-11-15本地交付）
+
+[工具预览协议](resources.openapi.json)定义显式管理会话下的纯文本工具POST，支持30个固定工具ID、32KiB UTF-8输入/输出，无外部调用或数据库变更。[工作流Schema](workflows.schema.json)增加tool节点、tool_id/tool_input及Agent/router的skills引用（最多4个、不可重复）。发布将Skill内容冻结到独立Agent配置版本，模型沿用现有账务。公共目录见`pkg/agentresources/catalog.json`：Skill内容为AIVale原创，MCP只收录官方注册目录元数据或官方参考服务器配置，保留发布者/版本/来源，不复制或安装服务端实现。外部条目许可与使用条件以发布者为准。MCP工具调用尚未接入，远端数据库验证未完成，不代表正式发布。
+
+本地MySQL fresh/upgrade及真实页面已验收并部署，远端未连接。保存新revision返回published_version_id=null，原不可变版本和历史保留；发布/启动逐节点检查ModelAvailable。输入12000 UTF-8字节，工具结果及状态共享12000字节存储上限，超限返回AG_PAYLOAD_TOO_LARGE终态。MCP调用仍未启用。
+
+## 2026-11-16 当前MCP调用与模型选择契约
+
+`mcp-invocation.schema.json`、`mcp-invocation.openapi.json`、`mcp-invocation.examples.json`现已实现管理员明确确认的单次MCP调用与历史读取，目录/发现/启用/审核分别沿用原契约；不能据此推断工作流MCP节点已实现。`agent-editor.schema.json`的ModelOption增加可选description（服务器始终返回，最多600个Unicode字符）和安全原因码pricing_unconfigured/text_model_required/route_unavailable，保留legacy unavailable。名称仍来自当前编辑权限内的目录，简介复用精确/前缀/后缀/包含匹配元数据；模型价格、分组授权与运行Key校验保持原逻辑。传输API保留分页，工作台选择弹窗自动加载并搜索简介。当前应用使用远端new-api，所有自动化验收仅在本地隔离库；前文未接通调用/未连接远端的描述为历史状态。
+
+## 2026-11-16 工作流输入模板
+
+workflows.schema.json的可选input_template适用于Agent/router/tool/join/output，与tool_input互斥；最多64个task/祖先output引用，UTF-8模板及渲染结果32KiB。发布严格验证祖先关系，草稿允许未完成语法；可选output?仅对skipped为空，不对未知/缺失为空。不执行表达式或递归解释替换文本。历史版本冻结，Run查询省略作者模板。examples提供模型输入和最终答案格式的最小示例。
+
+## 2026-11-16 独立智能体指令技能
+
+AgentConfig可选instruction_skills支持最多4个唯一内置技能：请求可只给ID，规范配置必须包含完整快照。新增示例覆盖ID选择；保存/发布检查目录一致，历史运行自包含，指令总32KiB UTF-8。原skill_bindings/tool_bindings限制不变。
+
+## 2026-11-16 工作流人工审核节点
+
+review节点、waiting_review/rejected状态、reviewInput/reviewReceipt/reviewView和review端点已补充到workflows契约；Run新增deadline_at。相同决定幂等，冲突或过期拒绝；审核只放行原文到后续节点，不授权MCP。
+
+## 文档知识库与工作流检索
+
+`knowledge.schema.json`、`knowledge.openapi.json` 和 `knowledge.examples.json` 描述当前知识库管理、上传、预览、重建、派生入库与检索接口。知识库元数据遵循工作区读权限；原文、分片、检索及写入需要当前管理会话与工作区编辑权限。个人空间只归当前 owner，平台管理员身份不绕过归属。响应统一 `no-store`，数据库 int64 ID 使用十进制字符串。
+
+上传只接收 UTF-8 TXT/Markdown 或 DOCX，最多5 MiB；提取文本最多1 MiB。递归、标题、段落、固定长度、显式问答、父子分片均为确定性文本拆分；问答模式要求源文档已经有完整 `Q:` / `A:` 对。预览不写入知识数据。当前检索采用 `lexical` 词法排序，不依赖外部向量服务或嵌入模型。
+
+`derive` 导入成功的本人 Agent Run 输出，要求同一工作区、原文revision/hash、分片IDs及实际Run输入中的片段逐一匹配。导入保留 `source_document_id` / `source_run_id`，创建新文档而不替换原文；不会再次调用模型。生成摘要、问答或功能要点的模型Run仍走既有模型、Key与计费流程。
+
+工作流契约增加 `knowledge` 节点，`knowledge_base_id` 指向同一空间，`knowledge_top_k` 为1–8（默认4）。检索结果在当前Run中持久化，刷新历史或源文档重建不会再次检索。历史片段仍要求当前编辑权限；后继Agent通过节点输入模板消费这些来源。公开示例提供 `start → knowledge → agent → output` 的图结构。
+
+## 2026-11-16 业务大厅工作流查询
+
+workflow-runs 无查询参数继续返回最近50次本人运行数组；带 page/page_size/review_pending 的请求返回完整作用域分页，默认20条、最多100条。待审核投影只包含本人在当前工作区发起、未到期且有持久 waiting_review 节点的运行，服务端先授权/过滤再统计分页，不返回审核正文。读取详情、批准/拒绝与取消继续调用原工作流领域命令；大厅不扩大审核权限，也不将人工内容审核称作工具执行审批。
+
+完整工作流详情和审核决定统一要求活动工作区当前Agent编辑权限（admin/developer，个人owner沿用其管理权限），并保留发起人精确归属；挂起工作区不开放正文或决定。完整详情包含原任务和节点正文；降级viewer/operator仍能查询运行元数据，但不能读取正文或沿用旧审核回执恢复权限。此门禁同样覆盖历史知识来源片段。
+
+
+## Studio工作区、工作流目录与成员候选
+
+`studio-catalog.schema.json`、`studio-catalog.openapi.json`与`studio-catalog.examples.json`定义三个管理会话读取接口：`GET /api/agent-platform/workspace-directory`、`GET /api/agent-platform/workflow-catalog`、`GET /api/agent-platform/workspaces/{workspace_id}/member-candidates?q=...`。目录支持page/page_size、kind、workspace_id、q；服务端在授权作用域内计数分页。工作流条目只有摘要，成员候选最多20条，只返回user_id、username、display_name；不会枚举当前团队以外用户。ID使用十进制字符串，拒绝未知/重复查询字段，成员添加继续使用原members写接口。
+
+
+## 基础模型知识问答
+
+[knowledge-model-relay.md](knowledge-model-relay.md) 定义无需Agent/Run的知识问答接口，使用管理会话及个人Key ID。`knowledge.openapi.json`补充标准Chat Completions JSON/SSE路径；来源由检索结果构造，计费走个人Token普通relay，没有幂等收据或自动重发。
+
+AgentConfig 可选 `knowledge_base_ids` 指定本工作区内最多 4 个互不重复的知识库 ID，每项是 1 至 9007199254740991 的规范正十进制字符串。省略或空数组表示不绑定；`null`、前导零、非数字、重复或超出范围均无效。ID 不构成资源访问授权。
