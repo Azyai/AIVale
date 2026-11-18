@@ -152,10 +152,10 @@ function ProjectAttribution(props: { currentYear: number; inline?: boolean }) {
 
 export function Footer(props: FooterProps) {
   const { t } = useTranslation()
-  const { systemName, footerHtml, demoSiteEnabled } = useSystemConfig()
+  const { systemName, footerHtml, footerText, demoSiteEnabled, siteId } =
+    useSystemConfig()
 
-  const displayName =
-    systemName || props.name || DEFAULT_SYSTEM_NAME
+  const displayName = systemName || props.name || DEFAULT_SYSTEM_NAME
   const isDemoSiteMode = Boolean(demoSiteEnabled)
   const currentYear = new Date().getFullYear()
 
@@ -218,7 +218,7 @@ export function Footer(props: FooterProps) {
 
   const displayColumns = props.columns ?? fallbackColumns
 
-  if (footerHtml) {
+  if (footerHtml || (siteId && footerText)) {
     return (
       <footer
         className={cn(
@@ -228,10 +228,16 @@ export function Footer(props: FooterProps) {
       >
         <div className='mx-auto w-full max-w-6xl px-6 py-5'>
           <div className='bg-muted/20 border-border/50 flex flex-col items-center justify-between gap-4 rounded-2xl border px-4 py-4 backdrop-blur-sm sm:flex-row sm:px-5'>
-            <div
-              className='custom-footer text-muted-foreground min-w-0 text-center text-sm sm:text-left'
-              dangerouslySetInnerHTML={{ __html: footerHtml }}
-            />
+            {siteId ? (
+              <p className='text-muted-foreground min-w-0 text-sm break-words whitespace-pre-wrap'>
+                {footerText}
+              </p>
+            ) : (
+              <div
+                className='custom-footer text-muted-foreground min-w-0 text-center text-sm sm:text-left'
+                dangerouslySetInnerHTML={{ __html: footerHtml || '' }}
+              />
+            )}
             <div className='border-border/60 text-muted-foreground/45 flex w-full flex-wrap items-center justify-center gap-x-3 gap-y-1 border-t pt-4 text-xs sm:w-auto sm:justify-end sm:border-t-0 sm:border-l sm:pt-0 sm:pl-5'>
               <LegalLinks />
               <ProjectAttribution currentYear={currentYear} inline />
@@ -249,14 +255,14 @@ export function Footer(props: FooterProps) {
       <div className='mx-auto max-w-6xl px-6 py-5'>
         {isDemoSiteMode && (
           <div className='grid grid-cols-3 gap-8 md:gap-16'>
-            {displayColumns.map((column, index) => (
-              <div key={index}>
+            {displayColumns.map((column) => (
+              <div key={column.title}>
                 <p className='text-muted-foreground/50 mb-3 text-xs font-medium tracking-wider uppercase'>
                   {t(column.title)}
                 </p>
                 <ul className='space-y-2.5'>
-                  {column.links.map((link, linkIndex) => (
-                    <li key={linkIndex}>
+                  {column.links.map((link) => (
+                    <li key={link.href}>
                       <FooterLinkItem link={link} />
                     </li>
                   ))}
@@ -266,7 +272,7 @@ export function Footer(props: FooterProps) {
           </div>
         )}
 
-        {/* Single slim copyright row: 京西智库 attribution at normal size,
+        {/* Single slim copyright row: site attribution at normal size,
             New API attribution deliberately tiny. */}
         <div
           className={cn(

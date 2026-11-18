@@ -18,7 +18,6 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import logoLockupDark from '@/assets/logo-lockup-dark.png'
 import logoLockupLight from '@/assets/logo-lockup-light.png'
-
 import { cn } from '@/lib/utils'
 
 interface HeaderLogoProps {
@@ -84,7 +83,7 @@ export function HeaderLogo({
 }: HeaderLogoProps) {
   return (
     <img
-      src={src}
+      src={src || undefined}
       alt={alt}
       className={cn(
         'size-full object-contain transition-opacity duration-200',

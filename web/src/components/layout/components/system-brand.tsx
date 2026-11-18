@@ -55,17 +55,20 @@ type SystemBrandProps = {
 export function SystemBrand(props: SystemBrandProps) {
   const { t } = useTranslation()
   const { status } = useStatus()
-  const { logo } = useSystemConfig()
+  const { logo, systemName, siteId } = useSystemConfig()
 
   const variant = props.variant ?? 'sidebar'
-  const name = status?.system_name || props.defaultName || DEFAULT_SYSTEM_NAME
+  const name = systemName || props.defaultName || DEFAULT_SYSTEM_NAME
   const version =
     status?.version || props.defaultVersion || t('Unknown version')
 
   // Same rule as the public header: the shipped mark is the lockup, an uploaded
   // logo keeps its own aspect ratio (object-contain, never cropped).
   // `/api/status` appends a cache-busting query, so compare paths only.
-  const usesBrandLockup = logo.split('?')[0] === DEFAULT_LOGO
+  const usesBrandLockup =
+    !siteId &&
+    name === DEFAULT_SYSTEM_NAME &&
+    logo.split('?')[0] === DEFAULT_LOGO
 
   if (variant === 'inline') {
     return (
@@ -83,7 +86,7 @@ export function SystemBrand(props: SystemBrandProps) {
           ) : (
             <div className='flex size-8 shrink-0 items-center justify-center'>
               <img
-                src={logo}
+                src={logo || undefined}
                 alt={t('Logo')}
                 className='size-full object-contain'
               />
@@ -113,7 +116,7 @@ export function SystemBrand(props: SystemBrandProps) {
           {SHOW_SYSTEM_LOGO &&
             (usesBrandLockup ? (
               <img
-                src={logo}
+                src={logo || undefined}
                 alt=''
                 aria-hidden='true'
                 className='size-8 shrink-0 object-contain'
@@ -121,16 +124,14 @@ export function SystemBrand(props: SystemBrandProps) {
             ) : (
               <div className='flex aspect-square size-8 items-center justify-center'>
                 <img
-                  src={logo}
+                  src={logo || undefined}
                   alt={t('Logo')}
                   className='size-full object-contain'
                 />
               </div>
             ))}
           <div className='grid flex-1 text-start text-sm leading-tight group-data-[collapsible=icon]:hidden'>
-            <span className='truncate font-semibold'>
-              {usesBrandLockup ? DEFAULT_SYSTEM_NAME : name}
-            </span>
+            <span className='truncate font-semibold'>{name}</span>
             <span className='truncate text-xs'>{version}</span>
           </div>
         </SidebarMenuButton>
