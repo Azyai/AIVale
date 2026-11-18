@@ -300,7 +300,7 @@
       "get": {
         "operationId": "listAgentEditorModelOptions",
         "summary": "List scoped model options",
-        "description": "API-029. Editor-only current agent:write. Single page/page_size/q query values, q is case-sensitive literal substring; fixed byte-order model sorting. No funding_token_id or sort. Unavailable entries expose only a generic reason. Eligibility does not assert funding, runtime readiness or permanent permission.",
+        "description": "API-029. Editor-only current agent:write. Single page/page_size/q query values, q is case-sensitive literal substring; fixed byte-order model sorting. No funding_token_id or sort. Entries include a bounded plain-text catalog description and safe configuration reasons: pricing_unconfigured, text_model_required or route_unavailable. The legacy unavailable reason remains accepted. No channel identifiers, credentials or routing internals are exposed. Eligibility does not assert funding, upstream health, runtime readiness or permanent permission. The Studio picker loads transport pages automatically and searches authorized names and introductions locally.",
         "parameters": [
           {
             "name": "workspace_id",

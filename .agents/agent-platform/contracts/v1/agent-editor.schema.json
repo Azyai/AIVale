@@ -141,8 +141,16 @@
         "unavailable_reason": {
           "enum": [
             null,
-            "unavailable"
+            "unavailable",
+            "route_unavailable",
+            "text_model_required",
+            "pricing_unconfigured"
           ]
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 600,
+          "description": "Plain-text catalog introduction; exact/prefix/suffix/contains metadata precedence. No generated capability claims."
         }
       },
       "required": [
@@ -170,7 +178,12 @@
           "else": {
             "properties": {
               "unavailable_reason": {
-                "const": "unavailable"
+                "enum": [
+                  "unavailable",
+                  "route_unavailable",
+                  "text_model_required",
+                  "pricing_unconfigured"
+                ]
               }
             }
           }

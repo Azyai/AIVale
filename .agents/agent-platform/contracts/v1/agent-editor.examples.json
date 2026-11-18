@@ -90,12 +90,14 @@
             {
               "model": "example-text-current",
               "available": true,
-              "unavailable_reason": null
+              "unavailable_reason": null,
+              "description": ""
             },
             {
               "model": "example-text-retired",
               "available": false,
-              "unavailable_reason": "unavailable"
+              "unavailable_reason": "route_unavailable",
+              "description": ""
             }
           ],
           "total": 2,
