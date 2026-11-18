@@ -27,7 +27,11 @@ import { buttonVariants } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useNotifications } from '@/hooks/use-notifications'
 import { useSystemConfig } from '@/hooks/use-system-config'
-import { DEFAULT_LOGO, SHOW_SYSTEM_LOGO } from '@/lib/constants'
+import {
+  DEFAULT_LOGO,
+  DEFAULT_SYSTEM_NAME,
+  SHOW_SYSTEM_LOGO,
+} from '@/lib/constants'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth-store'
 
@@ -50,10 +54,14 @@ export interface PublicHeaderProps {
 export function PublicHeader(props: PublicHeaderProps) {
   const { t } = useTranslation()
   const user = useAuthStore((state) => state.auth.user)
-  const { systemName, logo, loading, logoLoaded } = useSystemConfig()
+  const { systemName, logo, loading, logoLoaded, siteId } = useSystemConfig()
   const notifications = useNotifications()
   const name = props.siteName || systemName
-  const usesBrandLockup = !props.logo && logo.split('?')[0] === DEFAULT_LOGO
+  const usesBrandLockup =
+    !props.logo &&
+    !siteId &&
+    systemName === DEFAULT_SYSTEM_NAME &&
+    logo.split('?')[0] === DEFAULT_LOGO
 
   let authContent = (
     <Link

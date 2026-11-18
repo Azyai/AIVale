@@ -42,14 +42,27 @@ import {
 } from '@/features/platform-catalog'
 import { useNotifications } from '@/hooks/use-notifications'
 import { useSystemConfig } from '@/hooks/use-system-config'
-import { DEFAULT_LOGO, SHOW_SYSTEM_LOGO } from '@/lib/constants'
+import {
+  DEFAULT_LOGO,
+  DEFAULT_SYSTEM_NAME,
+  SHOW_SYSTEM_LOGO,
+} from '@/lib/constants'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth-store'
 
 import { BrandLockup, BrandOrb, HeaderLogo } from './header-logo'
 
+export type ProductSiteNavigationLink = CatalogLink & {
+  search?: Record<string, string | undefined>
+}
+
+type ProductSiteIdentity =
+  | Pick<ProductDefinition, 'id' | 'titleKey' | 'overviewHref'>
+  | { id: 'business'; titleKey: string; overviewHref: '/business' }
+
 type ProductSiteHeaderProps = {
-  product: ProductDefinition
+  product: ProductSiteIdentity
+  navigationLinks?: readonly ProductSiteNavigationLink[]
   variant?: 'public' | 'console'
   showNavigation?: boolean
   showAuthButtons?: boolean
@@ -59,7 +72,7 @@ type ProductSiteHeaderProps = {
 }
 
 function ProductSiteLinks(props: {
-  links: readonly CatalogLink[]
+  links: readonly ProductSiteNavigationLink[]
   mobile?: boolean
   onSelect?: () => void
 }) {
@@ -90,15 +103,16 @@ function ProductSiteLinks(props: {
         key={link.id}
         to={link.href}
         hash={link.hash}
+        search={link.search}
         activeOptions={{
           exact: !['pricing', 'console', 'agent-platform'].includes(link.id),
-          includeSearch: false,
-          includeHash: true,
+          includeSearch: link.search !== undefined,
+          includeHash: link.hash !== undefined,
         }}
         onClick={props.onSelect}
         className={cn(
           className,
-          'data-[status=active]:text-primary data-[status=active]:font-medium'
+          'data-[status=active]:text-foreground data-[status=active]:font-semibold data-[status=active]:underline data-[status=active]:underline-offset-4'
         )}
       >
         {t(link.titleKey)}
@@ -111,19 +125,28 @@ export function ProductSiteHeader(props: ProductSiteHeaderProps) {
   const { t } = useTranslation()
   const location = useLocation()
   const catalog = usePlatformCatalog()
-  const { systemName, logo, loading, logoLoaded } = useSystemConfig()
+  const { systemName, logo, loading, logoLoaded, siteId } = useSystemConfig()
   const user = useAuthStore((state) => state.auth.user)
   const notifications = useNotifications()
   const [scrolled, setScrolled] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
   const isAIToken = props.product.id === 'aitoken'
   const isConsole = props.variant === 'console'
-  const homeHref = props.product.overviewHref
+  const homeHref =
+    props.product.id === 'agent-scheduling'
+      ? '/resources'
+      : props.product.overviewHref
   const productName = t(props.product.titleKey)
-  const usesBrandLockup = isAIToken && logo.split('?')[0] === DEFAULT_LOGO
-  const links: CatalogLink[] = []
+  const usesBrandLockup =
+    !siteId &&
+    systemName === DEFAULT_SYSTEM_NAME &&
+    isAIToken &&
+    logo.split('?')[0] === DEFAULT_LOGO
+  const links: ProductSiteNavigationLink[] = []
 
-  if (isAIToken) {
+  if (props.navigationLinks) {
+    links.push(...props.navigationLinks)
+  } else if (isAIToken) {
     if (catalog.homeLink) {
       links.push({ id: 'home', href: homeHref, titleKey: 'Home' })
     }
@@ -139,23 +162,51 @@ export function ProductSiteHeader(props: ProductSiteHeaderProps) {
       links.push({ ...catalog.aboutLink, href: '/products/aitoken/about' })
     }
   } else {
-    links.push({ id: 'overview', href: homeHref, titleKey: 'Overview' })
+    links.push({
+      id: 'overview',
+      href:
+        props.product.id === 'agent-scheduling' &&
+        location.pathname === props.product.overviewHref
+          ? props.product.overviewHref
+          : homeHref,
+      titleKey:
+        props.product.id === 'agent-scheduling' ? 'Resource Hall' : 'Overview',
+    })
+    if (props.product.id === 'agent-scheduling') {
+      links.push(
+        { id: 'skills', href: '/resources/skill', titleKey: 'Skills' },
+        { id: 'tools', href: '/resources/tool', titleKey: 'Tools' },
+        { id: 'mcp', href: '/resources/mcp', titleKey: 'MCP' }
+      )
+    }
+    if (props.product.id === 'compute') {
+      links.push({
+        id: 'compute-market',
+        href: '/compute-market',
+        titleKey: 'Compute market',
+      })
+    }
     if (props.product.id === 'model-library') {
       links.push(
         {
           id: 'repositories',
           href: homeHref,
           hash: 'model-repositories',
-          titleKey: 'Community references',
+          titleKey: 'Model catalog',
         },
         {
           id: 'deployment',
           href: homeHref,
           hash: 'deployment-services',
-          titleKey: 'Deployment services',
+          titleKey: 'External models',
         }
       )
-    } else {
+    } else if (
+      props.product.id !== 'compute' &&
+      props.product.id !== 'workbench' &&
+      props.product.id !== 'agent-scheduling' &&
+      props.product.id !== 'knowledge'
+    ) {
       links.push(
         {
           id: 'capabilities',
@@ -173,11 +224,11 @@ export function ProductSiteHeader(props: ProductSiteHeaderProps) {
     }
   }
 
-  if (!isAIToken) {
+  if (!props.navigationLinks && !isAIToken) {
     const operation = catalog.products.find(
       (product) => product.id === props.product.id
     )?.operation
-    if (operation) links.push(operation)
+    if (operation && operation.href !== homeHref) links.push(operation)
   }
 
   useEffect(() => {
@@ -220,7 +271,7 @@ export function ProductSiteHeader(props: ProductSiteHeaderProps) {
     brand = (
       <>
         <span className='flex size-9 shrink-0 items-center justify-center md:size-14 xl:size-9 2xl:size-14'>
-          {isAIToken ? (
+          {isAIToken || siteId ? (
             <HeaderLogo
               src={logo}
               alt=''
@@ -232,7 +283,7 @@ export function ProductSiteHeader(props: ProductSiteHeaderProps) {
           )}
         </span>
         <span className='max-w-56 truncate text-base font-bold tracking-tight md:max-w-xs md:text-[1.375rem]'>
-          {isAIToken ? systemName : productName}
+          {isAIToken || siteId ? systemName : productName}
         </span>
       </>
     )
@@ -272,8 +323,12 @@ export function ProductSiteHeader(props: ProductSiteHeaderProps) {
         >
           <div className='flex h-full w-full items-center justify-between gap-3 px-5 2xl:px-8'>
             <Link
-              to='/products/$productId'
-              params={{ productId: props.product.id }}
+              {...(props.product.id === 'business'
+                ? { to: '/business', search: { area: undefined } }
+                : {
+                    to: '/products/$productId',
+                    params: { productId: props.product.id },
+                  })}
               aria-label={productName}
               className='group focus-visible:ring-ring flex min-h-11 min-w-0 items-center gap-3 rounded-lg focus-visible:ring-2 focus-visible:outline-none md:gap-4'
             >
