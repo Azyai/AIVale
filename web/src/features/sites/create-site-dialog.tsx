@@ -19,7 +19,7 @@ For commercial licensing, please contact support@quantumnous.com
 import { randomUUID } from '@/lib/random-id'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { isAxiosError } from 'axios'
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -42,12 +42,10 @@ import {
   useSecureVerification,
 } from '@/features/auth/secure-verification'
 import { SettingsFormGrid } from '@/features/system-settings/components/settings-form-layout'
-import {
-  handleServerError,
-  markServerErrorHandled,
-} from '@/lib/handle-server-error'
+import { markServerErrorHandled } from '@/lib/handle-server-error'
 import { ROLE } from '@/lib/roles'
 import { AuthOperationError } from '@/lib/secure-verification'
+import { getServerErrorMessage } from '@/lib/server-error-message'
 
 import { createSite } from './api'
 import { createSiteSchema, EMPTY_SITE_BRAND } from './schema'
@@ -74,6 +72,7 @@ export function CreateSiteDialog({
   const { t } = useTranslation()
   const verification = useSecureVerification()
   const request = useRef<{ payload: string; id: string } | null>(null)
+  const [formError, setFormError] = useState<string | null>(null)
   const form = useForm<CreateSiteValues>({
     resolver: zodResolver(createSiteSchema),
     defaultValues: {
@@ -88,6 +87,7 @@ export function CreateSiteDialog({
   })
 
   async function submit(values: CreateSiteValues) {
+    setFormError(null)
     try {
       const proof = await verification.requestVerification({
         scope: 'admin.user.create',
@@ -98,6 +98,9 @@ export function CreateSiteDialog({
         ),
       })
       if (!proof) return
+      // Page visibility is persisted inside the brand; the site payload itself
+      // rejects unknown fields.
+      const { page_visibility, ...siteFields } = values
       const payload = JSON.stringify(values)
       const requestId =
         request.current?.payload === payload
@@ -106,13 +109,13 @@ export function CreateSiteDialog({
       request.current = { payload, id: requestId }
       const site = await createSite(
         {
-          ...values,
+          ...siteFields,
           request_id: requestId,
           brand: {
             ...EMPTY_SITE_BRAND,
             system_name: values.name,
             home_title: values.name,
-            page_visibility: values.page_visibility ?? {},
+            page_visibility: page_visibility ?? {},
           },
         },
         proof.proof_token
@@ -131,10 +134,12 @@ export function CreateSiteDialog({
         markServerErrorHandled(error)
         return
       }
-      handleServerError(
-        AuthOperationError.from(error),
-        t('Unable to create site')
+      const resolved = AuthOperationError.from(error)
+      // Present the failure inside the dialog instead of a detached toast.
+      setFormError(
+        getServerErrorMessage(resolved, t('Unable to create site'))
       )
+      markServerErrorHandled(resolved)
     }
   }
 
@@ -176,6 +181,14 @@ export function CreateSiteDialog({
             onSubmit={form.handleSubmit(submit)}
             className='space-y-5'
           >
+            {formError ? (
+              <div
+                role='alert'
+                className='border-destructive/40 bg-destructive/10 text-destructive rounded-lg border px-4 py-3 text-sm'
+              >
+                {formError}
+              </div>
+            ) : null}
             <fieldset
               disabled={form.formState.isSubmitting}
               className='min-w-0'
