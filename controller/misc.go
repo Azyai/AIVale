@@ -198,6 +198,7 @@ func GetStatus(c *gin.Context) {
 		data["footer_html"], data["footer_text"] = "", brand.FooterText
 		data["login_panel_title"], data["login_panel_description"] = brand.LoginTitle, brand.LoginDescription
 		data["login_panel_media"], data["login_panel_tags"] = brand.LoginMedia, brand.LoginTags
+		data["page_visibility"] = brand.PageVisibility
 		if brand.SystemName == "" {
 			data["system_name"] = site.Name
 		}

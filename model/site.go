@@ -110,6 +110,7 @@ type SiteBrand struct {
 	LoginMedia       string            `json:"login_media"`
 	LoginTags        string            `json:"login_tags"`
 	ThemeDefaults    map[string]string `json:"theme_defaults,omitempty"`
+	PageVisibility   map[string]bool   `json:"page_visibility,omitempty"`
 }
 
 // assetField is only called with a purpose from the server's closed list.
@@ -273,6 +274,13 @@ func ValidateSiteBrand(brand SiteBrand) error {
 	if brand.ThemeDefaults != nil {
 		encoded, err := common.Marshal(brand.ThemeDefaults)
 		if err != nil || validateThemeDefaults(string(encoded)) != nil {
+			return ErrSiteInvalid
+		}
+	}
+	for page := range brand.PageVisibility {
+		switch page {
+		case "aitoken", "model-library", "workbench", "agent-scheduling", "datasets", "knowledge", "compute":
+		default:
 			return ErrSiteInvalid
 		}
 	}
