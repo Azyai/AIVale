@@ -24,6 +24,15 @@ export type BrandImageFiles = Partial<Record<BrandImageKind, File>>
 // undefined keeps the published asset, null unbinds it, a File replaces it on save.
 export type BrandImageDraft = File | null | undefined
 
+export type SitePageId =
+  | 'aitoken'
+  | 'model-library'
+  | 'workbench'
+  | 'agent-scheduling'
+  | 'datasets'
+  | 'knowledge'
+  | 'compute'
+
 export interface SiteBrand {
   system_name: string
   logo: string
@@ -36,6 +45,7 @@ export interface SiteBrand {
   login_media: string
   login_tags: string
   theme_defaults?: Partial<SiteThemeDefaults>
+  page_visibility?: Partial<Record<SitePageId, boolean>>
 }
 
 export interface Site {

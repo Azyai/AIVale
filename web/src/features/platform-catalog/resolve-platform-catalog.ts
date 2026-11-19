@@ -18,7 +18,10 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { isAgentPlatformAvailable } from '@/features/agent-platform/queries'
 import { isHttpUrl } from '@/lib/content-format'
-import { parseHeaderNavModulesFromStatus } from '@/lib/nav-modules'
+import {
+  parseHeaderNavModulesFromStatus,
+  parseSitePageVisibilityFromStatus,
+} from '@/lib/nav-modules'
 
 import {
   PUBLIC_PRODUCTS,
@@ -67,7 +70,12 @@ export function resolvePlatformCatalog(
   agent: AgentCapabilitySnapshot
 ): PlatformCatalog {
   const modules = parseHeaderNavModulesFromStatus(status)
-  const products = PUBLIC_PRODUCTS.map<CatalogProduct>((product) => {
+  // Managed sites can hide pages entirely; hidden products leave the catalog.
+  const pageVisibility = parseSitePageVisibilityFromStatus(status)
+  const visibleProducts = PUBLIC_PRODUCTS.filter(
+    (product) => pageVisibility[product.id] !== false
+  )
+  const products = visibleProducts.map<CatalogProduct>((product) => {
     switch (product.id) {
       case 'aitoken':
         if (!modules.console) {

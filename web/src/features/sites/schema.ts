@@ -20,7 +20,21 @@ import { z } from 'zod'
 
 import { THEME_PRESETS } from '@/lib/theme-customization'
 
-import type { SiteBrand } from './types'
+import type { SiteBrand, SitePageId } from './types'
+
+export const SITE_PAGE_IDS = [
+  'aitoken',
+  'model-library',
+  'workbench',
+  'agent-scheduling',
+  'datasets',
+  'knowledge',
+  'compute',
+] as const satisfies readonly SitePageId[]
+
+export const sitePageVisibilitySchema = z
+  .partialRecord(z.enum(SITE_PAGE_IDS), z.boolean())
+  .optional()
 
 export const EMPTY_SITE_BRAND: SiteBrand = {
   system_name: '',
@@ -33,6 +47,7 @@ export const EMPTY_SITE_BRAND: SiteBrand = {
   login_description: '',
   login_media: '',
   login_tags: '',
+  page_visibility: {},
 }
 
 export const brandAssetSchema = z
@@ -91,6 +106,7 @@ export const siteBrandSchema = z.object({
     scale: z.enum(['default', 'sm', 'lg', 'xl']),
     contentLayout: z.enum(['full', 'centered']),
   }).partial().optional(),
+  page_visibility: sitePageVisibilitySchema,
 })
 
 const domainError = 'Enter a domain without a scheme, port or path.'
@@ -152,4 +168,5 @@ export const createSiteSchema = z.object({
     .max(72),
   admin_display_name: z.string().trim().min(1).max(20),
   admin_email: z.union([z.email(), z.literal('')]),
+  page_visibility: sitePageVisibilitySchema,
 })

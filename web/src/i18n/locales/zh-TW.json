@@ -7929,6 +7929,8 @@
     "Site & Branding": "站點與品牌",
     "Site branding": "分站品牌設定",
     "Site branding saved": "分站品牌已儲存",
+  "Visible pages": "可見頁面",
+  "Choose which pages are available on this site. Hidden pages return not found for visitors.": "選擇該站點對外開放的頁面。隱藏的頁面訪客訪問時將返回未找到。",
     "Site created": "分站已開通",
     "Site currency ({{currency}})": "站點貨幣（{{currency}}）",
     "Site display name": "站點顯示名稱",

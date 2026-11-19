@@ -7929,6 +7929,8 @@
     "Site & Branding": "Site & Branding",
     "Site branding": "Site branding",
     "Site branding saved": "Site branding saved",
+  "Visible pages": "Visible pages",
+  "Choose which pages are available on this site. Hidden pages return not found for visitors.": "Choose which pages are available on this site. Hidden pages return not found for visitors.",
     "Site created": "Site created",
     "Site currency ({{currency}})": "Site currency ({{currency}})",
     "Site display name": "Site display name",

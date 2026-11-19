@@ -33,6 +33,7 @@ import { handleServerError } from '@/lib/handle-server-error'
 
 import { BrandImageField } from './brand-image-field'
 import { siteBrandFormSchema, siteBrandFormValues, type SiteBrandFormValues } from './schema'
+import { SitePageVisibilityFields } from './site-page-visibility'
 import { SiteThemeFields } from './site-theme-fields'
 import { brandImageKinds, type BrandImageDraft, type BrandImageFiles, type BrandImageKind, type Site } from './types'
 
@@ -96,6 +97,7 @@ export function SiteBrandForm(props: SiteBrandFormProps) {
         else delete theme[axis]
       }
       if (dirtyFields.brand?.theme_defaults) form.setValue('brand.theme_defaults', theme, { shouldDirty: true })
+      if (dirtyFields.brand?.page_visibility) form.setValue('brand.page_visibility', current.brand.page_visibility, { shouldDirty: true })
       setConflict(false)
     } catch (error) {
       handleServerError(error)
@@ -108,6 +110,7 @@ export function SiteBrandForm(props: SiteBrandFormProps) {
     if (checking || reloading || conflict || !dirty) return
     const brand = { ...values.brand }
     if (!Object.keys(brand.theme_defaults ?? {}).length) delete brand.theme_defaults
+    if (!Object.keys(brand.page_visibility ?? {}).length) delete brand.page_visibility
     const files: BrandImageFiles = {}
     for (const kind of brandImageKinds) {
       const draft = drafts[kind]
@@ -172,6 +175,15 @@ export function SiteBrandForm(props: SiteBrandFormProps) {
               <FormLabel>{t(label)}</FormLabel><FormControl>{multiline ? <Textarea {...field} rows={3} /> : <Input {...field} />}</FormControl><FormMessage />
             </FormItem>} />)}
           </SettingsFormGrid>
+          <div className='space-y-1.5'>
+            <h4 className='text-sm font-medium'>{t('Visible pages')}</h4>
+            <p className='text-muted-foreground text-sm'>
+              {t('Choose which pages are available on this site. Hidden pages return not found for visitors.')}
+            </p>
+            <FormField control={form.control} name='brand.page_visibility' render={({field}) => (
+              <SitePageVisibilityFields value={field.value} onChange={field.onChange} disabled={busy} />
+            )} />
+          </div>
           <SiteThemeFields disabled={busy} />
         </fieldset>
         <div className='flex flex-wrap justify-end gap-3 border-t pt-5'>

@@ -7929,6 +7929,8 @@
     "Site & Branding": "Trang web & thương hiệu",
     "Site branding": "Thương hiệu trang",
     "Site branding saved": "Đã lưu thương hiệu",
+  "Visible pages": "Trang hiển thị",
+  "Choose which pages are available on this site. Hidden pages return not found for visitors.": "Chọn các trang có sẵn trên site này. Các trang bị ẩn sẽ trả về 404 cho người truy cập.",
     "Site created": "Đã tạo trang",
     "Site currency ({{currency}})": "Tiền tệ trang web ({{currency}})",
     "Site display name": "Tên hiển thị",

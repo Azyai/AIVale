@@ -19,7 +19,11 @@ For commercial licensing, please contact support@quantumnous.com
 import { createFileRoute } from '@tanstack/react-router'
 
 import { ComputeCenterConcept } from '@/features/concept-centers/compute-center'
+import { requireVisibleSitePage } from '@/lib/site-page-guard'
 
 export const Route = createFileRoute('/compute-center/')({
+  beforeLoad: async ({ context }) => {
+    await requireVisibleSitePage(context.queryClient, 'compute')
+  },
   component: ComputeCenterConcept,
 })

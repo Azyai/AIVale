@@ -51,6 +51,7 @@ import { AuthOperationError } from '@/lib/secure-verification'
 
 import { createSite } from './api'
 import { createSiteSchema, EMPTY_SITE_BRAND } from './schema'
+import { SitePageVisibilityFields } from './site-page-visibility'
 import type { Site } from './types'
 
 type CreateSiteValues = z.infer<typeof createSiteSchema>
@@ -82,6 +83,7 @@ export function CreateSiteDialog({
       admin_display_name: '',
       admin_email: '',
       admin_password: '',
+      page_visibility: {},
     },
   })
 
@@ -110,6 +112,7 @@ export function CreateSiteDialog({
             ...EMPTY_SITE_BRAND,
             system_name: values.name,
             home_title: values.name,
+            page_visibility: values.page_visibility ?? {},
           },
         },
         proof.proof_token
@@ -204,6 +207,25 @@ export function CreateSiteDialog({
                 ))}
               </SettingsFormGrid>
             </fieldset>
+            <div className='space-y-1.5'>
+              <h4 className='text-sm font-medium'>{t('Visible pages')}</h4>
+              <p className='text-muted-foreground text-sm'>
+                {t(
+                  'Choose which pages are available on this site. Hidden pages return not found for visitors.'
+                )}
+              </p>
+              <FormField
+                control={form.control}
+                name='page_visibility'
+                render={({ field }) => (
+                  <SitePageVisibilityFields
+                    value={field.value}
+                    onChange={field.onChange}
+                    disabled={form.formState.isSubmitting}
+                  />
+                )}
+              />
+            </div>
             <p className='text-muted-foreground text-sm'>
               {t(
                 'After you create the site, its brand editor opens so you can add a logo and other images.'

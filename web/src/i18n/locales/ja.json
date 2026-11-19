@@ -7929,6 +7929,8 @@
     "Site & Branding": "サイトとブランド",
     "Site branding": "サイトのブランド設定",
     "Site branding saved": "ブランド設定を保存しました",
+  "Visible pages": "表示ページ",
+  "Choose which pages are available on this site. Hidden pages return not found for visitors.": "このサイトで公開するページを選択します。非表示のページには訪問しても 404 が返されます。",
     "Site created": "サイトを開設しました",
     "Site currency ({{currency}})": "サイト通貨（{{currency}}）",
     "Site display name": "サイトの表示名",

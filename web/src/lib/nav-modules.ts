@@ -223,3 +223,48 @@ export function isSidebarModuleEnabled(
     return true
   }
 }
+
+export type SitePageVisibility = Record<string, boolean>
+
+/**
+ * Parse the managed-site `page_visibility` map from a status payload.
+ *
+ * Fails open: absent or malformed data means every page stays visible, so a
+ * status read that has not landed yet cannot hide pages by accident.
+ */
+export function parseSitePageVisibilityFromStatus(
+  status: unknown
+): SitePageVisibility {
+  if (!status || typeof status !== 'object') return {}
+  const raw = (status as Record<string, unknown>).page_visibility
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {}
+  const visibility: SitePageVisibility = {}
+  for (const [page, value] of Object.entries(
+    raw as Record<string, unknown>
+  )) {
+    if (typeof value === 'boolean') visibility[page] = value
+  }
+  return visibility
+}
+
+export function isSitePageVisible(
+  visibility: SitePageVisibility,
+  page: string
+): boolean {
+  return visibility[page] !== false
+}
+
+/**
+ * Resolve managed-site page visibility for a router `beforeLoad` guard,
+ * mirroring {@link getModuleAccessForGuard}. Fails open on status errors.
+ */
+export async function getSitePageVisibilityForGuard(
+  queryClient: QueryClient
+): Promise<SitePageVisibility> {
+  try {
+    const status = await queryClient.fetchQuery(statusQueryOptions)
+    return parseSitePageVisibilityFromStatus(status)
+  } catch {
+    return {}
+  }
+}

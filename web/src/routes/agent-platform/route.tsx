@@ -20,8 +20,12 @@ import { createFileRoute } from '@tanstack/react-router'
 
 import { AgentPlatformLayout } from '@/features/agent-platform/components/agent-platform-layout'
 import { requireAuthenticatedRoute } from '@/lib/require-authenticated-route'
+import { requireVisibleSitePage } from '@/lib/site-page-guard'
 
 export const Route = createFileRoute('/agent-platform')({
-  beforeLoad: ({ location }) => requireAuthenticatedRoute(location.href),
+  beforeLoad: async ({ context, location }) => {
+    await requireAuthenticatedRoute(location.href)
+    await requireVisibleSitePage(context.queryClient, 'workbench')
+  },
   component: AgentPlatformLayout,
 })

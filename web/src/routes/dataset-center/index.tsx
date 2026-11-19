@@ -21,9 +21,13 @@ import { createFileRoute } from '@tanstack/react-router'
 import { DatasetCenter } from '@/features/datasets'
 import { datasetSearchSchema } from '@/features/datasets/schemas'
 import { requireAuthenticatedRoute } from '@/lib/require-authenticated-route'
+import { requireVisibleSitePage } from '@/lib/site-page-guard'
 
 export const Route = createFileRoute('/dataset-center/')({
-  beforeLoad: ({ location }) => requireAuthenticatedRoute(location.href),
+  beforeLoad: async ({ context, location }) => {
+    await requireAuthenticatedRoute(location.href)
+    await requireVisibleSitePage(context.queryClient, 'datasets')
+  },
   validateSearch: datasetSearchSchema,
   component: DatasetCenterRoute,
 })

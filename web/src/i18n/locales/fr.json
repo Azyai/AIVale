@@ -7929,6 +7929,8 @@
     "Site & Branding": "Site et marque",
     "Site branding": "Identité du site",
     "Site branding saved": "Identité du site enregistrée",
+  "Visible pages": "Pages visibles",
+  "Choose which pages are available on this site. Hidden pages return not found for visitors.": "Choisissez les pages disponibles sur ce site. Les pages masquées renvoient une erreur 404 aux visiteurs.",
     "Site created": "Site créé",
     "Site currency ({{currency}})": "Devise du site ({{currency}})",
     "Site display name": "Nom affiché du site",

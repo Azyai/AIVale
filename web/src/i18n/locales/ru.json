@@ -7929,6 +7929,8 @@
     "Site & Branding": "Сайт и брендинг",
     "Site branding": "Оформление сайта",
     "Site branding saved": "Оформление сохранено",
+  "Visible pages": "Видимые страницы",
+  "Choose which pages are available on this site. Hidden pages return not found for visitors.": "Выберите, какие страницы доступны на этом сайте. Скрытые страницы возвращают 404 для посетителей.",
     "Site created": "Сайт создан",
     "Site currency ({{currency}})": "Валюта сайта ({{currency}})",
     "Site display name": "Отображаемое название",

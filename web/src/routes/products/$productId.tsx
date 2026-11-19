@@ -20,13 +20,20 @@ import { createFileRoute, notFound } from '@tanstack/react-router'
 
 import { PRODUCTS } from '@/features/platform-catalog'
 import { ProductDetailPage } from '@/features/products'
+import { requireVisibleSitePage } from '@/lib/site-page-guard'
+
+function findProduct(productId: string) {
+  const product = PRODUCTS.find((item) => item.id === productId)
+  if (!product) throw notFound()
+  return product
+}
 
 export const Route = createFileRoute('/products/$productId')({
-  loader: ({ params }) => {
-    const product = PRODUCTS.find((item) => item.id === params.productId)
-    if (!product) throw notFound()
-    return product
+  beforeLoad: async ({ context, params }) => {
+    const product = findProduct(params.productId)
+    await requireVisibleSitePage(context.queryClient, product.id)
   },
+  loader: ({ params }) => findProduct(params.productId),
   component: ProductDetailRoute,
 })
 

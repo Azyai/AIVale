@@ -19,7 +19,11 @@ For commercial licensing, please contact support@quantumnous.com
 import { createFileRoute } from '@tanstack/react-router'
 
 import { KnowledgeBaseConcept } from '@/features/concept-centers/knowledge-base'
+import { requireVisibleSitePage } from '@/lib/site-page-guard'
 
 export const Route = createFileRoute('/knowledge-base/')({
+  beforeLoad: async ({ context }) => {
+    await requireVisibleSitePage(context.queryClient, 'knowledge')
+  },
   component: KnowledgeBaseConcept,
 })
