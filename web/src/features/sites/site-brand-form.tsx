@@ -29,7 +29,11 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { FormNavigationGuard } from '@/features/system-settings/components/form-navigation-guard'
 import { SettingsFormGrid } from '@/features/system-settings/components/settings-form-layout'
-import { handleServerError } from '@/lib/handle-server-error'
+import {
+  handleServerError,
+  markServerErrorHandled,
+} from '@/lib/handle-server-error'
+import { getServerErrorMessage } from '@/lib/server-error-message'
 
 import { BrandImageField } from './brand-image-field'
 import { siteBrandFormSchema, siteBrandFormValues, type SiteBrandFormValues } from './schema'
@@ -64,6 +68,7 @@ export function SiteBrandForm(props: SiteBrandFormProps) {
   const [checking, setChecking] = useState(false)
   const [conflict, setConflict] = useState(false)
   const [reloading, setReloading] = useState(false)
+  const [saveError, setSaveError] = useState<string | null>(null)
   const formDomain = props.editDomain ? base.domain : undefined
   const form = useForm<SiteBrandFormValues>({
     resolver: zodResolver(siteBrandFormSchema),
@@ -99,6 +104,7 @@ export function SiteBrandForm(props: SiteBrandFormProps) {
       if (dirtyFields.brand?.theme_defaults) form.setValue('brand.theme_defaults', theme, { shouldDirty: true })
       if (dirtyFields.brand?.page_visibility) form.setValue('brand.page_visibility', current.brand.page_visibility, { shouldDirty: true })
       setConflict(false)
+      setSaveError(null)
     } catch (error) {
       handleServerError(error)
     } finally {
@@ -108,6 +114,7 @@ export function SiteBrandForm(props: SiteBrandFormProps) {
 
   async function submit(values: SiteBrandFormValues) {
     if (checking || reloading || conflict || !dirty) return
+    setSaveError(null)
     const brand = { ...values.brand }
     if (!Object.keys(brand.theme_defaults ?? {}).length) delete brand.theme_defaults
     if (!Object.keys(brand.page_visibility ?? {}).length) delete brand.page_visibility
@@ -133,8 +140,12 @@ export function SiteBrandForm(props: SiteBrandFormProps) {
         } else {
           setConflict(true)
         }
+        markServerErrorHandled(error)
+        return
       }
-      handleServerError(error, t('Unable to save site branding'))
+      // Present the failure at the top of the editor instead of a detached toast.
+      setSaveError(getServerErrorMessage(error, t('Unable to save site branding')))
+      markServerErrorHandled(error)
     }
   }
 
@@ -148,6 +159,7 @@ export function SiteBrandForm(props: SiteBrandFormProps) {
           <p className='text-muted-foreground text-sm break-all'>{t('Site domain')}: {base.domain}</p>
           <p className='text-muted-foreground max-w-prose text-sm'>{t('Branding applies only to this domain. Models, usage prices and available menus are managed by the main platform.')}</p>
         </header>
+        {saveError && <div role='alert' className='border-destructive/50 bg-background/95 text-destructive sticky top-0 z-10 rounded-lg border px-4 py-3 text-sm break-words shadow-sm backdrop-blur'>{saveError}</div>}
         {conflict && <div role='alert' className='bg-muted space-y-3 rounded-lg p-4 text-sm'>
           <p>{t('This site was changed elsewhere. Reload the published version and review your edits before saving again. Your selected files will be kept.')}</p>
           <Button type='button' variant='outline' disabled={busy} onClick={() => void reload()}>{t('Reload latest branding')}</Button>

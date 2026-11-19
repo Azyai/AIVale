@@ -16,6 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Switch } from '@/components/ui/switch'
@@ -45,27 +46,37 @@ export function SitePageVisibilityFields({
   disabled,
 }: SitePageVisibilityFieldsProps) {
   const { t } = useTranslation()
+  const groupId = useId()
   return (
     <div className='grid gap-3 sm:grid-cols-2'>
-      {SITE_PAGE_IDS.map((page) => (
-        <label
-          key={page}
-          className='bg-muted/30 flex min-h-14 cursor-pointer items-center justify-between gap-4 rounded-lg border px-4 py-3'
-        >
-          <span className='text-sm font-medium'>{t(PAGE_TITLE_KEYS[page])}</span>
-          <Switch
-            checked={value?.[page] !== false}
-            disabled={disabled}
-            onCheckedChange={(checked) => {
-              const next = { ...value }
-              if (checked) delete next[page]
-              else next[page] = false
-              onChange(next)
-            }}
-            aria-label={t(PAGE_TITLE_KEYS[page])}
-          />
-        </label>
-      ))}
+      {SITE_PAGE_IDS.map((page) => {
+        const inputId = `${groupId}-${page}`
+        return (
+          <div
+            key={page}
+            className='bg-muted/30 flex min-h-14 items-center justify-between gap-4 rounded-lg border px-4 py-3'
+          >
+            <label
+              htmlFor={inputId}
+              className='flex-1 cursor-pointer text-sm font-medium'
+            >
+              {t(PAGE_TITLE_KEYS[page])}
+            </label>
+            <Switch
+              id={inputId}
+              checked={value?.[page] !== false}
+              disabled={disabled}
+              onCheckedChange={(checked) => {
+                const next = { ...value }
+                if (checked) delete next[page]
+                else next[page] = false
+                onChange(next)
+              }}
+              aria-label={t(PAGE_TITLE_KEYS[page])}
+            />
+          </div>
+        )
+      })}
     </div>
   )
 }
