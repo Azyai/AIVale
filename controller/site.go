@@ -46,7 +46,7 @@ func decodeSitePayload(data []byte, target any, allowed []string) error {
 		}
 		for field := range brand {
 			switch field {
-			case "system_name", "logo", "favicon", "home_title", "home_description", "footer_text", "login_title", "login_description", "login_media", "login_tags", "theme_defaults":
+			case "system_name", "logo", "favicon", "home_title", "home_description", "footer_text", "login_title", "login_description", "login_media", "login_tags", "theme_defaults", "page_visibility":
 			default:
 				return model.ErrSiteInvalid
 			}
