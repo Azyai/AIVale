@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -29,6 +30,14 @@ var errTaskMediaRequestRejected = errors.New("task media request rejected")
 
 var taskMediaResponseHeaderTimeout = 60 * time.Second
 var taskMediaDataURLMaxEncodedBytes = 64 << 20
+
+var localSoraMediaHTTPClient = &http.Client{
+	Transport: &http.Transport{
+		DialContext:       (&net.Dialer{Timeout: 10 * time.Second}).DialContext,
+		DisableKeepAlives: true,
+	},
+	CheckRedirect: func(*http.Request, []*http.Request) error { return errTaskMediaRequestRejected },
+}
 
 type taskMediaProxyError struct {
 	status  int
@@ -215,25 +224,28 @@ func proxyTaskMedia(c *gin.Context, task *model.Task, descriptor *relaychannel.T
 		}
 	}
 	proxy := strings.TrimSpace(channel.GetSetting().Proxy)
-	if err := validateTaskMediaURL(rawURL, proxy); err != nil {
-		return &taskMediaProxyError{
-			status: http.StatusBadGateway, code: "artifact_request_rejected",
-			message: "Artifact request was rejected", err: err,
-		}
-	}
-
-	client := service.GetSSRFProtectedHTTPClient()
-	if proxy != "" {
-		client, err = service.GetHttpClientWithProxy(proxy)
-		if err != nil {
+	localSora := proxy == "" && isLocalSoraMediaRequest(c.Request, task, channel, descriptor, parsedURL, method)
+	client := localSoraMediaHTTPClient
+	if !localSora {
+		if err := validateTaskMediaURL(rawURL, proxy); err != nil {
 			return &taskMediaProxyError{
-				status: http.StatusInternalServerError, code: "artifact_internal_error",
-				message: "Failed to create artifact proxy client", err: err,
+				status: http.StatusBadGateway, code: "artifact_request_rejected",
+				message: "Artifact request was rejected", err: err,
 			}
 		}
-	}
-	if client == nil {
-		client = http.DefaultClient
+		client = service.GetSSRFProtectedHTTPClient()
+		if proxy != "" {
+			client, err = service.GetHttpClientWithProxy(proxy)
+			if err != nil {
+				return &taskMediaProxyError{
+					status: http.StatusInternalServerError, code: "artifact_internal_error",
+					message: "Failed to create artifact proxy client", err: err,
+				}
+			}
+		}
+		if client == nil {
+			client = http.DefaultClient
+		}
 	}
 
 	req, err := http.NewRequestWithContext(c.Request.Context(), method, parsedURL.String(), bytes.NewReader(descriptor.Body))
@@ -254,7 +266,9 @@ func proxyTaskMedia(c *gin.Context, task *model.Task, descriptor *relaychannel.T
 		req.Header.Set(name, value)
 	}
 
-	client = taskMediaRedirectClient(client, proxy, c, clientHeaders, descriptor.Credentialless)
+	if !localSora {
+		client = taskMediaRedirectClient(client, proxy, c, clientHeaders, descriptor.Credentialless)
+	}
 	clientWithoutBodyTimeout := *client
 	clientWithoutBodyTimeout.Timeout = 0
 	resp, err := doTaskMediaRequest(&clientWithoutBodyTimeout, req, taskMediaResponseHeaderTimeout)
@@ -317,6 +331,51 @@ func proxyTaskMedia(c *gin.Context, task *model.Task, descriptor *relaychannel.T
 			message: fmt.Sprintf("Artifact upstream returned status %d", resp.StatusCode),
 		}
 	}
+}
+
+// Local Sora-compatible test fixtures are operator-configured relay origins.
+// Limit the exception to the plugin's authenticated content route, never an
+// artifact URL supplied by an upstream or a user.
+func isLocalSoraMediaRequest(request *http.Request, task *model.Task, channel *model.Channel, descriptor *relaychannel.TaskContentRequest, target *url.URL, method string) bool {
+	allowedOrigins := os.Getenv("TASK_MEDIA_LOCAL_SORA_ORIGINS")
+	if allowedOrigins == "" || !net.ParseIP(os.Getenv("HTTP_LISTEN_HOST")).IsLoopback() ||
+		!taskHasPluginExecution(task) || task.Platform != "sora" ||
+		task.PrivateData.Execution.TaskPlugin.Key != "sora" || task.Status != model.TaskStatusSuccess ||
+		descriptor.Credentialless || len(descriptor.Body) != 0 ||
+		(request.Method != http.MethodGet && request.Method != http.MethodHead) || method != request.Method {
+		return false
+	}
+	peer, _, err := net.SplitHostPort(request.RemoteAddr)
+	if err != nil || !net.ParseIP(peer).IsLoopback() {
+		return false
+	}
+	authority, err := url.Parse("http://" + request.Host)
+	if err != nil || authority.User != nil || authority.Path != "" || authority.RawQuery != "" ||
+		authority.ForceQuery || authority.Fragment != "" {
+		return false
+	}
+	if host := authority.Hostname(); !net.ParseIP(host).IsLoopback() && !strings.EqualFold(host, "localhost") {
+		return false
+	}
+	port, err := strconv.ParseUint(target.Port(), 10, 16)
+	if err != nil || port == 0 || target.Scheme != "http" || !net.ParseIP(target.Hostname()).IsLoopback() ||
+		target.Opaque != "" || target.RawPath != "" || target.RawQuery != "" || target.ForceQuery {
+		return false
+	}
+	upstreamID := task.PrivateData.UpstreamTaskID
+	if !taskArtifactKeyPattern.MatchString(upstreamID) || target.Path != "/v1/videos/"+upstreamID+"/content" {
+		return false
+	}
+	origin := target.Scheme + "://" + target.Host
+	if strings.TrimSuffix(channel.GetBaseURL(), "/") != origin {
+		return false
+	}
+	for allowed := range strings.SplitSeq(allowedOrigins, ",") {
+		if origin == strings.TrimSpace(allowed) {
+			return true
+		}
+	}
+	return false
 }
 
 type taskMediaHTTPResult struct {
