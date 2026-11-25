@@ -30,8 +30,34 @@ import {
   getPriceSummary,
   type ModelRow,
 } from './model-pricing-snapshots'
+import { formatPricingNumber } from './pricing-format'
+import type { ModelPricingCategory } from './pricing-model-category'
 
 export const TASK_PRICING_MODE_FILTER = 'tiered_expr_task'
+export const VIDEO_PRICING_MODE_FILTER = 'video_pricing'
+
+function getRowPriceSummary(row: ModelRow, t: (key: string) => string) {
+  const tiers = row.videoPricing?.tiers
+  if (!tiers?.length) return getPriceSummary(row, t)
+
+  const prices = tiers.map((tier) => tier.price)
+  const min = Math.min(...prices)
+  const max = Math.max(...prices)
+  const price =
+    min === max
+      ? `$${formatPricingNumber(min)}`
+      : `$${formatPricingNumber(min)}–$${formatPricingNumber(max)}`
+  return `${price} / ${t('request')}`
+}
+
+function getRowPriceDetail(row: ModelRow, t: (key: string) => string) {
+  if (!row.videoPricing) return getPriceDetail(row, t)
+
+  const { min_seconds: min, max_seconds: max, tiers } = row.videoPricing
+  const duration = min === max ? min : `${min}–${max}`
+  const resolutions = [...new Set(tiers.map((tier) => tier.resolution))]
+  return `${duration} ${t('s')} · ${resolutions.join(' / ')}`
+}
 
 const filterBySelectedValues = (
   rowValue: unknown,
@@ -46,6 +72,7 @@ type BuildModelRatioColumnsOptions = {
   onEdit: (model: ModelRow) => void
   deleteDisabled?: boolean
   taskModelNames?: Set<string>
+  modelCategories: ReadonlyMap<string, ModelPricingCategory>
   t: (key: string) => string
 }
 
@@ -54,9 +81,18 @@ export function buildModelRatioColumns({
   onEdit,
   deleteDisabled,
   taskModelNames,
+  modelCategories,
   t,
 }: BuildModelRatioColumnsOptions): ColumnDef<ModelRow>[] {
   return [
+    {
+      id: 'modelCategory',
+      accessorFn: (row) =>
+        row.videoPricing ? 'video' : (modelCategories.get(row.name) ?? 'other'),
+      enableHiding: false,
+      filterFn: (row, id, value) =>
+        filterBySelectedValues(row.getValue(id), value),
+    },
     {
       id: 'select',
       header: ({ table }) => (
@@ -94,7 +130,7 @@ export function buildModelRatioColumns({
         const showTieredBadge =
           row.original.billingMode === 'tiered_expr' && !isTaskModel
         const showUnconfiguredTaskBadge =
-          isTaskModel && !hasConfiguredTaskPricing
+          isTaskModel && !hasConfiguredTaskPricing && !row.original.videoPricing
 
         return (
           <div className='flex min-w-0 items-center gap-2 font-medium'>
@@ -137,14 +173,24 @@ export function buildModelRatioColumns({
       enableHiding: false,
     },
     {
-      accessorKey: 'billingMode',
+      id: 'billingMode',
+      accessorFn: (row) =>
+        row.videoPricing ? VIDEO_PRICING_MODE_FILTER : row.billingMode,
       header: ({ column }) => (
         <DataTableColumnHeader column={column} title={t('Mode')} />
       ),
       cell: ({ row }) => (
         <StatusBadge
-          label={t(getModeLabel(row.original.billingMode))}
-          variant={getModeVariant(row.original.billingMode)}
+          label={t(
+            row.original.videoPricing
+              ? 'Video generation pricing'
+              : getModeLabel(row.original.billingMode)
+          )}
+          variant={
+            row.original.videoPricing
+              ? 'info'
+              : getModeVariant(row.original.billingMode)
+          }
           copyable={false}
           showDot={false}
           className='-ml-1.5 px-0'
@@ -159,6 +205,7 @@ export function buildModelRatioColumns({
           return false
         }
         return (
+          !row.original.videoPricing &&
           Boolean(taskModelNames?.has(row.original.name)) &&
           row.original.billingMode === 'tiered_expr' &&
           Boolean(row.original.billingExpr)
@@ -174,16 +221,16 @@ export function buildModelRatioColumns({
       cell: ({ row }) => (
         <div className='flex min-w-0 flex-col gap-1'>
           <span className='truncate font-medium'>
-            {getPriceSummary(row.original, t)}
+            {getRowPriceSummary(row.original, t)}
           </span>
           <span className='text-muted-foreground truncate text-xs'>
-            {getPriceDetail(row.original, t)}
+            {getRowPriceDetail(row.original, t)}
           </span>
         </div>
       ),
       sortingFn: (rowA, rowB) =>
-        getPriceSummary(rowA.original, t).localeCompare(
-          getPriceSummary(rowB.original, t)
+        getRowPriceSummary(rowA.original, t).localeCompare(
+          getRowPriceSummary(rowB.original, t)
         ),
       meta: { label: t('Price summary') },
     },

@@ -54,6 +54,8 @@ import { modelPricingDisplay, pricingFromDraft, pricingRow } from './pricing'
 
 export function ModelPricingPanel(props: {
   modelName: string
+  preferVideoPricing?: boolean
+  allowImagePricing?: boolean
   onDirtyChange?: (dirty: boolean) => void
 }) {
   const { t } = useTranslation()
@@ -163,6 +165,13 @@ export function ModelPricingPanel(props: {
         embedded
         ref={editor}
         editData={editData}
+        allowImagePricing={props.allowImagePricing}
+        preferVideoPricing={
+          props.preferVideoPricing &&
+          Object.keys(entry.configured).every(
+            (key) => key === 'ModelListPrices'
+          )
+        }
         usageSchema={entry.usage_schema}
         pluginVariants={entry.plugin_variants}
         onDirtyChange={props.onDirtyChange}

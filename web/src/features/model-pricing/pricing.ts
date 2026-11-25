@@ -28,8 +28,11 @@ import {
 } from '@/features/system-settings/models/model-pricing-snapshots'
 
 import type { ModelPricingEntry } from './api'
+import { isModelListPrices, type ModelListPrices } from './list-prices'
+import { isVideoPricingConfig, type VideoPricingConfig } from './video-pricing'
 
 export const PRICING_KEYS = [
+  'ModelListPrices',
   'ModelPrice',
   'ModelRatio',
   'CompletionRatio',
@@ -41,17 +44,30 @@ export const PRICING_KEYS = [
   'billing_setting.billing_mode',
   'billing_setting.billing_expr',
   'billing_setting.plugin_billing_expr',
+  'billing_setting.video_pricing',
 ] as const
 export type PricingKey = (typeof PRICING_KEYS)[number]
 export type PricingValues = Partial<
   Record<
-    Exclude<PricingKey, 'billing_setting.plugin_billing_expr'>,
+    Exclude<
+      PricingKey,
+      | 'billing_setting.plugin_billing_expr'
+      | 'billing_setting.video_pricing'
+      | 'ModelListPrices'
+    >,
     number | string
   >
 > & {
   'billing_setting.plugin_billing_expr'?: Record<string, string>
+  ModelListPrices?: ModelListPrices
+  'billing_setting.video_pricing'?: VideoPricingConfig
 }
-export type PricingOptions = Record<PricingKey, string>
+type StructuredPricingKey = 'ModelListPrices' | 'billing_setting.video_pricing'
+export type PricingOptions = Record<
+  Exclude<PricingKey, StructuredPricingKey>,
+  string
+> &
+  Partial<Record<StructuredPricingKey, string>>
 
 export type CacheWriteMode = 'none' | 'standard' | 'claude_ttl'
 
@@ -81,6 +97,7 @@ export function modelPricingDisplay(
     completion_ratio: Number(values.CompletionRatio ?? Number.NaN),
     model_price:
       values.ModelPrice === undefined ? undefined : Number(values.ModelPrice),
+    model_list_prices: values.ModelListPrices,
     cache_ratio:
       values.CacheRatio === undefined || Number(values.CacheRatio) === 1
         ? undefined
@@ -113,6 +130,7 @@ export function modelPricingDisplay(
         ? values['billing_setting.billing_expr']
         : undefined,
     billing_usage_schema: entry.usage_schema,
+    video_pricing: values['billing_setting.video_pricing'],
   }
 }
 
@@ -135,6 +153,7 @@ export function pricingOptions(
       let value = values[key]
       if (key === 'billing_setting.billing_mode') value ??= values.BillingMode
       if (key === 'billing_setting.billing_expr') value ??= values.BillingExpr
+      if (key === 'billing_setting.video_pricing') value ??= values.VideoPricing
       if (key === 'billing_setting.plugin_billing_expr') {
         value ??= values.PluginBillingExpr
       }
@@ -145,6 +164,7 @@ export function pricingOptions(
 
 export function pricingRows(options: PricingOptions): ModelPricingSnapshot[] {
   return buildModelSnapshots({
+    modelListPrices: options.ModelListPrices,
     modelPrice: options.ModelPrice,
     modelRatio: options.ModelRatio,
     completionRatio: options.CompletionRatio,
@@ -156,6 +176,7 @@ export function pricingRows(options: PricingOptions): ModelPricingSnapshot[] {
     billingMode: options['billing_setting.billing_mode'],
     billingExpr: options['billing_setting.billing_expr'],
     pluginBillingExpr: options['billing_setting.plugin_billing_expr'],
+    videoPricing: options['billing_setting.video_pricing'],
   })
 }
 
@@ -188,18 +209,27 @@ export function pricingRow(
   ) as PricingOptions
   const row = pricingRows(options).find((entry) => entry.name === name)
   let billingMode: ModelRatioData['billingMode'] = 'per-token'
-  if (row?.billingMode === 'tiered_expr') billingMode = 'tiered_expr'
+  if (row?.videoPricing) billingMode = 'tiered_expr'
+  else if (row?.billingMode === 'tiered_expr') billingMode = 'tiered_expr'
   else if (row?.price) billingMode = 'per-request'
   return {
     ...row,
     name,
     billingMode,
+    listPrices: values.ModelListPrices,
+    videoPricing: values['billing_setting.video_pricing'],
     pluginBillingExpr: values['billing_setting.plugin_billing_expr'],
   }
 }
 
 export function pricingFromDraft(data: ModelRatioData): PricingValues {
   const values: PricingValues = {
+    ...(data.listPrices && Object.keys(data.listPrices).length > 0
+      ? { ModelListPrices: data.listPrices }
+      : {}),
+    ...(data.videoPricing
+      ? { 'billing_setting.video_pricing': data.videoPricing }
+      : {}),
     ...(data.pluginBillingExpr === undefined
       ? {}
       : { 'billing_setting.plugin_billing_expr': data.pluginBillingExpr }),
@@ -222,7 +252,10 @@ export function pricingFromDraft(data: ModelRatioData): PricingValues {
       values[key] = number
     }
   }
-  if (data.billingMode === 'tiered_expr') {
+  if (
+    data.billingMode === 'tiered_expr' &&
+    (!data.videoPricing || data.billingExpr)
+  ) {
     values['billing_setting.billing_expr'] = combineBillingExpr(
       data.billingExpr || '',
       data.requestRuleExpr || ''
@@ -236,31 +269,53 @@ export function applyPricingDraft(
   data: ModelRatioData,
   names: string[] = [data.name]
 ): PricingOptions {
+  if (data.videoPricing && names.some((name) => name !== data.name)) {
+    throw new Error(t('Configure video price tiers separately for each model.'))
+  }
   const values = pricingFromDraft(data)
+  if (data.listPrices !== undefined) values.ModelListPrices = data.listPrices
   if (names.length === 1 && names[0] === data.name) {
-    return applyPricingValues(options, values, names)
+    return applyPricingValues(
+      options,
+      values,
+      names,
+      data.videoPricing === null
+    )
   }
   // Provider bindings belong to each model. Copy only the shared model price
   // to other models, while still committing the source provider draft.
   const copied = { ...values }
   delete copied['billing_setting.plugin_billing_expr']
+  delete copied.ModelListPrices
+  delete copied['billing_setting.video_pricing']
   const next = applyPricingValues(options, copied, names)
   return names.includes(data.name)
-    ? applyPricingValues(next, values, [data.name])
+    ? applyPricingValues(next, values, [data.name], data.videoPricing === null)
     : next
 }
 
 function applyPricingValues(
   options: PricingOptions,
   values: PricingValues,
-  names: string[]
+  names: string[],
+  deleteVideoPricing = false
 ): PricingOptions {
   return Object.fromEntries(
     PRICING_KEYS.map((key) => {
       const map = JSON.parse(options[key] ?? '{}') as Record<
         string,
-        number | string
+        number | string | ModelListPrices | VideoPricingConfig
       >
+      if (key === 'ModelListPrices' && values[key] === undefined) {
+        return [key, JSON.stringify(map)]
+      }
+      if (
+        key === 'billing_setting.video_pricing' &&
+        values[key] === undefined &&
+        !deleteVideoPricing
+      ) {
+        return [key, JSON.stringify(map)]
+      }
       if (key === 'billing_setting.plugin_billing_expr') {
         // Model-only imports and batch copies retain each target's provider prices.
         if (values[key] === undefined) return [key, JSON.stringify(map)]
@@ -279,6 +334,9 @@ function applyPricingValues(
       for (const name of names) {
         delete map[name]
         if (values[key] !== undefined) {
+          if (key === 'ModelListPrices' && !Object.keys(values[key]).length) {
+            continue
+          }
           Object.defineProperty(map, name, {
             value: values[key],
             enumerable: true,
@@ -302,6 +360,24 @@ export function pricingValuesByModel(
       throw new Error(t('Pricing must be a JSON object'))
     }
     for (const [name, value] of Object.entries(map)) {
+      if (key === 'ModelListPrices') {
+        if (!isModelListPrices(value)) {
+          throw new Error(t('Invalid pricing value'))
+        }
+        const model = models.get(name) ?? {}
+        model[key] = value
+        models.set(name, model)
+        continue
+      }
+      if (key === 'billing_setting.video_pricing') {
+        if (!isVideoPricingConfig(value)) {
+          throw new Error(t('Invalid pricing value'))
+        }
+        const model = models.get(name) ?? {}
+        model[key] = value
+        models.set(name, model)
+        continue
+      }
       if (typeof value !== 'number' && typeof value !== 'string') {
         throw new Error(t('Invalid pricing value'))
       }
@@ -349,7 +425,9 @@ export function applyPriceSyncSelections(
           .join('') as PricingKey
         if (
           PRICING_KEYS.includes(key) &&
-          key !== 'billing_setting.plugin_billing_expr'
+          key !== 'billing_setting.plugin_billing_expr' &&
+          key !== 'billing_setting.video_pricing' &&
+          key !== 'ModelListPrices'
         ) {
           next[key] = value
         }

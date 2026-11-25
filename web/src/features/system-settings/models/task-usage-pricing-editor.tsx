@@ -17,12 +17,18 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { AlertTriangle } from 'lucide-react'
-import { memo, useState } from 'react'
+import { memo, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from '@/components/ui/collapsible'
 import { Combobox } from '@/components/ui/combobox'
 import { Field, FieldDescription, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
@@ -35,6 +41,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import {
   formatPricingAmount,
@@ -43,15 +50,20 @@ import {
 } from '@/features/model-pricing/currency'
 import { PricingAmountInput } from '@/features/model-pricing/pricing-amount-input'
 import {
+  buildRequestRuleExpr,
   combineBillingExpr,
+  requestPricingRulesAreComplete,
   splitBillingExprAndRequestRules,
+  tryParseRequestRuleExpr,
 } from '@/features/pricing/lib/billing-expr'
+import { parseVisualBillingDocument } from '@/features/pricing/lib/billing-expression/visual'
 import {
   getTaskUsagePriceUnitLabelKey,
   getTaskUsageQuantityUnitLabelKey,
 } from '@/features/pricing/lib/dynamic-price'
 import {
   createDefaultTaskMatrixConfig,
+  createDefaultTaskVisualConfig,
   evaluateTaskVisualConfig,
   generateTaskExprFromConfig,
   getTaskEnumCombinations,
@@ -77,6 +89,7 @@ import type {
 import { formatPricingNumber } from './pricing-format'
 import { RequestSimulation } from './request-simulation'
 import { TaskPricingMatrix } from './task-pricing-matrix'
+import { RequestPricingRuleGroups } from './tiered-pricing-editor'
 
 type TaskUsagePricingEditorProps = {
   currency?: PricingCurrency
@@ -279,6 +292,140 @@ function TaskBillingPreview(props: TaskBillingPreviewProps) {
 export const TaskUsagePricingEditor = memo(function TaskUsagePricingEditor(
   props: TaskUsagePricingEditorProps
 ) {
+  const { t } = useTranslation()
+  const priceId = useId()
+  const unitId = useId()
+  const visual = parseVisualBillingDocument(props.billingExpr)?.root
+  const fixedTier =
+    visual?.kind === 'tier' && visual.billingUnit !== 'token' ? visual : null
+  const [mode, setMode] = useState<'usage' | 'fixed'>(() =>
+    fixedTier ? 'fixed' : 'usage'
+  )
+  const previousUsage = useRef<string | null>(null)
+  const [fixedDraft, setFixedDraft] = useState<{
+    unit: 'request' | 'image'
+    price: string
+  }>(() => ({
+    unit: fixedTier?.billingUnit === 'image' ? 'image' : 'request',
+    price: fixedTier?.fixedPrice ?? '',
+  }))
+  const canPricePerImage = props.usageSchema.image_count?.type === 'number'
+  const fixedInvalid =
+    fixedDraft.price === '' ||
+    (fixedDraft.unit === 'image' && !canPricePerImage)
+
+  const publishFixed = (unit: 'request' | 'image', price: string) => {
+    setFixedDraft({ unit, price })
+    if (price === '' || (unit === 'image' && !canPricePerImage)) return
+    const name = fixedTier?.label || unit
+    const tier = `tier(${JSON.stringify(name)}, fixed(${price}))`
+    props.onBillingExprChange(unit === 'image' ? `${tier} * image_count` : tier)
+  }
+
+  return (
+    <Tabs
+      value={mode}
+      onValueChange={(next) => {
+        if (next === 'fixed') {
+          previousUsage.current = props.billingExpr
+          publishFixed(fixedDraft.unit, fixedDraft.price)
+          setMode(next)
+        } else if (next === 'usage') {
+          props.onBillingExprChange(
+            previousUsage.current ??
+              generateTaskExprFromConfig(
+                createDefaultTaskVisualConfig(props.usageSchema),
+                props.usageSchema
+              )
+          )
+          setMode(next)
+        }
+      }}
+    >
+      <TabsList aria-label={t('Task pricing unit')}>
+        <TabsTrigger value='usage'>{t('By usage')}</TabsTrigger>
+        <TabsTrigger value='fixed'>{t('Per-call')}</TabsTrigger>
+      </TabsList>
+      <TabsContent value='usage'>
+        <TaskUsageRuleEditor {...props} />
+      </TabsContent>
+      <TabsContent value='fixed'>
+        <div
+          className='space-y-4 py-2'
+          data-billing-invalid={fixedInvalid || undefined}
+        >
+          <div className='grid gap-3 sm:grid-cols-2'>
+            {canPricePerImage && (
+              <Field>
+                <FieldLabel htmlFor={unitId}>
+                  {t('Task pricing unit')}
+                </FieldLabel>
+                <Select
+                  value={fixedDraft.unit}
+                  onValueChange={(unit) => {
+                    if (unit === 'request' || unit === 'image') {
+                      publishFixed(unit, fixedDraft.price)
+                    }
+                  }}
+                >
+                  <SelectTrigger id={unitId} className='w-full'>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value='request'>{t('Per-call')}</SelectItem>
+                    <SelectItem value='image'>{t('Per image')}</SelectItem>
+                  </SelectContent>
+                </Select>
+              </Field>
+            )}
+            <Field>
+              <FieldLabel htmlFor={priceId}>
+                {t(
+                  fixedDraft.unit === 'image'
+                    ? 'Price per image'
+                    : 'Price per call'
+                )}
+              </FieldLabel>
+              <PricingAmountInput
+                id={priceId}
+                value={fixedDraft.price}
+                onChange={(price) => publishFixed(fixedDraft.unit, price)}
+                currency={props.currency}
+                placeholder='0.00'
+              />
+            </Field>
+          </div>
+          <FieldDescription>
+            {t(
+              fixedDraft.unit === 'image'
+                ? 'The price is multiplied by the number of successfully generated images.'
+                : 'A successful generation task is charged this fixed price.'
+            )}
+          </FieldDescription>
+          {props.requestRuleExpr && (
+            <Field>
+              <FieldLabel>{t('Request rule pricing')}</FieldLabel>
+              <Textarea
+                aria-label={t('Request rule pricing')}
+                value={props.requestRuleExpr}
+                onChange={(event) =>
+                  props.onRequestRuleExprChange(event.target.value)
+                }
+                className='font-mono text-xs'
+                rows={3}
+                spellCheck={false}
+              />
+            </Field>
+          )}
+        </div>
+      </TabsContent>
+    </Tabs>
+  )
+})
+
+const TaskUsageRuleEditor = memo(function TaskUsageRuleEditor(
+  props: TaskUsagePricingEditorProps
+) {
   const { t, i18n } = useTranslation()
   const [editorMode, setEditorMode] = useState<EditorMode>(() =>
     props.billingExpr &&
@@ -296,6 +443,9 @@ export const TaskUsagePricingEditor = memo(function TaskUsagePricingEditor(
   const [confirmVisualSwitch, setConfirmVisualSwitch] = useState(false)
   const [rawExpr, setRawExpr] = useState(() =>
     combineBillingExpr(props.billingExpr, props.requestRuleExpr)
+  )
+  const [requestGroups, setRequestGroups] = useState(() =>
+    tryParseRequestRuleExpr(props.requestRuleExpr)
   )
   const [previewSample, setPreviewSample] = useState<
     Record<string, number | string>
@@ -384,9 +534,13 @@ export const TaskUsagePricingEditor = memo(function TaskUsagePricingEditor(
     rawSplit.billingExpr,
     props.usageSchema
   )
+  const invalidRequestRules =
+    editorMode === 'visual' &&
+    requestGroups !== null &&
+    !requestPricingRulesAreComplete(requestGroups)
 
   const handleModeChange = (nextMode: EditorMode) => {
-    if (nextMode === editorMode) return
+    if (nextMode === editorMode || invalidRequestRules) return
     if (nextMode === 'visual') {
       setConfirmVisualSwitch(true)
       return
@@ -407,6 +561,9 @@ export const TaskUsagePricingEditor = memo(function TaskUsagePricingEditor(
       )
     )
     props.onRequestRuleExprChange(rawMatrix ? rawSplit.requestRuleExpr : '')
+    setRequestGroups(
+      tryParseRequestRuleExpr(rawMatrix ? rawSplit.requestRuleExpr : '')
+    )
     setConfirmVisualSwitch(false)
     setEditorMode('visual')
   }
@@ -422,7 +579,10 @@ export const TaskUsagePricingEditor = memo(function TaskUsagePricingEditor(
   )
 
   return (
-    <div className='space-y-5'>
+    <div
+      className='space-y-5'
+      data-billing-invalid={invalidRequestRules || undefined}
+    >
       <ConfirmDialog
         open={confirmVisualSwitch}
         onOpenChange={setConfirmVisualSwitch}
@@ -621,24 +781,57 @@ export const TaskUsagePricingEditor = memo(function TaskUsagePricingEditor(
               onSampleReplace={setPreviewSample}
             />
 
-            <Field className='gap-2 border-t pt-3'>
-              <FieldLabel>{t('Request rule pricing')}</FieldLabel>
-              <Textarea
-                value={props.requestRuleExpr}
-                onChange={(event) =>
-                  props.onRequestRuleExprChange(event.target.value)
-                }
-                placeholder='(header("x-priority") == "high" ? 2 : 1)'
-                rows={3}
-                className='font-mono text-xs'
-                spellCheck={false}
-              />
-              <FieldDescription>
-                {t(
-                  'Optional request-rule multiplier expression. Leave empty when no request rule applies.'
+            <Collapsible
+              className='border-t pt-3'
+              defaultOpen={Boolean(props.requestRuleExpr)}
+            >
+              <CollapsibleTrigger
+                render={<Button type='button' variant='ghost' size='sm' />}
+              >
+                {t('Request rule pricing')}
+              </CollapsibleTrigger>
+              <CollapsibleContent keepMounted className='space-y-3 pt-2'>
+                {requestGroups ? (
+                  <>
+                    <p className='text-muted-foreground text-xs'>
+                      {t(
+                        'The multiplier applies to the usage rates and fixed charge in the matched row.'
+                      )}
+                    </p>
+                    <RequestPricingRuleGroups
+                      groups={requestGroups}
+                      onChange={(groups) => {
+                        setRequestGroups(groups)
+                        if (requestPricingRulesAreComplete(groups)) {
+                          props.onRequestRuleExprChange(
+                            buildRequestRuleExpr(groups)
+                          )
+                        }
+                      }}
+                    />
+                  </>
+                ) : (
+                  <Field className='gap-2'>
+                    <FieldLabel>{t('Request rule pricing')}</FieldLabel>
+                    <Textarea
+                      value={props.requestRuleExpr}
+                      onChange={(event) =>
+                        props.onRequestRuleExprChange(event.target.value)
+                      }
+                      placeholder='(header("x-priority") == "high" ? 2 : 1)'
+                      rows={3}
+                      className='font-mono text-xs'
+                      spellCheck={false}
+                    />
+                    <FieldDescription>
+                      {t(
+                        'Optional request-rule multiplier expression. Leave empty when no request rule applies.'
+                      )}
+                    </FieldDescription>
+                  </Field>
                 )}
-              </FieldDescription>
-            </Field>
+              </CollapsibleContent>
+            </Collapsible>
           </>
         ) : (
           <div className='space-y-3'>

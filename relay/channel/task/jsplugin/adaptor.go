@@ -226,6 +226,36 @@ func (a *TaskAdaptor) ExtractUsageFactsValidated(c *gin.Context, info *relaycomm
 	return validated, nil
 }
 
+func (a *TaskAdaptor) VideoPricingRequest() map[string]any {
+	if a.submit == nil {
+		return nil
+	}
+	if a.submit.BodyType == "multipart" {
+		fields := make(map[string]any, len(a.submit.Parts))
+		for _, part := range a.submit.Parts {
+			if part.FileRef == "" {
+				// Mark repeated scalar fields as ambiguous for price extraction.
+				if previous, exists := fields[part.Name]; exists {
+					fields[part.Name] = []any{previous, part.Value}
+				} else {
+					fields[part.Name] = part.Value
+				}
+			}
+		}
+		return fields
+	}
+	var fields map[string]any
+	switch body := a.submit.Body.(type) {
+	case map[string]any:
+		return body
+	case json.RawMessage:
+		_ = common.Unmarshal(body, &fields)
+	case string:
+		_ = common.Unmarshal([]byte(body), &fields)
+	}
+	return fields
+}
+
 func (a *TaskAdaptor) AdjustBillingOnSubmit(info *relaycommon.RelayInfo, taskData []byte) map[string]float64 {
 	var data any
 	if err := common.Unmarshal(taskData, &data); err != nil {

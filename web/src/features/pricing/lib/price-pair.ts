@@ -22,7 +22,15 @@ import {
   getDynamicDisplayGroupRatio,
   getDynamicPriceUnitLabelKey,
   getDynamicPricingSummary,
+  isUnconfiguredTaskUsageModel,
 } from './dynamic-price'
+import {
+  dynamicModelListPriceComparison,
+  getComparableModelListRates,
+  modelListPriceComparison,
+  videoCatalogPrice,
+  type CatalogPriceComparison,
+} from './model-discount'
 import { formatPrice, formatRequestPrice } from './price'
 import { taskUsageUnitLabel } from './task-price-display'
 
@@ -31,6 +39,7 @@ export type ModelPriceValue = {
   formatted: string
   /** Localized unit label (e.g. "1M", "request"). */
   unit: string
+  offer?: CatalogPriceComparison
 }
 
 export type ModelPriceDisplay = {
@@ -41,6 +50,7 @@ export type ModelPriceDisplay = {
   input?: ModelPriceValue
   output?: ModelPriceValue
   request?: ModelPriceValue
+  image?: ModelPriceValue
   /** Fallback single row for task-usage style billing (label pre-localized). */
   primary?: { label: string } & ModelPriceValue
 }
@@ -64,7 +74,7 @@ export type ModelPriceDisplayOptions = {
 export function getModelPriceDisplay(
   model: PricingModel,
   options: ModelPriceDisplayOptions,
-  t: (key: string) => string,
+  t: (key: string, options?: { price: string }) => string,
   language: string
 ): ModelPriceDisplay {
   const tokenUnitLabel = options.tokenUnit === 'K' ? '1K' : '1M'
@@ -72,7 +82,7 @@ export function getModelPriceDisplay(
   const priceRate = options.priceRate ?? 1
   const usdExchangeRate = options.usdExchangeRate ?? 1
 
-  const dynamicSummary = getDynamicPricingSummary(model, {
+  const displayOptions = {
     tokenUnit: options.tokenUnit,
     showRechargePrice,
     priceRate,
@@ -82,7 +92,30 @@ export function getModelPriceDisplay(
       model,
       options.selectedGroup
     ),
-  })
+  }
+  if (model.video_pricing) {
+    const video = videoCatalogPrice(model.video_pricing, displayOptions)
+    if (video) {
+      // Compact featured/compare surfaces have no room for the tier details.
+      const unqualifiedOffer = video.referenceTier ? undefined : video.offer
+      return {
+        free: video.free,
+        unavailable: false,
+        request: {
+          formatted: video.referenceTier
+            ? t('From {{price}}', { price: video.formatted })
+            : video.formatted,
+          unit: t('request'),
+          offer: unqualifiedOffer,
+        },
+      }
+    }
+  }
+
+  const dynamicSummary = getDynamicPricingSummary(model, displayOptions)
+  const listRates = model.model_list_prices
+    ? getComparableModelListRates(model, dynamicSummary)
+    : {}
 
   if (dynamicSummary) {
     if (dynamicSummary.isSpecialExpression) {
@@ -95,21 +128,70 @@ export function getModelPriceDisplay(
 
     const inputEntry = entries.find((entry) => entry.field === 'inputPrice')
     const outputEntry = entries.find((entry) => entry.field === 'outputPrice')
-    if (inputEntry || outputEntry) {
+    const requestEntry = entries.find(
+      (entry) =>
+        entry.unit === 'request' &&
+        (entry.field === 'fixedPrice' || entry.field === 'modelPrice')
+    )
+    const imageEntry = entries.find(
+      (entry) => entry.unit === 'image' && entry.field === 'fixedPrice'
+    )
+    if (inputEntry || outputEntry || requestEntry || imageEntry) {
       return {
         free: false,
         unavailable: false,
         input: inputEntry
-          ? { formatted: inputEntry.formatted, unit: tokenUnitLabel }
+          ? {
+              formatted: inputEntry.formattedRange ?? inputEntry.formatted,
+              unit: tokenUnitLabel,
+              offer: modelListPriceComparison(
+                model,
+                listRates,
+                'input',
+                displayOptions
+              ),
+            }
           : undefined,
         output: outputEntry
-          ? { formatted: outputEntry.formatted, unit: tokenUnitLabel }
+          ? {
+              formatted: outputEntry.formattedRange ?? outputEntry.formatted,
+              unit: tokenUnitLabel,
+              offer: modelListPriceComparison(
+                model,
+                listRates,
+                'output',
+                displayOptions
+              ),
+            }
+          : undefined,
+        request: requestEntry
+          ? {
+              formatted: requestEntry.formattedRange ?? requestEntry.formatted,
+              unit: t('request'),
+              offer: dynamicModelListPriceComparison(
+                model,
+                listRates,
+                requestEntry,
+                displayOptions
+              ),
+            }
+          : undefined,
+        image: imageEntry
+          ? {
+              formatted: imageEntry.formattedRange ?? imageEntry.formatted,
+              unit: t('image'),
+              offer: dynamicModelListPriceComparison(
+                model,
+                listRates,
+                imageEntry,
+                displayOptions
+              ),
+            }
           : undefined,
       }
     }
 
-    // Fixed per-request / per-image tiers and task-usage fields collapse to a
-    // single labeled row, mirroring the first row the model card shows.
+    // Usage-metered fields collapse to the first labeled card row.
     const first = entries[0]
     const unitLabelKey = getDynamicPriceUnitLabelKey(first)
     const unit = taskUsageUnitLabel(
@@ -122,13 +204,36 @@ export function getModelPriceDisplay(
     return {
       free: false,
       unavailable: false,
-      primary: { label, formatted: first.formatted, unit },
+      primary: {
+        label,
+        formatted: first.formattedRange ?? first.formatted,
+        unit,
+        offer: dynamicModelListPriceComparison(
+          model,
+          listRates,
+          first,
+          displayOptions
+        ),
+      },
     }
+  }
+
+  if (
+    isUnconfiguredTaskUsageModel(model) ||
+    model.billing_mode === 'tiered_expr'
+  ) {
+    return { free: false, unavailable: true }
   }
 
   // Static pricing basis.
   if (model.quota_type === QUOTA_TYPE_VALUES.REQUEST) {
-    if ((model.model_price ?? 0) <= 0) {
+    const offer = modelListPriceComparison(
+      model,
+      listRates,
+      'request',
+      displayOptions
+    )
+    if ((model.model_price ?? 0) <= 0 && offer?.savings === undefined) {
       return { free: true, unavailable: false }
     }
     return {
@@ -143,11 +248,28 @@ export function getModelPriceDisplay(
           options.selectedGroup
         ),
         unit: t('request'),
+        offer,
       },
     }
   }
 
-  if (model.model_ratio <= 0) {
+  const inputOffer = modelListPriceComparison(
+    model,
+    listRates,
+    'input',
+    displayOptions
+  )
+  const outputOffer = modelListPriceComparison(
+    model,
+    listRates,
+    'output',
+    displayOptions
+  )
+  if (
+    model.model_ratio <= 0 &&
+    inputOffer?.savings === undefined &&
+    outputOffer?.savings === undefined
+  ) {
     return { free: true, unavailable: false }
   }
 
@@ -165,6 +287,7 @@ export function getModelPriceDisplay(
         options.selectedGroup
       ),
       unit: tokenUnitLabel,
+      offer: inputOffer,
     },
     output: {
       formatted: formatPrice(
@@ -177,6 +300,7 @@ export function getModelPriceDisplay(
         options.selectedGroup
       ),
       unit: tokenUnitLabel,
+      offer: outputOffer,
     },
   }
 }

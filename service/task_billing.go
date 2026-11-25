@@ -69,6 +69,7 @@ func LogTaskConsumption(c *gin.Context, info *relaycommon.RelayInfo, task *model
 		other.SetPublic("billing_mode", "tiered_expr")
 		other.SetPublic("expr_b64", base64.StdEncoding.EncodeToString([]byte(snap.ExprString)))
 		other.SetPublic("matched_tier", snap.EstimatedTier)
+		setTaskFixedPriceInfo(other, snap)
 		if len(snap.UsageFacts) > 0 {
 			other.SetPublic("usage_facts", snap.UsageFacts)
 		}
@@ -159,6 +160,7 @@ func taskBillingOther(task *model.Task) *model.LogOther {
 			other.SetPublic("billing_mode", "tiered_expr")
 			other.SetPublic("expr_b64", base64.StdEncoding.EncodeToString([]byte(snap.ExprString)))
 			other.SetPublic("matched_tier", snap.EstimatedTier)
+			setTaskFixedPriceInfo(other, snap)
 			if len(snap.UsageFacts) > 0 {
 				other.SetPublic("usage_facts", snap.UsageFacts)
 			}
@@ -186,6 +188,13 @@ func setTaskImageCount(other *model.LogOther, value any) {
 		return
 	}
 	other.SetPublic("image_count", common.QuotaRound(count))
+}
+
+func setTaskFixedPriceInfo(other *model.LogOther, snap *billingexpr.BillingSnapshot) {
+	if snap.EstimatedBillingUnit == billingexpr.BillingUnitRequest && snap.EstimatedFixedPrice != nil {
+		other.SetPublic("billing_unit", billingexpr.BillingUnitRequest)
+		other.SetPublic("fixed_price", *snap.EstimatedFixedPrice)
+	}
 }
 
 // taskDeliveredInline reports whether the submitting HTTP request itself
@@ -426,10 +435,9 @@ func RecalculateTaskQuotaByTokens(ctx context.Context, task *model.Task, totalTo
 	return true
 }
 
-// EvaluateTaskCompletionUsage evaluates actual facts against the frozen task
-// expression. It neither mutates the snapshot nor moves funds: synchronous
-// submission and polling have different persistence and settlement barriers.
-func EvaluateTaskCompletionUsage(snap *billingexpr.BillingSnapshot, facts map[string]any) (billingexpr.TieredResult, map[string]any, error) {
+// EvaluateTaskBillingUsage evaluates estimated or actual facts against the
+// task expression without mutating the snapshot or moving funds.
+func EvaluateTaskBillingUsage(snap *billingexpr.BillingSnapshot, facts map[string]any) (billingexpr.TieredResult, map[string]any, error) {
 	if snap == nil {
 		return billingexpr.TieredResult{}, nil, fmt.Errorf("task billing snapshot is missing")
 	}
@@ -441,4 +449,14 @@ func EvaluateTaskCompletionUsage(snap *billingexpr.BillingSnapshot, facts map[st
 		err = fmt.Errorf("task completion expression produced an invalid cost")
 	}
 	return result, usage, err
+}
+
+// ApplyTaskBillingResult updates the billed tier and metering facts without
+// overwriting the frozen expression or the original reservation.
+func ApplyTaskBillingResult(snap *billingexpr.BillingSnapshot, result billingexpr.TieredResult, usage map[string]any) {
+	snap.UsageFacts = usage
+	snap.EstimatedTier = result.MatchedTier
+	snap.EstimatedBillingUnit = result.BillingUnit
+	snap.EstimatedFixedPrice = result.FixedPrice
+	snap.EstimatedImageCount = result.ImageCount
 }

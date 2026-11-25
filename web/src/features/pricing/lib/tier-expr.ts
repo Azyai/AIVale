@@ -262,7 +262,11 @@ const ESTIMATOR_VARS = [
   { var: 'img_cr', stateKey: 'imageCacheTokens' },
   { var: 'img_o', stateKey: 'imageOutputTokens' },
   { var: 'ai', stateKey: 'audioInputTokens' },
+  { var: 'ai_cr', stateKey: 'audioCacheTokens' },
   { var: 'ao', stateKey: 'audioOutputTokens' },
+  { var: 'vi', stateKey: 'videoInputTokens' },
+  { var: 'vi_cr', stateKey: 'videoCacheTokens' },
+  { var: 'vo', stateKey: 'videoOutputTokens' },
 ] as const
 
 export type ExtraTokenValues = Record<
@@ -319,6 +323,9 @@ export function buildEstimatorTokens(
       extraTokenValues.imageCacheTokens +
       extraTokenValues.imageTokens +
       extraTokenValues.audioInputTokens +
+      extraTokenValues.audioCacheTokens +
+      extraTokenValues.videoInputTokens +
+      extraTokenValues.videoCacheTokens +
       extraTokenValues.cacheCreateTokens +
       extraTokenValues.cacheCreate1hTokens,
     ...Object.fromEntries(

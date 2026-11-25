@@ -16,11 +16,11 @@ type TieredResultWrapper = billingexpr.TieredResult
 
 // BuildTieredTokenParams constructs billingexpr.TokenParams from a dto.Usage,
 // normalizing P and C so they mean "tokens not separately priced by the
-// expression". Sub-categories (cache, image, audio) are only subtracted
+// expression". Sub-categories (cache, image, audio, video) are only subtracted
 // when the expression references them via their own variable.
 //
 // GPT-format APIs report prompt_tokens / completion_tokens as totals that
-// include all sub-categories (cache, image, audio). Claude-format APIs
+// include all sub-categories (cache, image, audio, video). Claude-format APIs
 // report them as text-only. This function normalizes to text-only when
 // sub-categories are separately priced.
 func BuildTieredTokenParams(usage *dto.Usage, isClaudeUsageSemantic bool, usedVars map[string]bool) billingexpr.TokenParams {
@@ -35,41 +35,63 @@ func BuildTieredTokenParams(usage *dto.Usage, isClaudeUsageSemantic bool, usedVa
 		cc5m = float64(usage.ClaudeCacheCreation5mTokens)
 	}
 
-	img := float64(usage.PromptTokensDetails.ImageTokens)
-	imgCR := float64(0)
-	if usedVars["img_cr"] && !isClaudeUsageSemantic {
-		details := usage.PromptTokensDetails.CachedTokensDetails
-		if details != nil && details.ImageTokens != nil {
-			cachedImage := *details.ImageTokens
-			cached := usage.PromptTokensDetails.CachedTokens
-			image := usage.PromptTokensDetails.ImageTokens
-			valid := cachedImage >= 0 && cached >= cachedImage && image >= cachedImage &&
-				cached <= usage.PromptTokens && image <= usage.PromptTokens-(cached-cachedImage)
-			if valid {
-				remaining := cached - cachedImage
-				for _, count := range []*int{details.TextTokens, details.AudioTokens} {
-					if count == nil {
+	input := usage.PromptTokensDetails
+	img := float64(input.ImageTokens)
+	ai := float64(input.AudioTokens)
+	imgO := float64(usage.CompletionTokenDetails.ImageTokens)
+	ao := float64(usage.CompletionTokenDetails.AudioTokens)
+	var imgCR, aiCR, vi, viCR, vo float64
+	if !isClaudeUsageSemantic {
+		usesNewInputLanes := usedVars["ai_cr"] || usedVars["vi"] || usedVars["vi_cr"]
+		if usedVars["vi"] || usedVars["vi_cr"] {
+			vi = meteredVideoTokens(input.VideoTokens, usage.PromptTokens, input.ImageTokens, input.AudioTokens)
+		}
+		if usedVars["vo"] {
+			output := usage.CompletionTokenDetails
+			vo = meteredVideoTokens(output.VideoTokens, usage.CompletionTokens, output.ImageTokens, output.AudioTokens)
+		}
+		if usedVars["img_cr"] || usesNewInputLanes {
+			cached, complete := validatedCacheTokenBreakdown(usage, usesNewInputLanes)
+			if cached != nil {
+				splits := []struct {
+					variable string
+					metered  *int
+					modality *float64
+					price    *float64
+				}{
+					{"img_cr", cached.ImageTokens, &img, &imgCR},
+					{"ai_cr", cached.AudioTokens, &ai, &aiCR},
+					{"vi_cr", cached.VideoTokens, &vi, &viCR},
+				}
+				for _, split := range splits {
+					if split.metered == nil || float64(*split.metered) > *split.modality {
 						continue
 					}
-					if *count < 0 || *count > remaining {
-						valid = false
-						break
+					read := float64(*split.metered)
+					if usedVars[split.variable] {
+						*split.price = read
+						cr -= read
+						*split.modality -= read
+					} else if usesNewInputLanes && usedVars["cr"] {
+						// The aggregate cache rate still charges these reads.
+						*split.modality -= read
 					}
-					remaining -= *count
 				}
 			}
-			if valid {
-				imgCR = float64(cachedImage)
-				cr -= imgCR
-				img -= imgCR
-			} else {
-				common.SysError("invalid image cache token breakdown; using aggregate cache billing")
+			if usedVars["cr"] && input.CachedTokens > 0 && !complete {
+				// Unknown overlaps stay in aggregate input/cache instead of
+				// leaving the same tokens in both cache and modality prices.
+				if vi > 0 && (cached == nil || cached.VideoTokens == nil) {
+					common.SysError("missing video cache token breakdown; using aggregate input and cache billing")
+					vi = 0
+				}
+				if usedVars["ai_cr"] && usedVars["ai"] && ai > 0 && (cached == nil || cached.AudioTokens == nil) {
+					common.SysError("missing audio cache token breakdown; using aggregate input and cache billing")
+					ai = 0
+				}
 			}
 		}
 	}
-	ai := float64(usage.PromptTokensDetails.AudioTokens)
-	imgO := float64(usage.CompletionTokenDetails.ImageTokens)
-	ao := float64(usage.CompletionTokenDetails.AudioTokens)
 
 	// len = total input context length for tier condition evaluation.
 	// Non-Claude: prompt_tokens already includes everything.
@@ -98,17 +120,22 @@ func BuildTieredTokenParams(usage *dto.Usage, isClaudeUsageSemantic bool, usedVa
 		if usedVars["img"] {
 			p -= img
 		}
-		if usedVars["img_cr"] {
-			p -= imgCR
-		}
+		// Each read split is zero unless its dedicated price is present.
+		p -= imgCR + aiCR + viCR
 		if usedVars["ai"] {
 			p -= ai
+		}
+		if usedVars["vi"] {
+			p -= vi
 		}
 		if usedVars["img_o"] {
 			c -= imgO
 		}
 		if usedVars["ao"] {
 			c -= ao
+		}
+		if usedVars["vo"] {
+			c -= vo
 		}
 	}
 
@@ -132,8 +159,70 @@ func BuildTieredTokenParams(usage *dto.Usage, isClaudeUsageSemantic bool, usedVa
 		ImgCR: imgCR,
 		ImgO:  imgO,
 		AI:    ai,
+		AICR:  aiCR,
 		AO:    ao,
+		VI:    vi,
+		VICR:  viCR,
+		VO:    vo,
 	}
+}
+
+func meteredVideoTokens(video, total, image, audio int) float64 {
+	if video == 0 {
+		return 0
+	}
+	if video < 0 || video > total || image < 0 || image > total-video ||
+		audio < 0 || audio > total-video-image {
+		common.SysError("invalid video token breakdown; using aggregate token billing")
+		return 0
+	}
+	return float64(video)
+}
+
+func validatedCacheTokenBreakdown(usage *dto.Usage, includeNewLanes bool) (*dto.CachedTokenDetails, bool) {
+	input := usage.PromptTokensDetails
+	details := input.CachedTokensDetails
+	if details == nil || (!includeNewLanes && details.ImageTokens == nil) {
+		return nil, false
+	}
+	cached := input.CachedTokens
+	if cached < 0 || cached > usage.PromptTokens {
+		common.SysError("invalid cache token breakdown; using aggregate cache billing")
+		return nil, false
+	}
+	remaining := cached
+	uncached := usage.PromptTokens - cached
+	counts := []struct {
+		count *int
+		total *int
+	}{
+		{details.TextTokens, nil},
+		{details.ImageTokens, &input.ImageTokens},
+		{details.AudioTokens, nil},
+	}
+	if includeNewLanes {
+		counts[2].total = &input.AudioTokens
+		counts = append(counts, struct {
+			count *int
+			total *int
+		}{details.VideoTokens, &input.VideoTokens})
+	}
+	for _, detail := range counts {
+		if detail.count == nil {
+			continue
+		}
+		count := *detail.count
+		if count < 0 || count > remaining ||
+			(detail.total != nil && (*detail.total < count || *detail.total-count > uncached)) {
+			common.SysError("invalid cache token breakdown; using aggregate cache billing")
+			return nil, false
+		}
+		remaining -= count
+		if detail.total != nil {
+			uncached -= *detail.total - count
+		}
+	}
+	return details, remaining == 0
 }
 
 func refreshTieredBillingGroup(relayInfo *relaycommon.RelayInfo) (*billingexpr.BillingSnapshot, error) {

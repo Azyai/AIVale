@@ -132,13 +132,14 @@ func validAgentModelTokenUsage(c *gin.Context, usage *dto.Usage, params billinge
 	input := []int{usage.PromptTokens, usage.InputTokens, usage.PromptCacheHitTokens,
 		usage.PromptTokensDetails.CachedTokens, usage.PromptTokensDetails.CachedCreationTokens,
 		usage.PromptTokensDetails.CacheWriteTokens, usage.PromptTokensDetails.TextTokens,
-		usage.PromptTokensDetails.AudioTokens, usage.PromptTokensDetails.ImageTokens,
+		usage.PromptTokensDetails.AudioTokens, usage.PromptTokensDetails.ImageTokens, usage.PromptTokensDetails.VideoTokens,
 		usage.ClaudeCacheCreation5mTokens, usage.ClaudeCacheCreation1hTokens}
 	output := []int{usage.CompletionTokens, usage.OutputTokens, usage.CompletionTokenDetails.TextTokens,
-		usage.CompletionTokenDetails.AudioTokens, usage.CompletionTokenDetails.ImageTokens, usage.CompletionTokenDetails.ReasoningTokens}
+		usage.CompletionTokenDetails.AudioTokens, usage.CompletionTokenDetails.ImageTokens, usage.CompletionTokenDetails.VideoTokens,
+		usage.CompletionTokenDetails.ReasoningTokens}
 	if usage.InputTokensDetails != nil {
 		d := usage.InputTokensDetails
-		input = append(input, d.CachedTokens, d.CachedCreationTokens, d.CacheWriteTokens, d.TextTokens, d.AudioTokens, d.ImageTokens)
+		input = append(input, d.CachedTokens, d.CachedCreationTokens, d.CacheWriteTokens, d.TextTokens, d.AudioTokens, d.ImageTokens, d.VideoTokens)
 	}
 	cachedDetails := []*dto.CachedTokenDetails{usage.PromptTokensDetails.CachedTokensDetails}
 	if usage.InputTokensDetails != nil {
@@ -148,7 +149,7 @@ func validAgentModelTokenUsage(c *gin.Context, usage *dto.Usage, params billinge
 		if details == nil {
 			continue
 		}
-		for _, n := range []*int{details.TextTokens, details.ImageTokens, details.AudioTokens} {
+		for _, n := range []*int{details.TextTokens, details.ImageTokens, details.AudioTokens, details.VideoTokens} {
 			if n != nil && (*n < 0 || uint64(*n) > guard.MaxInputTokens) {
 				return false
 			}
@@ -156,7 +157,7 @@ func validAgentModelTokenUsage(c *gin.Context, usage *dto.Usage, params billinge
 	}
 	if usage.OutputTokensDetails != nil {
 		d := usage.OutputTokensDetails
-		output = append(output, d.TextTokens, d.AudioTokens, d.ImageTokens, d.ReasoningTokens)
+		output = append(output, d.TextTokens, d.AudioTokens, d.ImageTokens, d.VideoTokens, d.ReasoningTokens)
 	}
 	for _, n := range input {
 		if n < 0 || uint64(n) > guard.MaxInputTokens {
@@ -168,12 +169,12 @@ func validAgentModelTokenUsage(c *gin.Context, usage *dto.Usage, params billinge
 			return false
 		}
 	}
-	for _, n := range []float64{params.P, params.Len, params.CR, params.CC, params.CC1h, params.Img, params.ImgCR, params.AI} {
+	for _, n := range []float64{params.P, params.Len, params.CR, params.CC, params.CC1h, params.Img, params.ImgCR, params.AI, params.AICR, params.VI, params.VICR} {
 		if math.IsNaN(n) || math.IsInf(n, 0) || n < 0 || n > float64(guard.MaxInputTokens) {
 			return false
 		}
 	}
-	for _, n := range []float64{params.C, params.ImgO, params.AO} {
+	for _, n := range []float64{params.C, params.ImgO, params.AO, params.VO} {
 		if math.IsNaN(n) || math.IsInf(n, 0) || n < 0 || n > float64(guard.MaxCompletionTokens) {
 			return false
 		}

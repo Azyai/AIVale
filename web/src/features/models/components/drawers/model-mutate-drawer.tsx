@@ -145,6 +145,24 @@ export function ModelMutateDrawer(props: {
     enabled: props.open && isEditing,
   })
   const savedModel = modelQuery.data ?? currentRow
+  const hasImageEndpoint = Boolean(
+    savedModel?.supported_endpoints?.includes('image-generation') ||
+    /"image-generation"|\/v1\/images\/generations(?:["/?]|$)/i.test(
+      savedModel?.endpoints ?? ''
+    )
+  )
+  const isVideoModel = Boolean(
+    savedModel?.supported_endpoints?.some(
+      (endpoint) =>
+        endpoint === 'openai-video' || endpoint === 'video-generation'
+    ) ||
+    /"(?:openai-video|video-generation)"|\/v1\/videos(?:["/?]|$)/i.test(
+      savedModel?.endpoints ?? ''
+    ) ||
+    savedModel?.tags
+      ?.split(',')
+      .some((tag) => /^(?:video[- ]generation|视频生成)$/i.test(tag.trim()))
+  )
 
   useEffect(() => {
     if (!props.open) return
@@ -221,6 +239,11 @@ export function ModelMutateDrawer(props: {
         queryClient.invalidateQueries({ queryKey: vendorsQueryKeys.all }),
       ])
       toast.success(t('Model metadata saved'))
+      if (!currentRow?.id && response.data?.id) {
+        setPricingVisited(true)
+        setSection('pricing')
+        return
+      }
       if (!pricingDirty) props.onOpenChange(false)
     },
     onError: (error) => {
@@ -230,6 +253,10 @@ export function ModelMutateDrawer(props: {
     },
   })
   const isSubmitting = save.isPending
+  let saveMetadataLabel = isEditing
+    ? t('Save metadata')
+    : t('Save and set pricing')
+  if (isSubmitting) saveMetadataLabel = t('Saving...')
   const handleFillEndpointTemplate = (key: string) => {
     const template = ENDPOINT_TEMPLATES[key]
     if (template) {
@@ -252,7 +279,11 @@ export function ModelMutateDrawer(props: {
     <>
       <Sheet open={props.open} onOpenChange={close}>
         <SheetContent
-          className={sideDrawerContentClassName('sm:max-w-[1280px]')}
+          className={sideDrawerContentClassName(
+            section === 'pricing'
+              ? 'bg-popover sm:max-w-[1280px]'
+              : 'sm:max-w-[1280px]'
+          )}
         >
           <SheetHeader className={sideDrawerHeaderClassName()}>
             <SheetTitle className='pr-6 break-all'>
@@ -622,7 +653,7 @@ export function ModelMutateDrawer(props: {
                     (isEditing && modelQuery.isPending)
                   }
                 >
-                  {isSubmitting ? t('Saving...') : t('Save metadata')}
+                  {saveMetadataLabel}
                 </Button>
               </SheetFooter>
             </>
@@ -664,6 +695,8 @@ export function ModelMutateDrawer(props: {
               )}
               {(savedModel.name_rule === 0 || pricingName) && (
                 <ModelPricingPanel
+                  preferVideoPricing={isVideoModel}
+                  allowImagePricing={hasImageEndpoint}
                   onDirtyChange={setPricingDirty}
                   key={
                     savedModel.name_rule === 0

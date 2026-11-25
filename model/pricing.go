@@ -35,6 +35,8 @@ type Pricing struct {
 	QuotaType              int                                  `json:"quota_type"`
 	ModelRatio             float64                              `json:"model_ratio"`
 	ModelPrice             float64                              `json:"model_price"`
+	ModelListPrices        *ModelListPrices                     `json:"model_list_prices,omitempty"`
+	VideoPricing           *billing_setting.VideoPricing        `json:"video_pricing,omitempty"`
 	OwnerBy                string                               `json:"owner_by"`
 	CompletionRatio        float64                              `json:"completion_ratio"`
 	CacheRatio             *float64                             `json:"cache_ratio,omitempty"`
@@ -326,11 +328,20 @@ func updatePricing() {
 
 	pricingMap = make([]Pricing, 0)
 	pluginGeneration := jsplugin.DefaultRegistry.Generation()
+	listPrices := modelListPrices.Load()
 	for model, groups := range modelGroupsMap {
 		pricing := Pricing{
 			ModelName:              model,
 			EnableGroup:            groups.Items(),
 			SupportedEndpointTypes: modelSupportEndpointTypes[model],
+		}
+		if listPrices != nil {
+			if prices, ok := (*listPrices)[model]; ok {
+				pricing.ModelListPrices = &prices
+			}
+		}
+		if video, ok := billing_setting.GetVideoPricing(model); ok {
+			pricing.VideoPricing = &video
 		}
 
 		// 补充模型元数据（描述、标签、供应商、状态）

@@ -298,6 +298,8 @@ export type BillingSettings = {
   DisplayInCurrencyEnabled: boolean
   DisplayTokenStatEnabled: boolean
   ModelPrice: string
+  ModelListPrices: string
+  'billing_setting.video_pricing': string
   ModelRatio: string
   CacheRatio: string
   CreateCacheRatio: string

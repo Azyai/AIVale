@@ -33,15 +33,11 @@ import {
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 
+import { ConfirmDialog } from '@/components/confirm-dialog'
 import { sideDrawerContentClassName } from '@/components/drawer-layout'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import {
-  Field,
-  FieldDescription,
-  FieldGroup,
-  FieldLabel,
-} from '@/components/ui/field'
+import { FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field'
 import {
   Form,
   FormControl,
@@ -52,7 +48,6 @@ import {
   FormMessage,
 } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
-import { InputGroup, InputGroupAddon } from '@/components/ui/input-group'
 import {
   Sheet,
   SheetContent,
@@ -60,26 +55,42 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Switch } from '@/components/ui/switch'
 import {
   previewModelPricing,
   previewModelPricingConversion,
   type ModelPricingPluginVariant,
 } from '@/features/model-pricing/api'
 import {
+  formatPricingAmount,
   getSitePricingCurrency,
   isValidPricingCurrency,
   USD_PRICING_CURRENCY,
 } from '@/features/model-pricing/currency'
-import { pricingFromDraft, pricingRow } from '@/features/model-pricing/pricing'
-import { PricingAmountInput } from '@/features/model-pricing/pricing-amount-input'
+import {
+  modelListPricesEqual,
+  MODEL_LIST_PRICE_UNITS,
+  type ModelListPrices,
+} from '@/features/model-pricing/list-prices'
+import {
+  modelPricingDisplay,
+  pricingFromDraft,
+  pricingRow,
+} from '@/features/model-pricing/pricing'
 import {
   PricingConversionDialog,
   type PricingConversionPreview,
 } from '@/features/model-pricing/pricing-conversion-dialog'
 import { PricingCurrencySelector } from '@/features/model-pricing/pricing-currency-selector'
+import {
+  validateVideoPricing,
+  videoPricingDraft,
+  type VideoPricingDraft,
+} from '@/features/model-pricing/video-pricing'
 import { usePricingData } from '@/features/pricing/hooks/use-pricing-data'
 import { combineBillingExpr } from '@/features/pricing/lib/billing-expr'
+import { getDynamicPricingSummary } from '@/features/pricing/lib/dynamic-price'
+import { getComparableModelListRates } from '@/features/pricing/lib/model-discount'
 import { pluginExpressionsEqual } from '@/features/pricing/lib/plugin-pricing'
 import {
   createDefaultTaskVisualConfig,
@@ -92,26 +103,25 @@ import { cn } from '@/lib/utils'
 import { usePricingPreferencesStore } from '@/stores/pricing-preferences-store'
 import { useSystemConfigStore } from '@/stores/system-config-store'
 
+import { ModelListPriceEditor } from './model-list-price-editor'
 import {
-  EMPTY_LANE_ENABLED,
-  EMPTY_LANE_PRICES,
   buildPreviewRows,
   createInitialLaneState,
   createModelPricingSchema,
   hasValue,
   laneConfigs,
-  ratioFieldByLane,
   toNumberOrNull,
-  type LaneKey,
   type ModelPricingFormValues,
   type ModelRatioData,
+  type PreviewRow,
   type PricingMode,
 } from './model-pricing-core'
-import { PriceInput, PriceLane } from './model-pricing-inputs'
-import { formatPricingNumber } from './pricing-format'
+import { ModelToolPricing } from './model-tool-pricing'
+import { getModelPricingCategory } from './pricing-model-category'
 import { TaskPluginPricingEditor } from './task-plugin-pricing-editor'
 import { TaskUsagePricingEditor } from './task-usage-pricing-editor'
 import { TieredPricingEditor } from './tiered-pricing-editor'
+import { VideoPricingEditor } from './video-pricing-editor'
 
 export type { ModelRatioData } from './model-pricing-core'
 
@@ -133,6 +143,8 @@ type ModelPricingEditorPanelProps = Omit<
   className?: string
   embedded?: boolean
   scrollHeader?: ReactNode
+  preferVideoPricing?: boolean
+  allowImagePricing?: boolean
 }
 
 export type ModelPricingEditorPanelHandle = {
@@ -165,7 +177,7 @@ export const ModelPricingSheet = forwardRef<
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side='right'
-        className={sideDrawerContentClassName('sm:max-w-2xl')}
+        className={sideDrawerContentClassName('bg-popover sm:max-w-2xl')}
       >
         <SheetHeader className='sr-only'>
           <SheetTitle>{title}</SheetTitle>
@@ -200,11 +212,13 @@ export const ModelPricingEditorPanel = forwardRef<
     onDirtyChange,
     embedded = false,
     scrollHeader,
+    preferVideoPricing = false,
+    allowImagePricing = false,
   },
   ref
 ) {
   const { t } = useTranslation()
-  const promptPriceId = useId()
+  const videoPriceSwitchId = useId()
   const formElementRef = useRef<HTMLFormElement>(null)
   const currencyConfig = useSystemConfigStore((state) => state.config.currency)
   const preference = usePricingPreferencesStore((state) => state.currency)
@@ -217,16 +231,18 @@ export const ModelPricingEditorPanel = forwardRef<
       ? siteCurrency
       : USD_PRICING_CURRENCY
   const [pricingMode, setPricingMode] = useState<PricingMode>('tiered_expr')
-  const [promptPrice, setPromptPrice] = useState('')
-  const [lanePrices, setLanePrices] = useState<Record<LaneKey, string>>({
-    ...EMPTY_LANE_PRICES,
-  })
-  const [laneEnabled, setLaneEnabled] = useState<Record<LaneKey, boolean>>({
-    ...EMPTY_LANE_ENABLED,
-  })
+  const [listPrices, setListPrices] = useState<ModelListPrices>({})
+  const [videoDraft, setVideoDraft] = useState<VideoPricingDraft | null>(null)
+  const {
+    promptPrice,
+    prices: lanePrices,
+    enabled: laneEnabled,
+  } = useMemo(() => createInitialLaneState(editData), [editData])
   const [billingExpr, setBillingExpr] = useState(DEFAULT_TOKEN_BILLING_EXPR)
   const [conversionReason, setConversionReason] = useState('')
   const [wasConverted, setWasConverted] = useState(false)
+  const [manualConfirmOpen, setManualConfirmOpen] = useState(false)
+  const [manualEntry, setManualEntry] = useState(false)
   const conversionGeneration = useRef(0)
   const [conversionPreview, setConversionPreview] =
     useState<PricingConversionPreview | null>(null)
@@ -239,7 +255,6 @@ export const ModelPricingEditorPanel = forwardRef<
     Record<string, string>
   >({})
   const [editorReloadToken, setEditorReloadToken] = useState(0)
-  const autoSwitchedForRef = useRef<string | null>(null)
   const isEditMode = !!editData
   const hasLegacyPricing =
     editData &&
@@ -256,6 +271,9 @@ export const ModelPricingEditorPanel = forwardRef<
   let initialPricingMode: PricingMode = 'tiered_expr'
   if (editData?.billingMode !== 'tiered_expr' && hasLegacyPricing) {
     initialPricingMode = hasValue(editData?.price) ? 'per-request' : 'per-token'
+  }
+  if (editData?.videoPricing || preferVideoPricing) {
+    initialPricingMode = 'tiered_expr'
   }
   const initialBillingExpr =
     editData?.billingExpr ||
@@ -331,6 +349,18 @@ export const ModelPricingEditorPanel = forwardRef<
   const taskUsageExamples =
     usageExamplesByModel.get(watchedValues.name.trim()) ??
     pluginVariants?.find((variant) => !variant.stale)?.usage_examples
+  const catalogModel = pricingModels.find(
+    (model) => model.model_name === watchedValues.name.trim()
+  )
+  const modelCategory = getModelPricingCategory(catalogModel)
+  const isVideoPricing = pricingMode === 'tiered_expr' && videoDraft !== null
+  const videoConfig = useMemo(
+    () =>
+      isVideoPricing && videoDraft
+        ? validateVideoPricing(videoDraft).config
+        : undefined,
+    [isVideoPricing, videoDraft]
+  )
   const defaultTaskBillingExpr = useMemo(
     () =>
       taskUsageSchema
@@ -351,9 +381,16 @@ export const ModelPricingEditorPanel = forwardRef<
     conversionGeneration.current += 1
     setConversionReason('')
     setPluginExpressions(editData?.pluginBillingExpr ?? {})
+    setListPrices(editData?.listPrices ?? {})
+    setVideoDraft(
+      editData?.videoPricing || preferVideoPricing
+        ? videoPricingDraft(editData?.videoPricing ?? undefined)
+        : null
+    )
     setWasConverted(false)
+    setManualEntry(false)
+    setManualConfirmOpen(false)
     setConversionPreview(null)
-    const nextLaneState = createInitialLaneState(editData)
 
     if (editData) {
       form.reset({
@@ -382,30 +419,19 @@ export const ModelPricingEditorPanel = forwardRef<
         audioRatio: '',
         audioCompletionRatio: '',
       })
-      setPricingMode('tiered_expr')
+      setPricingMode(initialPricingMode)
       setBillingExpr(DEFAULT_TOKEN_BILLING_EXPR)
       setRequestRuleExpr('')
     }
 
-    setPromptPrice(nextLaneState.promptPrice)
-    setLanePrices(nextLaneState.prices)
-    setLaneEnabled(nextLaneState.enabled)
     setEditorReloadToken((token) => token + 1)
-    autoSwitchedForRef.current = null
-  }, [editData, form, initialPricingMode, initialBillingExpr])
-
-  useEffect(() => {
-    if (!editData) return
-    if (editData.billingMode === 'tiered_expr') return
-    if (editData.price || editData.ratio) return
-
-    const schema = taskUsageSchema
-    if (!schema || Object.keys(schema).length === 0) return
-    if (autoSwitchedForRef.current === editData.name) return
-
-    setPricingMode('tiered_expr')
-    autoSwitchedForRef.current = editData.name
-  }, [editData, taskUsageSchema])
+  }, [
+    editData,
+    form,
+    initialPricingMode,
+    initialBillingExpr,
+    preferVideoPricing,
+  ])
 
   useEffect(() => {
     onDirtyChange?.(
@@ -413,6 +439,13 @@ export const ModelPricingEditorPanel = forwardRef<
         pricingMode !== initialPricingMode ||
         billingExpr !== initialBillingExpr ||
         requestRuleExpr !== (editData?.requestRuleExpr ?? '') ||
+        !modelListPricesEqual(listPrices, editData?.listPrices) ||
+        JSON.stringify(videoDraft) !==
+          JSON.stringify(
+            editData?.videoPricing || preferVideoPricing
+              ? videoPricingDraft(editData?.videoPricing ?? undefined)
+              : null
+          ) ||
         !pluginExpressionsEqual(pluginExpressions, editData?.pluginBillingExpr)
     )
   }, [
@@ -425,129 +458,32 @@ export const ModelPricingEditorPanel = forwardRef<
     initialPricingMode,
     initialBillingExpr,
     pluginExpressions,
+    listPrices,
+    videoDraft,
+    preferVideoPricing,
   ])
 
-  const setFormValue = (field: keyof ModelPricingFormValues, value: string) => {
-    form.setValue(field, value, {
-      shouldDirty: true,
-      shouldValidate: true,
-    })
-  }
-
-  const deriveLaneRatio = (
-    lane: LaneKey,
-    price: string,
-    nextPromptPrice = promptPrice,
-    nextLanePrices = lanePrices
-  ) => {
-    const priceNumber = toNumberOrNull(price)
-    if (priceNumber === null) return ''
-
-    if (lane === 'audioOutput') {
-      const audioInputPrice = toNumberOrNull(nextLanePrices.audioInput)
-      if (audioInputPrice === null || audioInputPrice === 0) return ''
-      return formatPricingNumber(priceNumber / audioInputPrice)
+  const previewRows = useMemo<PreviewRow[]>(() => {
+    if (isVideoPricing) {
+      if (!videoConfig) return []
+      return [
+        {
+          key: 'video-duration',
+          label: t('Video duration limits'),
+          value: `${videoConfig.min_seconds}–${videoConfig.max_seconds} ${t('s')}`,
+        },
+        {
+          key: 'video-price',
+          label: t('Price per video'),
+          value: t('From {{price}}', {
+            price: formatPricingAmount(
+              Math.min(...videoConfig.tiers.map((tier) => tier.price)),
+              currency
+            ),
+          }),
+        },
+      ]
     }
-
-    const inputPrice = toNumberOrNull(nextPromptPrice)
-    if (inputPrice === null || inputPrice === 0) return ''
-    return formatPricingNumber(priceNumber / inputPrice)
-  }
-
-  const syncLaneRatios = (
-    nextPromptPrice = promptPrice,
-    nextLanePrices = lanePrices,
-    nextLaneEnabled = laneEnabled
-  ) => {
-    const inputPrice = toNumberOrNull(nextPromptPrice)
-    setFormValue(
-      'ratio',
-      inputPrice !== null ? formatPricingNumber(inputPrice / 2) : ''
-    )
-
-    laneConfigs.forEach(({ key }) => {
-      const ratioField = ratioFieldByLane[key]
-      if (!nextLaneEnabled[key]) {
-        setFormValue(ratioField, '')
-        return
-      }
-      setFormValue(
-        ratioField,
-        deriveLaneRatio(
-          key,
-          nextLanePrices[key],
-          nextPromptPrice,
-          nextLanePrices
-        )
-      )
-    })
-  }
-
-  const handlePromptPriceChange = (value: string) => {
-    setPromptPrice(value)
-    syncLaneRatios(value, lanePrices, laneEnabled)
-  }
-
-  const handleLanePriceChange = (lane: LaneKey, value: string) => {
-    const nextLanePrices = { ...lanePrices, [lane]: value }
-    setLanePrices(nextLanePrices)
-
-    if (laneEnabled[lane]) {
-      setFormValue(
-        ratioFieldByLane[lane],
-        deriveLaneRatio(lane, value, promptPrice, nextLanePrices)
-      )
-    }
-
-    if (lane === 'audioInput' && laneEnabled.audioOutput) {
-      setFormValue(
-        'audioCompletionRatio',
-        deriveLaneRatio(
-          'audioOutput',
-          nextLanePrices.audioOutput,
-          promptPrice,
-          nextLanePrices
-        )
-      )
-    }
-  }
-
-  const handleLaneToggle = (lane: LaneKey, checked: boolean) => {
-    const nextEnabled = { ...laneEnabled, [lane]: checked }
-    let nextPrices = lanePrices
-
-    if (!checked) {
-      nextPrices = { ...nextPrices, [lane]: '' }
-      setFormValue(ratioFieldByLane[lane], '')
-      if (lane === 'audioInput') {
-        nextEnabled.audioOutput = false
-        nextPrices.audioOutput = ''
-        setFormValue('audioCompletionRatio', '')
-      }
-    }
-
-    setLaneEnabled(nextEnabled)
-    setLanePrices(nextPrices)
-
-    if (checked) {
-      setFormValue(
-        ratioFieldByLane[lane],
-        deriveLaneRatio(lane, nextPrices[lane], promptPrice, nextPrices)
-      )
-    }
-  }
-
-  const handleModeChange = (value: string) => {
-    conversionGeneration.current += 1
-    setConversionReason('')
-    const nextMode = value as PricingMode
-    setPricingMode(nextMode)
-    if (nextMode === 'tiered_expr' && !billingExpr) {
-      setBillingExpr(defaultTaskBillingExpr || DEFAULT_TOKEN_BILLING_EXPR)
-    }
-  }
-
-  const previewRows = useMemo(() => {
     let previewLanes = {
       promptPrice,
       prices: lanePrices,
@@ -582,6 +518,8 @@ export const ModelPricingEditorPanel = forwardRef<
     watchedValues,
     currency,
     effectivePreview,
+    isVideoPricing,
+    videoConfig,
   ])
 
   const warnings = useMemo(() => {
@@ -629,56 +567,21 @@ export const ModelPricingEditorPanel = forwardRef<
     return nextWarnings
   }, [editData, laneEnabled, lanePrices, pricingMode, promptPrice, t])
 
-  const validatePricingValues = useCallback(() => {
-    if (
-      pricingMode === 'per-token' &&
-      ((toNumberOrNull(promptPrice) === 0 &&
-        laneConfigs.some(
-          ({ key }) =>
-            laneEnabled[key] && (toNumberOrNull(lanePrices[key]) ?? 0) > 0
-        )) ||
-        (toNumberOrNull(lanePrices.audioInput) === 0 &&
-          laneEnabled.audioOutput &&
-          (toNumberOrNull(lanePrices.audioOutput) ?? 0) > 0))
-    ) {
-      form.setError('ratio', {
-        message: t(
-          'Use expression pricing when a dependent price is non-zero and its base price is zero.'
-        ),
-      })
-      return false
-    }
-    if (
-      pricingMode === 'per-token' &&
-      toNumberOrNull(promptPrice) === null &&
-      laneConfigs.some(
-        ({ key }) => laneEnabled[key] && hasValue(lanePrices[key])
-      )
-    ) {
-      form.setError('ratio', {
-        message: t('Input price is required before saving dependent prices.'),
-      })
-      return false
-    }
-
-    if (
-      pricingMode === 'per-token' &&
-      laneEnabled.audioOutput &&
-      !hasValue(lanePrices.audioInput)
-    ) {
-      form.setError('audioRatio', {
-        message: t('Audio output price requires an audio input price.'),
-      })
-      return false
-    }
-
-    return true
-  }, [form, laneEnabled, lanePrices, pricingMode, promptPrice, t])
+  const validatePricingValues = useCallback(
+    () =>
+      isVideoPricing
+        ? videoConfig !== undefined
+        : !manualEntry || Boolean(billingExpr.trim()),
+    [isVideoPricing, videoConfig, manualEntry, billingExpr]
+  )
 
   const buildSubmitData = useCallback(
     (values: ModelPricingFormValues) => {
       const data: ModelRatioData = {
         name: values.name.trim(),
+        listPrices,
+        videoPricing:
+          videoConfig ?? (editData?.videoPricing ? null : undefined),
         ...(editData?.pluginBillingExpr ||
         pluginVariants?.length ||
         Object.keys(pluginExpressions).length
@@ -695,7 +598,7 @@ export const ModelPricingEditorPanel = forwardRef<
         audioCompletionRatio: values.audioCompletionRatio || '',
       }
 
-      if (pricingMode === 'tiered_expr') {
+      if (pricingMode === 'tiered_expr' && !isVideoPricing) {
         data.billingExpr = resolvedBillingExpr
         data.requestRuleExpr = requestRuleExpr
       }
@@ -709,6 +612,9 @@ export const ModelPricingEditorPanel = forwardRef<
       pluginExpressions,
       editData,
       pluginVariants,
+      isVideoPricing,
+      listPrices,
+      videoConfig,
     ]
   )
 
@@ -786,6 +692,7 @@ export const ModelPricingEditorPanel = forwardRef<
     ref,
     () => ({
       commitDraft: async () => {
+        if (pricingMode !== 'tiered_expr') return null
         if (
           formElementRef.current?.querySelector('[data-billing-invalid="true"]')
         ) {
@@ -803,9 +710,48 @@ export const ModelPricingEditorPanel = forwardRef<
         return buildSubmitData(form.getValues())
       },
     }),
-    [form, validatePricingValues, buildSubmitData]
+    [form, validatePricingValues, buildSubmitData, pricingMode]
   )
 
+  const toolPricing =
+    editData?.name && !taskUsageSchema && !isVideoPricing ? (
+      <ModelToolPricing key={editData.name} modelName={editData.name} />
+    ) : null
+  const expressionListPrices = useMemo(() => {
+    if (pricingMode !== 'tiered_expr' || !resolvedBillingExpr) return {}
+    const model = modelPricingDisplay({
+      model_name: watchedValues.name,
+      effective: {
+        'billing_setting.billing_mode': 'tiered_expr',
+        'billing_setting.billing_expr': combineBillingExpr(
+          resolvedBillingExpr,
+          requestRuleExpr
+        ),
+      },
+      usage_schema: taskUsageSchema,
+    })
+    return getComparableModelListRates(
+      model,
+      getDynamicPricingSummary(model, {
+        tokenUnit: 'M',
+        groupRatioMultiplier: 1,
+      })
+    )
+  }, [
+    pricingMode,
+    resolvedBillingExpr,
+    requestRuleExpr,
+    taskUsageSchema,
+    watchedValues.name,
+  ])
+  const listPriceUnits =
+    isVideoPricing || pricingMode !== 'tiered_expr'
+      ? []
+      : MODEL_LIST_PRICE_UNITS.filter(
+          (unit) =>
+            expressionListPrices[unit] !== undefined ||
+            listPrices[unit] !== undefined
+        )
   const expressionEditor = taskUsageSchema ? (
     <TaskUsagePricingEditor
       currency={currency}
@@ -822,6 +768,16 @@ export const ModelPricingEditorPanel = forwardRef<
       currency={currency}
       key={editorReloadToken}
       modelName={watchedValues.name}
+      allowImagePricing={
+        allowImagePricing ||
+        catalogModel?.supported_endpoint_types?.includes('image-generation')
+      }
+      toolPricing={toolPricing}
+      showMedia={
+        modelCategory === 'multimodal' ||
+        modelCategory === 'image' ||
+        modelCategory === 'audio'
+      }
       billingExpr={billingExpr}
       requestRuleExpr={requestRuleExpr}
       onBillingExprChange={setBillingExpr}
@@ -911,7 +867,7 @@ export const ModelPricingEditorPanel = forwardRef<
 
                 <TaskPluginPricingEditor
                   key={`${editorReloadToken}:${watchedValues.name}`}
-                  variants={pluginVariants ?? []}
+                  variants={isVideoPricing ? [] : (pluginVariants ?? [])}
                   expressions={pluginExpressions}
                   onChange={setPluginExpressions}
                   modelExpression={combineBillingExpr(
@@ -923,225 +879,110 @@ export const ModelPricingEditorPanel = forwardRef<
                   }
                   currency={currency}
                 >
-                  <Tabs
-                    key={editorReloadToken}
-                    value={pricingMode}
-                    onValueChange={handleModeChange}
-                    className='gap-4'
+                  <section
+                    aria-label={t('Billing expression')}
+                    className='min-w-0 space-y-4'
                   >
-                    <TabsList className='grid w-full grid-cols-3'>
-                      <TabsTrigger value='tiered_expr'>
-                        {t('Expression')}
-                      </TabsTrigger>
-                      <TabsTrigger value='per-token'>
-                        {t('Per-token (deprecated)')}
-                      </TabsTrigger>
-                      <TabsTrigger value='per-request'>
-                        {t('Per-request (deprecated)')}
-                      </TabsTrigger>
-                    </TabsList>
-
-                    {pricingMode !== 'tiered_expr' && (
-                      <Alert className='border-amber-500/40 bg-amber-500/10 p-4 text-amber-900 dark:text-amber-100'>
-                        <AlertTriangle aria-hidden='true' className='size-5' />
-                        <AlertDescription className='space-y-3 text-sm text-inherit'>
-                          <p className='font-medium'>
+                    <h3 className='text-sm font-semibold'>
+                      {t('Billing expression')}
+                    </h3>
+                    {pricingMode !== 'tiered_expr' ? (
+                      <Alert>
+                        <AlertTriangle aria-hidden='true' className='size-4' />
+                        <AlertDescription className='space-y-3'>
+                          <p>
                             {t(
-                              'Legacy pricing is deprecated. Convert the current prices to an expression draft, then save to apply it.'
+                              'Convert the historical prices to a billing expression before editing.'
                             )}
                           </p>
                           <Button
                             type='button'
-                            className='w-full sm:w-auto'
-                            disabled={
-                              conversion.isPending ||
-                              Boolean(billingExpr.trim())
-                            }
+                            variant='outline'
+                            size='sm'
+                            disabled={conversion.isPending}
                             onClick={() => void convertPricing()}
                           >
                             {conversion.isPending
                               ? t('Preparing conversion...')
                               : t('Convert to expression')}
                           </Button>
-                          {billingExpr.trim() && (
-                            <p>
-                              {t(
-                                'An expression draft already exists. Open the Expression tab to keep editing it.'
-                              )}
-                            </p>
-                          )}
                           {conversionReason && (
-                            <p role='status'>{t(conversionReason)}</p>
-                          )}
-                        </AlertDescription>
-                      </Alert>
-                    )}
-                    {(pricingMode !== 'tiered_expr' || wasConverted) && (
-                      <p className='text-muted-foreground text-xs'>
-                        {t(
-                          'After conversion, expression reservation and rounding rules apply. Effective unit prices are preserved; individual rounded charges may differ.'
-                        )}
-                      </p>
-                    )}
-
-                    <TabsContent
-                      value='per-token'
-                      className='@container/pricing-fields min-w-0 pt-0'
-                    >
-                      {taskUsageSchema &&
-                        Object.keys(taskUsageSchema).length > 0 && (
-                          <Alert className='mb-4'>
-                            <AlertDescription className='flex flex-col gap-3 text-xs'>
-                              <p>
-                                {t(
-                                  'This is a task model billed by usage (e.g. seconds, resolution). Prices entered here act as a per-call base rate, not per-token prices.'
-                                )}
-                              </p>
-                              <p>
-                                {t(
-                                  'Tip: after configuring one model, select others in the table and use bulk copy.'
-                                )}
-                              </p>
+                            <div className='space-y-2'>
+                              <p role='status'>{t(conversionReason)}</p>
                               <Button
                                 type='button'
                                 variant='outline'
                                 size='sm'
-                                className='w-fit'
-                                onClick={() => handleModeChange('tiered_expr')}
+                                onClick={() => setManualConfirmOpen(true)}
                               >
-                                {t('Configure task pricing')}
+                                {t('Set expression manually')}
                               </Button>
-                            </AlertDescription>
-                          </Alert>
-                        )}
-                      <p className='text-muted-foreground mb-3 text-xs'>
-                        {embedded && (
-                          <>
-                            {t('{{currency}} price per 1M tokens.', {
-                              currency: currency.label,
-                            })}{' '}
-                          </>
-                        )}
-                        {t(
-                          'Unset legacy prices use the billing engine defaults.'
-                        )}
-                      </p>
-                      <div
-                        className={cn(
-                          'grid min-w-0 gap-3',
-                          embedded && '@min-[560px]/pricing-fields:grid-cols-2'
-                        )}
-                      >
-                        <Field
-                          className={cn(
-                            'min-w-0',
-                            embedded && 'rounded-lg border p-3'
+                            </div>
                           )}
-                        >
-                          <FieldLabel htmlFor={promptPriceId}>
-                            {t('Input price')}
-                          </FieldLabel>
-                          <FieldDescription
-                            id={`${promptPriceId}-description`}
-                            className={embedded ? 'text-xs' : undefined}
-                          >
-                            {t('{{currency}} price per 1M input tokens.', {
-                              currency: currency.label,
-                            })}
-                          </FieldDescription>
-                          <PriceInput
-                            currency={currency}
-                            id={promptPriceId}
-                            aria-describedby={`${promptPriceId}-description`}
-                            value={promptPrice}
-                            placeholder='3'
-                            onChange={handlePromptPriceChange}
-                          />
-                        </Field>
-
-                        {laneConfigs.map((lane) => {
-                          const disabled =
-                            lane.key === 'audioOutput' &&
-                            (!laneEnabled.audioInput ||
-                              !hasValue(lanePrices.audioInput))
-                          return (
-                            <PriceLane
-                              currency={currency}
-                              key={lane.key}
-                              compact={embedded}
-                              title={t(lane.titleKey)}
-                              description={t(lane.descriptionKey)}
-                              placeholder={lane.placeholder}
-                              value={lanePrices[lane.key]}
-                              enabled={laneEnabled[lane.key]}
-                              disabled={disabled}
-                              disabledReason={
-                                disabled
-                                  ? t(
-                                      'Audio output price requires an audio input price.'
+                        </AlertDescription>
+                      </Alert>
+                    ) : (
+                      <>
+                        {wasConverted && (
+                          <p className='text-muted-foreground text-xs'>
+                            {t(
+                              'After conversion, expression reservation and rounding rules apply. Effective unit prices are preserved; individual rounded charges may differ.'
+                            )}
+                          </p>
+                        )}
+                        {manualEntry &&
+                          !isVideoPricing &&
+                          !billingExpr.trim() && (
+                            <p className='text-muted-foreground text-xs'>
+                              {t('Enter the new prices before saving.')}
+                            </p>
+                          )}
+                        <div className='flex items-start justify-between gap-4 rounded-md border px-3 py-2.5'>
+                          <div className='space-y-1'>
+                            <FieldLabel htmlFor={videoPriceSwitchId}>
+                              {t('Per-call video pricing')}
+                            </FieldLabel>
+                            <FieldDescription className='text-xs'>
+                              {t(
+                                'Set prices and duration limits by video resolution.'
+                              )}
+                            </FieldDescription>
+                          </div>
+                          <Switch
+                            id={videoPriceSwitchId}
+                            checked={isVideoPricing}
+                            onCheckedChange={(checked) =>
+                              setVideoDraft(
+                                checked
+                                  ? videoPricingDraft(
+                                      editData?.videoPricing ?? undefined
                                     )
-                                  : undefined
-                              }
-                              onEnabledChange={(checked) =>
-                                handleLaneToggle(lane.key, checked)
-                              }
-                              onChange={(value) =>
-                                handleLanePriceChange(lane.key, value)
-                              }
-                            />
-                          )
-                        })}
-                      </div>
-                    </TabsContent>
-
-                    <TabsContent value='per-request' className='pt-0'>
-                      <FieldGroup className='gap-5'>
-                        <FormField
-                          control={form.control}
-                          name='price'
-                          render={({ field }) => (
-                            <FormItem className='contents'>
-                              <Field>
-                                <FormLabel>{t('Fixed price')}</FormLabel>
-                                <InputGroup className='has-[[data-pricing-error]]:h-auto has-[[data-pricing-error]]:flex-wrap'>
-                                  <InputGroupAddon>
-                                    {currency.symbol}
-                                  </InputGroupAddon>
-                                  <FormControl>
-                                    <PricingAmountInput
-                                      {...field}
-                                      value={field.value ?? ''}
-                                      currency={currency}
-                                      grouped
-                                      placeholder='0.01'
-                                      onChange={field.onChange}
-                                    />
-                                  </FormControl>
-                                  <InputGroupAddon align='inline-end'>
-                                    {t('per request')}
-                                  </InputGroupAddon>
-                                </InputGroup>
-                                <FormDescription>
-                                  {t(
-                                    'Cost in {{currency}} per request, regardless of tokens used.',
-                                    { currency: currency.label }
-                                  )}
-                                </FormDescription>
-                                <FormMessage />
-                              </Field>
-                            </FormItem>
-                          )}
-                        />
-                      </FieldGroup>
-                    </TabsContent>
-
-                    <TabsContent value='tiered_expr' className='pt-0'>
-                      <FieldGroup className='gap-5'>
-                        {expressionEditor}
-                      </FieldGroup>
-                    </TabsContent>
-                  </Tabs>
+                                  : null
+                              )
+                            }
+                          />
+                        </div>
+                        {videoDraft ? (
+                          <VideoPricingEditor
+                            key={editorReloadToken}
+                            value={videoDraft}
+                            onChange={setVideoDraft}
+                            currency={currency}
+                          />
+                        ) : (
+                          expressionEditor
+                        )}
+                      </>
+                    )}
+                  </section>
                 </TaskPluginPricingEditor>
+                <ModelListPriceEditor
+                  value={listPrices}
+                  onChange={setListPrices}
+                  units={listPriceUnits}
+                  currentPrices={expressionListPrices}
+                  currency={currency}
+                />
               </FieldGroup>
 
               <aside
@@ -1191,7 +1032,11 @@ export const ModelPricingEditorPanel = forwardRef<
                   <Button
                     type='button'
                     onClick={onSave}
-                    disabled={isSaving}
+                    disabled={
+                      isSaving ||
+                      pricingMode !== 'tiered_expr' ||
+                      (manualEntry && !isVideoPricing && !billingExpr.trim())
+                    }
                     className='w-full sm:w-auto'
                   >
                     <Save data-icon='inline-start' />
@@ -1203,6 +1048,23 @@ export const ModelPricingEditorPanel = forwardRef<
           )}
         </form>
       </Form>
+      <ConfirmDialog
+        open={manualConfirmOpen}
+        onOpenChange={setManualConfirmOpen}
+        title={t('Set expression manually')}
+        desc={t(
+          'The new expression will take effect when you save the model prices. Review the new rates and rules before saving.'
+        )}
+        confirmText={t('Edit expression')}
+        handleConfirm={() => {
+          setManualConfirmOpen(false)
+          setManualEntry(true)
+          setBillingExpr('')
+          setRequestRuleExpr('')
+          setPricingMode('tiered_expr')
+          setEditorReloadToken((token) => token + 1)
+        }}
+      />
       {conversionPreview && (
         <PricingConversionDialog
           preview={conversionPreview}

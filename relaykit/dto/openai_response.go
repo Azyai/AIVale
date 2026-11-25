@@ -271,6 +271,7 @@ type InputTokenDetails struct {
 	TextTokens       int `json:"text_tokens"`
 	AudioTokens      int `json:"audio_tokens"`
 	ImageTokens      int `json:"image_tokens"`
+	VideoTokens      int `json:"video_tokens,omitempty"`
 }
 
 // CachedTokenDetails describes subsets of cached_tokens. Pointers distinguish
@@ -279,11 +280,13 @@ type CachedTokenDetails struct {
 	TextTokens  *int `json:"text_tokens,omitempty"`
 	ImageTokens *int `json:"image_tokens,omitempty"`
 	AudioTokens *int `json:"audio_tokens,omitempty"`
+	VideoTokens *int `json:"video_tokens,omitempty"`
 }
 
 func (d *CachedTokenDetails) HasTokens() bool {
 	return d != nil && (d.TextTokens != nil && *d.TextTokens != 0 ||
-		d.ImageTokens != nil && *d.ImageTokens != 0 || d.AudioTokens != nil && *d.AudioTokens != 0)
+		d.ImageTokens != nil && *d.ImageTokens != 0 || d.AudioTokens != nil && *d.AudioTokens != 0 ||
+		d.VideoTokens != nil && *d.VideoTokens != 0)
 }
 
 // Clone preserves presence information without sharing mutable usage fields.
@@ -301,6 +304,10 @@ func (d InputTokenDetails) Clone() InputTokenDetails {
 		if cached.AudioTokens != nil {
 			value := *cached.AudioTokens
 			cached.AudioTokens = &value
+		}
+		if cached.VideoTokens != nil {
+			value := *cached.VideoTokens
+			cached.VideoTokens = &value
 		}
 		d.CachedTokensDetails = &cached
 	}
@@ -325,6 +332,7 @@ type OutputTokenDetails struct {
 	TextTokens      int `json:"text_tokens"`
 	AudioTokens     int `json:"audio_tokens"`
 	ImageTokens     int `json:"image_tokens"`
+	VideoTokens     int `json:"video_tokens,omitempty"`
 	ReasoningTokens int `json:"reasoning_tokens"`
 }
 

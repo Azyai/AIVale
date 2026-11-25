@@ -61,8 +61,12 @@ func runProgram(prog *vm.Program, requestRules []RequestRuleTrace, usedVars map[
 		if request.ImageCount != nil {
 			imageCount = *request.ImageCount
 		}
-		if imageCount < 1 || imageCount > dto.MaxImageN {
-			return 0, trace, fmt.Errorf("image_count must be between 1 and %d", dto.MaxImageN)
+		minimum := 1
+		if request.allowZeroImageCount {
+			minimum = 0
+		}
+		if imageCount < minimum || imageCount > dto.MaxImageN {
+			return 0, trace, fmt.Errorf("image_count must be between %d and %d", minimum, dto.MaxImageN)
 		}
 		trace.ImageCount = &imageCount
 	}
@@ -79,7 +83,11 @@ func runProgram(prog *vm.Program, requestRules []RequestRuleTrace, usedVars map[
 		"img_cr":      params.ImgCR,
 		"img_o":       params.ImgO,
 		"ai":          params.AI,
+		"ai_cr":       params.AICR,
 		"ao":          params.AO,
+		"vi":          params.VI,
+		"vi_cr":       params.VICR,
+		"vo":          params.VO,
 		"tier": func(name string, value float64) float64 {
 			trace.MatchedTier = name
 			trace.Cost = value

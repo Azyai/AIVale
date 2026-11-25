@@ -182,8 +182,10 @@ func UsageFromChatUsage(src *dto.Usage) *dto.Usage {
 		usage.TotalTokens = usage.InputTokens + usage.OutputTokens
 	}
 	if src.PromptTokensDetails.CachedTokens != 0 ||
+		src.PromptTokensDetails.CachedTokensDetails != nil ||
 		src.PromptTokensDetails.ImageTokens != 0 ||
 		src.PromptTokensDetails.AudioTokens != 0 ||
+		src.PromptTokensDetails.VideoTokens != 0 ||
 		src.PromptTokensDetails.CachedCreationTokens != 0 ||
 		src.PromptTokensDetails.CacheWriteTokens != 0 ||
 		src.PromptTokensDetails.TextTokens != 0 {
@@ -193,6 +195,7 @@ func UsageFromChatUsage(src *dto.Usage) *dto.Usage {
 	if src.CompletionTokenDetails.ReasoningTokens != 0 ||
 		src.CompletionTokenDetails.TextTokens != 0 ||
 		src.CompletionTokenDetails.AudioTokens != 0 ||
+		src.CompletionTokenDetails.VideoTokens != 0 ||
 		src.CompletionTokenDetails.ImageTokens != 0 {
 		usage.CompletionTokenDetails = src.CompletionTokenDetails
 	}

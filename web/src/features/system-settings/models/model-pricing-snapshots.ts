@@ -1,3 +1,5 @@
+import type { ModelListPrices } from '@/features/model-pricing/list-prices'
+import type { VideoPricingConfig } from '@/features/model-pricing/video-pricing'
 /*
 Copyright (C) 2023-2026 QuantumNous
 
@@ -23,6 +25,8 @@ import { safeJsonParse } from '../utils/json-parser'
 import { formatPricingNumber } from './pricing-format'
 
 export type ModelPricingSnapshotInput = {
+  modelListPrices?: string
+  videoPricing?: string
   modelPrice: string
   modelRatio: string
   cacheRatio: string
@@ -37,6 +41,8 @@ export type ModelPricingSnapshotInput = {
 }
 
 export type ModelPricingSnapshot = {
+  listPrices?: ModelListPrices
+  videoPricing?: VideoPricingConfig
   pluginBillingExpr?: Record<string, string>
   name: string
   price?: string
@@ -67,6 +73,7 @@ export const hasPricingValue = (value?: string) =>
 export const isBasePricingUnset = (snapshot?: ModelPricingSnapshot) =>
   !snapshot ||
   (snapshot.billingMode !== 'tiered_expr' &&
+    !snapshot.videoPricing &&
     !hasPricingValue(snapshot.price) &&
     !hasPricingValue(snapshot.ratio))
 
@@ -156,6 +163,7 @@ export const getPriceDetail = (
 }
 
 export const buildModelSnapshots = ({
+  modelListPrices = '{}',
   modelPrice,
   modelRatio,
   cacheRatio,
@@ -166,12 +174,27 @@ export const buildModelSnapshots = ({
   audioCompletionRatio,
   billingMode,
   billingExpr,
+  videoPricing = '{}',
   pluginBillingExpr = '{}',
 }: ModelPricingSnapshotInput): ModelPricingSnapshot[] => {
+  const listPrices = safeJsonParse<Record<string, ModelListPrices>>(
+    modelListPrices,
+    {
+      fallback: {},
+      context: 'model original prices',
+    }
+  )
   const priceMap = safeJsonParse<Record<string, number>>(modelPrice, {
     fallback: {},
     context: 'model prices',
   })
+  const videoPrices = safeJsonParse<Record<string, VideoPricingConfig>>(
+    videoPricing,
+    {
+      fallback: {},
+      context: 'video pricing',
+    }
+  )
   const ratioMap = safeJsonParse<Record<string, number>>(modelRatio, {
     fallback: {},
     context: 'model ratios',
@@ -224,6 +247,8 @@ export const buildModelSnapshots = ({
     })
   }
   const modelNames = new Set([
+    ...Object.keys(videoPrices),
+    ...Object.keys(listPrices),
     ...pluginExpressionsByModel.keys(),
     ...Object.keys(priceMap),
     ...Object.keys(ratioMap),
@@ -254,6 +279,8 @@ export const buildModelSnapshots = ({
         splitBillingExprAndRequestRules(fullExpr)
       return {
         name,
+        listPrices: listPrices[name],
+        videoPricing: videoPrices[name],
         pluginBillingExpr: pluginExpressionsByModel.get(name),
         billingMode: 'tiered_expr',
         billingExpr: pureExpr,
@@ -272,6 +299,8 @@ export const buildModelSnapshots = ({
 
     return {
       name,
+      listPrices: listPrices[name],
+      videoPricing: videoPrices[name],
       pluginBillingExpr: pluginExpressionsByModel.get(name),
       price,
       ratio,
@@ -281,7 +310,8 @@ export const buildModelSnapshots = ({
       imageRatio: image,
       audioRatio: audio,
       audioCompletionRatio: audioCompletion,
-      billingMode: price !== '' ? 'per-request' : 'per-token',
+      billingMode:
+        price !== '' || videoPrices[name] ? 'per-request' : 'per-token',
       hasConflict:
         price !== '' &&
         (ratio !== '' ||
@@ -298,6 +328,8 @@ export const buildModelSnapshots = ({
 export const getSnapshotSignature = (snapshot?: ModelPricingSnapshot) => {
   if (!snapshot) return ''
   return JSON.stringify({
+    listPrices: snapshot.listPrices ?? {},
+    videoPricing: snapshot.videoPricing ?? null,
     price: snapshot.price || '',
     ratio: snapshot.ratio || '',
     cacheRatio: snapshot.cacheRatio || '',

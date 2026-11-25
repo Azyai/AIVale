@@ -16,6 +16,8 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { MODEL_LIST_PRICE_UNITS } from '@/features/model-pricing/list-prices'
+
 import {
   SORT_OPTIONS,
   FILTER_ALL,
@@ -24,7 +26,23 @@ import {
   ENDPOINT_TYPES,
 } from '../constants'
 import type { PricingModel } from '../types'
-import { hasTaskUsageSchema } from './dynamic-price'
+import { getCatalogBillingTypes } from './billing-mode'
+import {
+  getDynamicDisplayGroupRatio,
+  getDynamicPriceEntries,
+  getDynamicPricingSummary,
+  getDynamicPricingTiers,
+  isDynamicPricingModel,
+  isTaskPricingTier,
+  isUnconfiguredTaskUsageModel,
+  type DynamicPriceOptions,
+} from './dynamic-price'
+import {
+  getComparableModelListRates,
+  modelListDiscount,
+  videoCatalogPrice,
+} from './model-discount'
+import { withPluginPricing } from './plugin-pricing'
 
 // ----------------------------------------------------------------------------
 // Filter Utilities
@@ -79,17 +97,11 @@ export function filterByQuotaType(
   quotaType: string
 ): PricingModel[] {
   if (quotaType === QUOTA_TYPES.ALL) return models
-  // Task-usage models form their own bucket, disjoint from token/request.
-  if (quotaType === QUOTA_TYPES.TASK) {
-    return models.filter((m) => hasTaskUsageSchema(m))
-  }
-  const targetType =
-    quotaType === QUOTA_TYPES.TOKEN
-      ? QUOTA_TYPE_VALUES.TOKEN
-      : QUOTA_TYPE_VALUES.REQUEST
-  return models.filter(
-    (m) => m.quota_type === targetType && !hasTaskUsageSchema(m)
-  )
+  const type =
+    quotaType === QUOTA_TYPES.TOKEN || quotaType === QUOTA_TYPES.TASK
+      ? quotaType
+      : QUOTA_TYPES.REQUEST
+  return models.filter((model) => getCatalogBillingTypes(model)[type])
 }
 
 /**
@@ -106,13 +118,79 @@ export function filterByEndpointType(
 }
 
 /**
- * Get model price for sorting and range filtering, in the same base units the
- * UI displays for the default group: model_ratio * 2 (USD per 1M input tokens)
- * for token models, model_price for per-request. Dynamic/group-adjusted
- * prices may differ; this is the list-price basis for coarse filtering.
+ * Coarse price filtering uses the lowest configured input-token rate or
+ * fixed call rate before group multipliers.
  */
 export function getModelBasePrice(model: PricingModel): number {
-  return model.quota_type === 0 ? model.model_ratio * 2 : model.model_price || 0
+  if (model.video_pricing?.tiers.length) {
+    return Math.min(...model.video_pricing.tiers.map((tier) => tier.price))
+  }
+  const input: number[] = []
+  const fixed: number[] = []
+  for (const tier of getDynamicPricingTiers(model)) {
+    if (isTaskPricingTier(tier)) continue
+    const rate =
+      tier.billingUnit === 'request'
+        ? tier.fixedPrice
+        : (tier.inputPrice ?? tier.outputPrice)
+    if (typeof rate !== 'number' || !Number.isFinite(rate)) continue
+    if (tier.billingUnit === 'request') fixed.push(rate)
+    else input.push(rate)
+  }
+  if (input.length > 0) return Math.min(...input)
+  if (fixed.length > 0) return Math.min(...fixed)
+  return model.quota_type === QUOTA_TYPE_VALUES.TOKEN
+    ? model.model_ratio * 2
+    : model.model_price || 0
+}
+
+/** Avoid treating a missing expression rate, or a paid tier, as free. */
+export function isCatalogModelFree(model: PricingModel): boolean {
+  if (model.video_pricing?.tiers.length) {
+    return model.video_pricing.tiers.every((tier) => tier.price === 0)
+  }
+  if (model.billing_plugin_variants?.length) {
+    return model.billing_plugin_variants.every((variant) =>
+      isCatalogModelFree(withPluginPricing(model, variant))
+    )
+  }
+  if (!isDynamicPricingModel(model)) {
+    return !isUnconfiguredTaskUsageModel(model) && getModelBasePrice(model) <= 0
+  }
+  const tiers = getDynamicPricingTiers(model)
+  if (tiers.length === 0) return false
+  return tiers.every((tier) => {
+    if (isTaskPricingTier(tier)) {
+      return (
+        tier.constant === 0 &&
+        Object.values(tier.unitPrices).every((price) => price === 0)
+      )
+    }
+    const rates = getDynamicPriceEntries(tier, { tokenUnit: 'M' })
+    return rates.length > 0 && rates.every((rate) => rate.value === 0)
+  })
+}
+
+function hasVisibleCatalogOffer(
+  model: PricingModel,
+  selectedGroup?: string
+): boolean {
+  if (!model.video_pricing?.tiers.length && !model.model_list_prices) {
+    return false
+  }
+  const options: DynamicPriceOptions = {
+    tokenUnit: 'M',
+    groupRatioMultiplier: getDynamicDisplayGroupRatio(model, selectedGroup),
+  }
+  if (model.video_pricing?.tiers.length) {
+    return Boolean(videoCatalogPrice(model.video_pricing, options)?.offer)
+  }
+  if (isUnconfiguredTaskUsageModel(model)) return false
+  const summary = getDynamicPricingSummary(model, options)
+  const rates = getComparableModelListRates(model, summary)
+  return MODEL_LIST_PRICE_UNITS.some(
+    (unit) => modelListDiscount(model, rates, unit, options) !== undefined
+  )
 }
 
 /**
@@ -120,25 +198,33 @@ export function getModelBasePrice(model: PricingModel): number {
  */
 export function sortModels(
   models: PricingModel[],
-  sortBy: string
+  sortBy: string,
+  selectedGroup?: string
 ): PricingModel[] {
   const sorted = [...models]
-
-  switch (sortBy) {
-    case SORT_OPTIONS.NAME:
-      sorted.sort((a, b) =>
-        (a.model_name || '').localeCompare(b.model_name || '')
-      )
-      break
-    case SORT_OPTIONS.PRICE_LOW:
-      sorted.sort((a, b) => getModelBasePrice(a) - getModelBasePrice(b))
-      break
-    case SORT_OPTIONS.PRICE_HIGH:
-      sorted.sort((a, b) => getModelBasePrice(b) - getModelBasePrice(a))
-      break
+  if (sortBy === SORT_OPTIONS.PRICE_LOW || sortBy === SORT_OPTIONS.PRICE_HIGH) {
+    const prices = new Map(
+      sorted.map((model) => [model, getModelBasePrice(model)])
+    )
+    const direction = sortBy === SORT_OPTIONS.PRICE_LOW ? 1 : -1
+    return sorted.sort(
+      (a, b) => ((prices.get(a) ?? 0) - (prices.get(b) ?? 0)) * direction
+    )
   }
 
-  return sorted
+  if (sortBy !== SORT_OPTIONS.OFFERS_FIRST && sortBy !== SORT_OPTIONS.NAME) {
+    return sorted
+  }
+
+  const offers = new Set(
+    sortBy === SORT_OPTIONS.OFFERS_FIRST
+      ? sorted.filter((model) => hasVisibleCatalogOffer(model, selectedGroup))
+      : []
+  )
+  return sorted.sort((a, b) => {
+    const offerOrder = Number(offers.has(b)) - Number(offers.has(a))
+    return offerOrder || (a.model_name || '').localeCompare(b.model_name || '')
+  })
 }
 
 /**
@@ -171,7 +257,7 @@ export function filterByFree(
   freeOnly: boolean
 ): PricingModel[] {
   if (!freeOnly) return models
-  return models.filter((m) => getModelBasePrice(m) <= 0)
+  return models.filter(isCatalogModelFree)
 }
 
 /**
@@ -199,7 +285,11 @@ export function filterAndSortModels(
   result = filterByTag(result, filters.tag)
   result = filterByPriceRange(result, filters.priceRange)
   result = filterByFree(result, filters.freeOnly ?? false)
-  result = sortModels(result, filters.sortBy)
+  result = sortModels(
+    result,
+    filters.sortBy,
+    filters.group === FILTER_ALL ? undefined : filters.group
+  )
 
   return result
 }
@@ -230,7 +320,7 @@ export function extractAllTags(models: PricingModel[]): string[] {
     }
   })
 
-  return Array.from(tagSet).sort((a, b) => a.localeCompare(b))
+  return [...tagSet].sort((a, b) => a.localeCompare(b))
 }
 
 /**

@@ -16,6 +16,9 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import type { ModelListPrices } from '@/features/model-pricing/list-prices'
+import type { VideoPricingConfig } from '@/features/model-pricing/video-pricing'
+
 // ----------------------------------------------------------------------------
 // Pricing Types
 // ----------------------------------------------------------------------------
@@ -69,6 +72,8 @@ export type PricingModel = {
   model_ratio: number
   completion_ratio: number
   model_price?: number
+  model_list_prices?: ModelListPrices
+  video_pricing?: VideoPricingConfig
   cache_ratio?: number | null
   create_cache_ratio?: number | null
   image_ratio?: number | null

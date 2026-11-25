@@ -50,7 +50,8 @@ func MergeUsageNonZero(current *Usage, incoming *Usage) *Usage {
 			details.CacheWriteTokens > 0 ||
 			details.TextTokens > 0 ||
 			details.AudioTokens > 0 ||
-			details.ImageTokens > 0 || details.CachedTokensDetails != nil {
+			details.ImageTokens > 0 ||
+			details.VideoTokens > 0 || details.CachedTokensDetails != nil {
 			if current.InputTokensDetails == nil {
 				current.InputTokensDetails = &InputTokenDetails{}
 			}
@@ -58,17 +59,12 @@ func MergeUsageNonZero(current *Usage, incoming *Usage) *Usage {
 		}
 	}
 
-	if incoming.CompletionTokenDetails.TextTokens > 0 {
-		current.CompletionTokenDetails.TextTokens = incoming.CompletionTokenDetails.TextTokens
-	}
-	if incoming.CompletionTokenDetails.AudioTokens > 0 {
-		current.CompletionTokenDetails.AudioTokens = incoming.CompletionTokenDetails.AudioTokens
-	}
-	if incoming.CompletionTokenDetails.ImageTokens > 0 {
-		current.CompletionTokenDetails.ImageTokens = incoming.CompletionTokenDetails.ImageTokens
-	}
-	if incoming.CompletionTokenDetails.ReasoningTokens > 0 {
-		current.CompletionTokenDetails.ReasoningTokens = incoming.CompletionTokenDetails.ReasoningTokens
+	mergeOutputTokenDetails(&current.CompletionTokenDetails, incoming.CompletionTokenDetails)
+	if incoming.OutputTokensDetails != nil && incoming.OutputTokensDetails.VideoTokens > 0 {
+		if current.OutputTokensDetails == nil {
+			current.OutputTokensDetails = &OutputTokenDetails{}
+		}
+		current.OutputTokensDetails.VideoTokens = incoming.OutputTokensDetails.VideoTokens
 	}
 
 	if incoming.UsageSemantic != "" {
@@ -249,6 +245,11 @@ func MergeGeminiUsageMetadataNonZero(current *GeminiUsageMetadata, incoming *Gem
 		merged.CachedContentTokenCount = incoming.CachedContentTokenCount
 	}
 	merged.PromptTokensDetails = mergeGeminiTokenDetails(merged.PromptTokensDetails, incoming.PromptTokensDetails)
+	if incoming.CacheTokensDetails != nil {
+		// A reported cache breakdown is a complete snapshot. Preserve
+		// explicit zeros and negatives for validation at settlement.
+		merged.CacheTokensDetails = append([]GeminiPromptTokensDetails{}, incoming.CacheTokensDetails...)
+	}
 	merged.ToolUsePromptTokensDetails = mergeGeminiTokenDetails(merged.ToolUsePromptTokensDetails, incoming.ToolUsePromptTokensDetails)
 	merged.CandidatesTokensDetails = mergeGeminiTokenDetails(merged.CandidatesTokensDetails, incoming.CandidatesTokensDetails)
 	if incoming.BillingUsage != nil {
@@ -308,6 +309,9 @@ func mergeInputTokenDetails(current *InputTokenDetails, incoming InputTokenDetai
 		if details.AudioTokens != nil {
 			merged.CachedTokensDetails.AudioTokens = details.AudioTokens
 		}
+		if details.VideoTokens != nil {
+			merged.CachedTokensDetails.VideoTokens = details.VideoTokens
+		}
 		current.CachedTokensDetails = merged.CachedTokensDetails
 	}
 	if incoming.CachedTokens > 0 {
@@ -327,5 +331,26 @@ func mergeInputTokenDetails(current *InputTokenDetails, incoming InputTokenDetai
 	}
 	if incoming.ImageTokens > 0 {
 		current.ImageTokens = incoming.ImageTokens
+	}
+	if incoming.VideoTokens > 0 {
+		current.VideoTokens = incoming.VideoTokens
+	}
+}
+
+func mergeOutputTokenDetails(current *OutputTokenDetails, incoming OutputTokenDetails) {
+	if incoming.TextTokens > 0 {
+		current.TextTokens = incoming.TextTokens
+	}
+	if incoming.AudioTokens > 0 {
+		current.AudioTokens = incoming.AudioTokens
+	}
+	if incoming.ImageTokens > 0 {
+		current.ImageTokens = incoming.ImageTokens
+	}
+	if incoming.VideoTokens > 0 {
+		current.VideoTokens = incoming.VideoTokens
+	}
+	if incoming.ReasoningTokens > 0 {
+		current.ReasoningTokens = incoming.ReasoningTokens
 	}
 }

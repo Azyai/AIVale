@@ -27,8 +27,9 @@ import { DEFAULT_TOKEN_UNIT } from '../constants'
 import { useBillingTime } from '../hooks/use-billing-time'
 import { MAX_FEATURED_MODELS } from '../lib/featured'
 import { parseTags } from '../lib/filters'
-import { getModelPriceDisplay } from '../lib/price-pair'
+import { getModelPriceDisplay, type ModelPriceValue } from '../lib/price-pair'
 import type { PricingModel, TokenUnit } from '../types'
+import { CatalogPriceRate } from './catalog-price-discount'
 
 export interface FeaturedModelsProps {
   models: PricingModel[]
@@ -94,22 +95,19 @@ function FeaturedCard({
   )
 
   const priceRows = useMemo(() => {
-    const rows: { key: string; label: string; value: string; unit: string }[] =
-      []
+    const rows: ({ key: string; label: string } & ModelPriceValue)[] = []
     if (priceDisplay.input) {
       rows.push({
         key: 'input',
         label: t('Input'),
-        value: priceDisplay.input.formatted,
-        unit: priceDisplay.input.unit,
+        ...priceDisplay.input,
       })
     }
     if (priceDisplay.output) {
       rows.push({
         key: 'output',
         label: t('Output'),
-        value: priceDisplay.output.formatted,
-        unit: priceDisplay.output.unit,
+        ...priceDisplay.output,
       })
     }
     if (rows.length === 0) {
@@ -117,15 +115,18 @@ function FeaturedCard({
         rows.push({
           key: 'request',
           label: '',
-          value: priceDisplay.request.formatted,
-          unit: priceDisplay.request.unit,
+          ...priceDisplay.request,
+        })
+      } else if (priceDisplay.image) {
+        rows.push({
+          key: 'image',
+          label: '',
+          ...priceDisplay.image,
         })
       } else if (priceDisplay.primary) {
         rows.push({
           key: 'primary',
-          label: priceDisplay.primary.label,
-          value: priceDisplay.primary.formatted,
-          unit: priceDisplay.primary.unit,
+          ...priceDisplay.primary,
         })
       }
     }
@@ -139,9 +140,7 @@ function FeaturedCard({
       title={model.model_name}
       className='border-border/60 bg-card/80 hover:border-border group flex w-full cursor-pointer flex-col gap-2 rounded-2xl border p-4 text-left shadow-xs backdrop-blur-sm transition-all duration-300 hover:shadow-md'
     >
-      {/* The row wraps the price under the name once the card gets too narrow,
-          which is what keeps four across from overflowing at small widths. */}
-      <div className='flex min-w-0 flex-wrap items-center gap-3'>
+      <div className='flex w-full min-w-0 items-center gap-3'>
         <div
           aria-hidden
           className='bg-muted/50 flex size-9 shrink-0 items-center justify-center rounded-lg'
@@ -165,33 +164,42 @@ function FeaturedCard({
             </p>
           )}
         </div>
-        <div className='ml-auto shrink-0 text-right'>
-          {priceDisplay.free ? (
-            <span className='rounded-full bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-600 dark:text-emerald-400'>
-              {t('Free to use')}
-            </span>
-          ) : (
-            priceRows.map((row) => (
-              <p
-                key={row.key}
-                className='flex items-baseline justify-end gap-1.5'
-              >
-                {row.label && (
-                  <span className='text-muted-foreground text-[11px]'>
-                    {row.label}
-                  </span>
-                )}
-                <span className='text-primary font-mono text-sm leading-5 font-semibold tabular-nums'>
-                  {row.value}
-                </span>
-                <span className='text-muted-foreground text-[11px] whitespace-nowrap'>
-                  / {row.unit}
-                </span>
-              </p>
-            ))
-          )}
-        </div>
       </div>
+
+      {priceDisplay.free && (
+        <span className='rounded-full bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-600 dark:text-emerald-400'>
+          {t('Free to use')}
+        </span>
+      )}
+      {priceRows.length > 0 && (
+        <div className='border-border/60 grid w-full min-w-0 grid-cols-[repeat(auto-fit,minmax(88px,1fr))] gap-2 border-t pt-2'>
+          {priceRows.map((row) => (
+            <div
+              key={row.key}
+              role='group'
+              aria-label={row.label || t('Pricing')}
+              className='flex min-w-0 flex-col gap-0.5'
+            >
+              {row.label && (
+                <span className='text-muted-foreground text-xs'>
+                  {row.label}
+                </span>
+              )}
+              <CatalogPriceRate
+                formatted={row.formatted}
+                unit={row.unit}
+                offer={row.offer}
+                className='text-primary'
+              />
+            </div>
+          ))}
+        </div>
+      )}
+      {priceDisplay.unavailable && (
+        <span className='text-muted-foreground text-xs'>
+          {t('Unavailable')}
+        </span>
+      )}
 
       {tags.length > 0 && (
         <div className='flex min-h-5 flex-wrap gap-1'>

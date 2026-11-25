@@ -15,6 +15,7 @@ import (
 	"github.com/QuantumNous/new-api/pkg/jsplugin"
 	"github.com/QuantumNous/new-api/setting"
 	"github.com/QuantumNous/new-api/setting/agent_setting"
+	"github.com/QuantumNous/new-api/setting/billing_setting"
 	"github.com/QuantumNous/new-api/setting/config"
 	"github.com/QuantumNous/new-api/setting/operation_setting"
 	"github.com/QuantumNous/new-api/setting/performance_setting"
@@ -38,6 +39,10 @@ func AllOption() ([]*Option, error) {
 func InitOptionMap() {
 	common.OptionMapRWMutex.Lock()
 	common.OptionMap = make(map[string]string)
+	common.OptionMap[ModelListPricesOption] = "{}"
+	modelListPrices.Store(nil)
+	common.OptionMap[billing_setting.VideoPricingOption] = "{}"
+	_ = billing_setting.UpdateVideoPricingOption("{}")
 	maps.Copy(common.OptionMap, agent_setting.DefaultOptions())
 
 	// 添加原有的系统配置
@@ -384,6 +389,9 @@ func UpdateOption(key string, value string) error {
 	if err := validateOptionValue(key, value); err != nil {
 		return err
 	}
+	if key == operation_setting.ToolPriceOptionKey {
+		return updateToolPriceDefaults(value)
+	}
 	// Save to database first
 	option := Option{
 		Key: key,
@@ -495,7 +503,20 @@ func updateOptionMap(key string, value string) (err error) {
 	}
 	common.OptionMapRWMutex.Lock()
 	defer common.OptionMapRWMutex.Unlock()
+	if key == billing_setting.VideoPricingOption {
+		if err := billing_setting.UpdateVideoPricingOption(value); err != nil {
+			return err
+		}
+	}
+	if key == ModelListPricesOption {
+		if err := updateModelListPrices(value); err != nil {
+			return err
+		}
+	}
 	common.OptionMap[key] = value
+	if key == billing_setting.VideoPricingOption || key == ModelListPricesOption {
+		return nil
+	}
 
 	// 检查是否是模型配置 - 使用更规范的方式处理
 	if handleConfigUpdate(key, value) {

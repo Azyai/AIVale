@@ -73,10 +73,18 @@ import {
 import {
   buildModelRatioColumns,
   TASK_PRICING_MODE_FILTER,
+  VIDEO_PRICING_MODE_FILTER,
 } from './model-ratio-table-columns'
+import {
+  getModelPricingCategory,
+  MODEL_PRICING_CATEGORIES,
+  type ModelPricingCategory,
+} from './pricing-model-category'
 
 type ModelRatioVisualEditorProps = {
   savedModelPrice: string
+  savedModelListPrices?: string
+  savedVideoPricing?: string
   savedModelRatio: string
   savedCacheRatio: string
   savedCreateCacheRatio: string
@@ -88,6 +96,8 @@ type ModelRatioVisualEditorProps = {
   savedBillingExpr: string
   savedPluginBillingExpr?: string
   modelPrice: string
+  modelListPrices?: string
+  videoPricing?: string
   modelRatio: string
   cacheRatio: string
   createCacheRatio: string
@@ -118,6 +128,8 @@ const ModelRatioVisualEditorComponent = forwardRef<
 >(function ModelRatioVisualEditor(
   {
     savedModelPrice,
+    savedModelListPrices = '{}',
+    savedVideoPricing = '{}',
     savedModelRatio,
     savedCacheRatio,
     savedCreateCacheRatio,
@@ -129,6 +141,8 @@ const ModelRatioVisualEditorComponent = forwardRef<
     savedBillingExpr,
     savedPluginBillingExpr = '{}',
     modelPrice,
+    modelListPrices = '{}',
+    videoPricing = '{}',
     modelRatio,
     cacheRatio,
     createCacheRatio,
@@ -226,10 +240,22 @@ const ModelRatioVisualEditorComponent = forwardRef<
       ),
     [pricingModels]
   )
+  const modelCategories = useMemo(
+    () =>
+      new Map(
+        pricingModels.map((model) => [
+          model.model_name,
+          getModelPricingCategory(model),
+        ])
+      ),
+    [pricingModels]
+  )
 
   const models = useMemo(() => {
     const savedRows = buildModelSnapshots({
       modelPrice: savedModelPrice,
+      modelListPrices: savedModelListPrices,
+      videoPricing: savedVideoPricing,
       modelRatio: savedModelRatio,
       cacheRatio: savedCacheRatio,
       createCacheRatio: savedCreateCacheRatio,
@@ -243,6 +269,8 @@ const ModelRatioVisualEditorComponent = forwardRef<
     })
     const draftRows = buildModelSnapshots({
       modelPrice,
+      modelListPrices,
+      videoPricing,
       modelRatio,
       cacheRatio,
       createCacheRatio,
@@ -287,6 +315,8 @@ const ModelRatioVisualEditorComponent = forwardRef<
     candidateModelNames,
     filterMode,
     savedModelPrice,
+    savedModelListPrices,
+    savedVideoPricing,
     savedModelRatio,
     savedCacheRatio,
     savedCreateCacheRatio,
@@ -298,6 +328,8 @@ const ModelRatioVisualEditorComponent = forwardRef<
     savedBillingExpr,
     savedPluginBillingExpr,
     modelPrice,
+    modelListPrices,
+    videoPricing,
     modelRatio,
     cacheRatio,
     createCacheRatio,
@@ -316,8 +348,13 @@ const ModelRatioVisualEditorComponent = forwardRef<
       'per-request': 0,
       tiered_expr: 0,
       [TASK_PRICING_MODE_FILTER]: 0,
+      [VIDEO_PRICING_MODE_FILTER]: 0,
     }
     for (const model of models) {
+      if (model.videoPricing) {
+        counts[VIDEO_PRICING_MODE_FILTER] += 1
+        continue
+      }
       const mode =
         model.billingMode === 'per-request' ||
         model.billingMode === 'tiered_expr'
@@ -334,12 +371,32 @@ const ModelRatioVisualEditorComponent = forwardRef<
     }
     return counts
   }, [models, taskModelNames])
+  const categoryCounts = useMemo(() => {
+    const counts = new Map<ModelPricingCategory, number>()
+    for (const model of models) {
+      const category = model.videoPricing
+        ? 'video'
+        : (modelCategories.get(model.name) ?? 'other')
+      counts.set(category, (counts.get(category) ?? 0) + 1)
+    }
+    return counts
+  }, [models, modelCategories])
+  const categoryLabels: Record<ModelPricingCategory, string> = {
+    text: t('Text'),
+    multimodal: t('Multimodal'),
+    image: t('Image Generation'),
+    audio: t('Audio'),
+    video: t('Video generation'),
+    other: t('Other'),
+  }
 
   const handleEdit = useCallback(
     (model: ModelRow) => {
       const editableModel = model.draft ?? model.saved ?? model
       let editBillingMode: PricingMode = 'per-token'
-      if (editableModel.billingMode === 'tiered_expr') {
+      if (editableModel.videoPricing) {
+        editBillingMode = 'per-request'
+      } else if (editableModel.billingMode === 'tiered_expr') {
         editBillingMode = 'tiered_expr'
       } else if (editableModel.price && editableModel.price !== '') {
         editBillingMode = 'per-request'
@@ -347,6 +404,8 @@ const ModelRatioVisualEditorComponent = forwardRef<
       setEditData({
         name: editableModel.name,
         price: editableModel.price,
+        listPrices: editableModel.listPrices,
+        videoPricing: editableModel.videoPricing,
         ratio: editableModel.ratio,
         cacheRatio: editableModel.cacheRatio,
         createCacheRatio: editableModel.createCacheRatio,
@@ -392,6 +451,14 @@ const ModelRatioVisualEditorComponent = forwardRef<
         fallback: {},
         silent: true,
       })
+      const listPricesMap = safeJsonParse<Record<string, unknown>>(
+        modelListPrices,
+        { fallback: {}, silent: true }
+      )
+      const videoPricingMap = safeJsonParse<Record<string, unknown>>(
+        videoPricing,
+        { fallback: {}, silent: true }
+      )
       const ratioMap = safeJsonParse<Record<string, number>>(modelRatio, {
         fallback: {},
         silent: true,
@@ -430,6 +497,8 @@ const ModelRatioVisualEditorComponent = forwardRef<
       )
 
       delete priceMap[name]
+      delete listPricesMap[name]
+      delete videoPricingMap[name]
       delete ratioMap[name]
       delete cacheMap[name]
       delete createCacheMap[name]
@@ -454,6 +523,11 @@ const ModelRatioVisualEditorComponent = forwardRef<
       )
 
       onChange('ModelPrice', JSON.stringify(priceMap, null, 2))
+      onChange('ModelListPrices', JSON.stringify(listPricesMap, null, 2))
+      onChange(
+        'billing_setting.video_pricing',
+        JSON.stringify(videoPricingMap, null, 2)
+      )
       onChange('ModelRatio', JSON.stringify(ratioMap, null, 2))
       onChange('CacheRatio', JSON.stringify(cacheMap, null, 2))
       onChange('CreateCacheRatio', JSON.stringify(createCacheMap, null, 2))
@@ -481,6 +555,8 @@ const ModelRatioVisualEditorComponent = forwardRef<
     },
     [
       modelPrice,
+      modelListPrices,
+      videoPricing,
       modelRatio,
       cacheRatio,
       createCacheRatio,
@@ -502,9 +578,10 @@ const ModelRatioVisualEditorComponent = forwardRef<
         onEdit: handleEdit,
         deleteDisabled: filterMode === 'unset',
         taskModelNames,
+        modelCategories,
         t,
       }),
-    [handleEdit, handleDelete, filterMode, t, taskModelNames]
+    [handleEdit, handleDelete, filterMode, t, taskModelNames, modelCategories]
   )
 
   const ensurePageInRange = useCallback((pageCount: number) => {
@@ -523,7 +600,7 @@ const ModelRatioVisualEditorComponent = forwardRef<
     sorting,
     columnFilters,
     globalFilter,
-    columnVisibility,
+    columnVisibility: { ...columnVisibility, modelCategory: false },
     pagination,
     rowSelection,
     enableRowSelection: true,
@@ -544,6 +621,8 @@ const ModelRatioVisualEditorComponent = forwardRef<
     (data: ModelRatioData, targetNames: string[] = [data.name]) => {
       const options = pricingOptions({
         ModelPrice: modelPrice,
+        ModelListPrices: modelListPrices,
+        'billing_setting.video_pricing': videoPricing,
         ModelRatio: modelRatio,
         CompletionRatio: completionRatio,
         CacheRatio: cacheRatio,
@@ -560,6 +639,8 @@ const ModelRatioVisualEditorComponent = forwardRef<
     },
     [
       modelPrice,
+      modelListPrices,
+      videoPricing,
       modelRatio,
       completionRatio,
       cacheRatio,
@@ -586,6 +667,11 @@ const ModelRatioVisualEditorComponent = forwardRef<
       if (!committed) return
       sourceData = committed
       setEditData(committed)
+    }
+
+    if (sourceData.videoPricing) {
+      toast.error(t('Edit video pricing individually.'))
+      return
     }
 
     const targetNames = table
@@ -629,7 +715,9 @@ const ModelRatioVisualEditorComponent = forwardRef<
   const hasRows = table.getRowModel().rows.length > 0
 
   let emptyStateText = t('No models configured. Use Add model to get started.')
-  if (table.getState().globalFilter) {
+  if (columnFilters.length) {
+    emptyStateText = t('No models match the selected filters')
+  } else if (table.getState().globalFilter) {
     emptyStateText = t('No models match your search')
   } else if (filterMode === 'unset') {
     emptyStateText = candidateModelsLoading
@@ -650,6 +738,15 @@ const ModelRatioVisualEditorComponent = forwardRef<
             searchPlaceholder={t('Search models...')}
             searchDebounceMs={250}
             filters={[
+              {
+                columnId: 'modelCategory',
+                title: t('Model category'),
+                options: MODEL_PRICING_CATEGORIES.map((category) => ({
+                  label: categoryLabels[category],
+                  value: category,
+                  count: categoryCounts.get(category) ?? 0,
+                })),
+              },
               {
                 columnId: 'billingMode',
                 title: t('Mode'),
@@ -673,6 +770,11 @@ const ModelRatioVisualEditorComponent = forwardRef<
                     label: 'Expression - Task pricing',
                     value: TASK_PRICING_MODE_FILTER,
                     count: modeCounts[TASK_PRICING_MODE_FILTER],
+                  },
+                  {
+                    label: categoryLabels.video,
+                    value: VIDEO_PRICING_MODE_FILTER,
+                    count: modeCounts[VIDEO_PRICING_MODE_FILTER],
                   },
                 ],
               },
@@ -785,7 +887,16 @@ const ModelRatioVisualEditorComponent = forwardRef<
       </div>
 
       <DataTableBulkActions table={table} entityName={t('model')}>
-        <Button size='sm' disabled={!editData} onClick={handleBatchCopy}>
+        <Button
+          size='sm'
+          disabled={!editData || Boolean(editData.videoPricing)}
+          title={
+            editData?.videoPricing
+              ? t('Edit video pricing individually.')
+              : undefined
+          }
+          onClick={handleBatchCopy}
+        >
           <Copy data-icon='inline-start' />
           {editData
             ? t('Copy {{name}} pricing', { name: editData.name })
@@ -823,6 +934,8 @@ export const ModelRatioVisualEditor = memo(
   (prevProps, nextProps) => {
     return (
       prevProps.savedModelPrice === nextProps.savedModelPrice &&
+      prevProps.savedModelListPrices === nextProps.savedModelListPrices &&
+      prevProps.savedVideoPricing === nextProps.savedVideoPricing &&
       prevProps.savedModelRatio === nextProps.savedModelRatio &&
       prevProps.savedCacheRatio === nextProps.savedCacheRatio &&
       prevProps.savedCreateCacheRatio === nextProps.savedCreateCacheRatio &&
@@ -835,6 +948,8 @@ export const ModelRatioVisualEditor = memo(
       prevProps.savedBillingExpr === nextProps.savedBillingExpr &&
       prevProps.savedPluginBillingExpr === nextProps.savedPluginBillingExpr &&
       prevProps.modelPrice === nextProps.modelPrice &&
+      prevProps.modelListPrices === nextProps.modelListPrices &&
+      prevProps.videoPricing === nextProps.videoPricing &&
       prevProps.modelRatio === nextProps.modelRatio &&
       prevProps.cacheRatio === nextProps.cacheRatio &&
       prevProps.createCacheRatio === nextProps.createCacheRatio &&

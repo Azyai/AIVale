@@ -91,9 +91,9 @@ func agentTokenTermsUpperBound(node ast.Node, prompt, completion float64) (float
 	}
 	var limit float64
 	switch variable.Value {
-	case "p", "cr", "cc", "cc1h", "img", "img_cr", "ai":
+	case "p", "cr", "cc", "cc1h", "img", "img_cr", "ai", "ai_cr", "vi", "vi_cr":
 		limit = prompt
-	case "c", "img_o", "ao":
+	case "c", "img_o", "ao", "vo":
 		limit = completion
 	default:
 		return 0, false

@@ -65,8 +65,9 @@ var ErrModelPricingConflict = errors.New("model pricing changed; reload before s
 // the transaction also serializes the first write to an unconfigured database.
 var modelPricingOptionKeys = []string{
 	"AudioCompletionRatio", "AudioRatio", "CacheRatio", "CompletionRatio",
-	"CreateCacheRatio", "ImageRatio", "ModelPrice", "ModelRatio",
+	"CreateCacheRatio", "ImageRatio", ModelListPricesOption, "ModelPrice", "ModelRatio",
 	"billing_setting.billing_expr", "billing_setting.billing_mode", billing_setting.PluginBillingExprOption,
+	billing_setting.VideoPricingOption,
 }
 
 var modelPricingMutationMu sync.Mutex
@@ -178,6 +179,10 @@ func effectiveModelPricing(values map[string]map[string]any, name string) Pricin
 		}
 	}
 	mode, _ := result["billing_setting.billing_mode"].(string)
+	if _, videoConfigured := result[billing_setting.VideoPricingOption]; videoConfigured {
+		result["billing_setting.billing_mode"] = billing_setting.BillingModeTieredExpr
+		return result
+	}
 	if mode == "" {
 		_, hasPrice := result["ModelPrice"]
 		_, hasRatio := result["ModelRatio"]
@@ -403,6 +408,18 @@ func validateModelPricing(name string, values, previous PricingValues) error {
 		if !IsModelPricingOption(key) {
 			return fmt.Errorf("unsupported pricing field: %s", key)
 		}
+		if key == ModelListPricesOption {
+			if err := validateModelListPrices(value); err != nil {
+				return fmt.Errorf("model %s: %w", name, err)
+			}
+			continue
+		}
+		if key == billing_setting.VideoPricingOption {
+			if _, err := billing_setting.ParseVideoPricing(value); err != nil {
+				return fmt.Errorf("model %s: %w", name, err)
+			}
+			continue
+		}
 		if key == "billing_setting.billing_mode" {
 			if value != "ratio" && value != "tiered_expr" {
 				return errors.New("invalid billing mode")
@@ -461,7 +478,7 @@ func validateModelPricing(name string, values, previous PricingValues) error {
 			return fmt.Errorf("%s must be a finite, non-negative number", key)
 		}
 	}
-	if values["billing_setting.billing_mode"] == "tiered_expr" {
+	if _, videoConfigured := values[billing_setting.VideoPricingOption]; values["billing_setting.billing_mode"] == "tiered_expr" && !videoConfigured {
 		if _, exists := values["billing_setting.billing_expr"]; !exists {
 			if _, builtin := billing_setting.GetBuiltinBillingExpr(name); !builtin {
 				return errors.New("billing expression is required")

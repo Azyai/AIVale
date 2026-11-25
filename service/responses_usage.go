@@ -161,7 +161,9 @@ func ApplyResponsesUsage(dst *dto.Usage, src *dto.Usage) {
 		incoming.InputTokensDetails = &inputDetails
 	}
 	if src.OutputTokensDetails != nil {
+		videoTokens := incoming.CompletionTokenDetails.VideoTokens
 		incoming.CompletionTokenDetails = *src.OutputTokensDetails
+		incoming.CompletionTokenDetails.VideoTokens = videoTokens
 	}
 	incoming.PromptCacheHitTokens = src.PromptCacheHitTokens
 	dto.MergeUsageNonZero(dst, incoming)

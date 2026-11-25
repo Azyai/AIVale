@@ -14,6 +14,8 @@ type RequestInput struct {
 	// ImageCount is a validated billing quantity, separate from the frozen
 	// request's n. Settlement can replace it with the actual returned count.
 	ImageCount *int
+	// A settled task may have a verified zero delivered output count.
+	allowZeroImageCount bool
 }
 
 // TokenParams holds all token dimensions passed into an Expr evaluation.
@@ -30,7 +32,11 @@ type TokenParams struct {
 	ImgCR float64 // image cache read tokens, separated only when explicitly priced
 	ImgO  float64 // image output tokens
 	AI    float64 // audio input tokens
+	AICR  float64 // audio cache read tokens, separated only when explicitly priced
 	AO    float64 // audio output tokens
+	VI    float64 // video input tokens
+	VICR  float64 // video cache read tokens, separated only when explicitly priced
+	VO    float64 // video output tokens
 }
 
 // RequestRuleTrace describes one request-dependent multiplier detected at compile time.
@@ -85,7 +91,7 @@ type BillingSnapshot struct {
 // TieredResult holds everything needed after running tiered settlement.
 type TieredResult struct {
 	// BillingTokens records the actual normalized inputs for successful token
-	// billing that explicitly references img_cr. Logs serialize these through
+	// billing that explicitly prices detailed media usage. Logs serialize these through
 	// the shared injection path, not as additional snapshot state.
 	BillingTokens          *TokenParams       `json:"-"`
 	ImageCount             *int               `json:"image_count,omitempty"`

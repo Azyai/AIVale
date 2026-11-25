@@ -28,24 +28,32 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from '@/components/ui/collapsible'
+import { Combobox } from '@/components/ui/combobox'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
+import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import {
   formatPricingAmount,
   type PricingCurrency,
 } from '@/features/model-pricing/currency'
-import { BILLING_VARS } from '@/features/pricing/lib/billing-expr'
+import {
+  BILLING_VARS,
+  COMMON_TIMEZONES,
+} from '@/features/pricing/lib/billing-expr'
 import { formatBillingCondition } from '@/features/pricing/lib/billing-expression/condition-display'
 import {
   visualConditionExpression,
   visualNodeId,
   createEmptyVisualCondition,
+  createVisualDailyPeriod,
+  readVisualDailyPeriod,
   type VisualBillingDocument,
   type VisualBillingIssue,
   type VisualPricingNode,
   type VisualCondition,
 } from '@/features/pricing/lib/billing-expression/visual'
 
+import { BillingConditionValueInput } from './billing-time-fields'
 import { TierPriceFields } from './tier-price-fields'
 import { VisualConditionTree } from './visual-condition-tree'
 
@@ -55,11 +63,14 @@ type PricingNodeProps = {
   currency: PricingCurrency
   issues: VisualBillingIssue[]
   onChange: (node: VisualPricingNode) => void
+  showMedia?: boolean
+  allowImagePricing?: boolean
 }
 
 function PricingTierFields(
   props: PricingNodeProps & {
     node: Extract<VisualPricingNode, { kind: 'tier' }>
+    compact?: boolean
   }
 ) {
   const { t } = useTranslation()
@@ -69,45 +80,49 @@ function PricingTierFields(
   )
   return (
     <div className='min-w-0 space-y-3'>
-      <div className='flex flex-wrap items-center justify-between gap-2'>
-        <div className='flex min-w-0 items-center gap-2'>
-          <Badge variant='secondary'>{t('Tier')}</Badge>
-          <Input
-            aria-label={t('Tier name')}
-            value={node.label}
-            onChange={(event) =>
-              props.onChange({ ...node, label: event.target.value })
-            }
-            className='w-40 max-w-full'
-          />
-        </div>
-        <Button
-          type='button'
-          variant='outline'
-          size='sm'
-          onClick={() =>
-            props.onChange({
-              id: visualNodeId(),
-              kind: 'branch',
-              condition: createEmptyVisualCondition(),
-              yes: {
-                ...node,
+      {!props.compact && (
+        <div className='flex flex-wrap items-center justify-between gap-2'>
+          <div className='flex min-w-0 items-center gap-2'>
+            <Badge variant='secondary'>{t('Tier')}</Badge>
+            <Input
+              aria-label={t('Tier name')}
+              value={node.label}
+              onChange={(event) =>
+                props.onChange({ ...node, label: event.target.value })
+              }
+              className='w-40 max-w-full'
+            />
+          </div>
+          <Button
+            type='button'
+            variant='outline'
+            size='sm'
+            onClick={() =>
+              props.onChange({
                 id: visualNodeId(),
-                origin: undefined,
-                prices: node.prices.map(({ variable, value }) => ({
-                  variable,
-                  value,
-                })),
-              },
-              no: node,
-            })
-          }
-        >
-          {t('Add pricing branch')}
-        </Button>
-      </div>
+                kind: 'branch',
+                condition: createEmptyVisualCondition(),
+                yes: {
+                  ...node,
+                  id: visualNodeId(),
+                  origin: undefined,
+                  prices: node.prices.map(({ variable, value }) => ({
+                    variable,
+                    value,
+                  })),
+                },
+                no: node,
+              })
+            }
+          >
+            {t('Add pricing branch')}
+          </Button>
+        </div>
+      )}
       <TierPriceFields
         currency={props.currency}
+        showMedia={props.showMedia}
+        allowImagePricing={props.allowImagePricing}
         billingUnit={node.billingUnit}
         fixedPrice={node.fixedPrice}
         onBillingUnitChange={(billingUnit) =>
@@ -162,21 +177,111 @@ function PricingTierFields(
   )
 }
 
+function PeakPeriodFields(props: {
+  period: NonNullable<ReturnType<typeof readVisualDailyPeriod>>
+  issues: VisualBillingIssue[]
+  condition: VisualCondition
+  onChange: (node: VisualCondition) => void
+}) {
+  const { t } = useTranslation()
+  const { start, end } = props.period
+  const timezones = COMMON_TIMEZONES.map(({ value }) => ({
+    value,
+    label: value,
+  }))
+  if (!timezones.some((zone) => zone.value === start.timezone)) {
+    timezones.push({ value: start.timezone, label: start.timezone })
+  }
+  const update = (timezone: string, startHour: string, endHour: string) =>
+    props.onChange(
+      createVisualDailyPeriod(timezone, startHour, endHour, props.condition)
+    )
+
+  return (
+    <div className='space-y-2'>
+      <div className='grid grid-cols-2 items-end gap-3 sm:grid-cols-[minmax(0,8rem)_minmax(0,8rem)_minmax(0,12rem)]'>
+        <Field className='min-w-0'>
+          <FieldLabel>{t('Peak start hour')}</FieldLabel>
+          <BillingConditionValueInput
+            value={start.value}
+            label={t('Peak start hour')}
+            onChange={(value) => update(start.timezone, value, end.value)}
+            invalid={props.issues.some(
+              (issue) =>
+                issue.id === start.id || issue.id === props.condition.id
+            )}
+          />
+        </Field>
+        <Field className='min-w-0'>
+          <FieldLabel>{t('Peak end hour')}</FieldLabel>
+          <BillingConditionValueInput
+            value={end.value}
+            label={t('Peak end hour')}
+            onChange={(value) => update(start.timezone, start.value, value)}
+            invalid={props.issues.some(
+              (issue) => issue.id === end.id || issue.id === props.condition.id
+            )}
+          />
+        </Field>
+        <Field className='col-span-2 min-w-0 sm:col-span-1'>
+          <FieldLabel>{t('Timezone')}</FieldLabel>
+          <Combobox
+            aria-label={t('Timezone')}
+            options={timezones}
+            value={start.timezone}
+            allowCustomValue
+            onValueChange={(value) =>
+              value !== null && update(value, start.value, end.value)
+            }
+          />
+        </Field>
+      </div>
+      <p className='text-muted-foreground text-xs'>
+        {t(
+          'The peak start hour is included. The end hour starts off-peak pricing.'
+        )}
+      </p>
+      {props.issues
+        .filter((issue) =>
+          [start.id, end.id, props.condition.id].includes(issue.id)
+        )
+        .map((issue) => (
+          <p
+            key={`${issue.id}:${issue.message}`}
+            role='alert'
+            className='text-destructive text-xs'
+          >
+            {t(issue.message)}
+          </p>
+        ))}
+    </div>
+  )
+}
+
 function PricingRuleCard(
   props: PricingNodeProps & {
     number: string
     first: boolean
     fallback: boolean
+    offPeak: boolean
   }
 ) {
   const { t, i18n } = useTranslation()
   const node = props.node
+  const period =
+    node.kind === 'branch' ? readVisualDailyPeriod(node.condition) : null
   const [open, setOpen] = useState(props.first)
+  const [advancedConditions, setAdvancedConditions] = useState(false)
   const tier = node.kind === 'tier' ? node : node.yes
   const name =
     tier.kind === 'tier'
       ? tier.label
       : t('Pricing rule {{number}}', { number: props.number })
+  let title = name
+  if (props.offPeak) title = t('Off-peak prices')
+  if (period && tier.kind === 'tier' && tier.label === 'peak') {
+    title = t('Peak prices')
+  }
   const condition =
     node.kind === 'branch'
       ? visualConditionExpression(node.condition, props.source)
@@ -188,6 +293,7 @@ function PricingRuleCard(
     matchDescription = props.fallback
       ? t('No preceding rule matched')
       : t('Always matches (default tier).')
+    if (props.offPeak) matchDescription = t('Applies outside peak hours.')
   } else if (!props.first) {
     matchDescription = t('If no preceding rule matched: {{condition}}', {
       condition: matchDescription,
@@ -238,8 +344,8 @@ function PricingRuleCard(
           </Badge>
           <span className='min-w-0 flex-1 space-y-2'>
             <span className='flex flex-wrap items-center gap-2 font-medium'>
-              <span className='break-all'>{name}</span>
-              {props.fallback && (
+              <span className='break-all'>{title}</span>
+              {props.fallback && !props.offPeak && (
                 <Badge variant='outline'>{t('Fallback tier')}</Badge>
               )}
             </span>
@@ -248,12 +354,16 @@ function PricingRuleCard(
             </span>
             {tier.kind === 'tier' && (
               <span className='flex flex-wrap gap-x-4 gap-y-1 text-xs tabular-nums'>
-                {tier.billingUnit === 'request' ? (
+                {tier.billingUnit === 'request' ||
+                tier.billingUnit === 'image' ? (
                   <span>
-                    {t('Price per request')}:{' '}
+                    {tier.billingUnit === 'image'
+                      ? t('Price per image')
+                      : t('Price per request')}
+                    :{' '}
                     {formatPricingAmount(tier.fixedPrice, props.currency) ||
                       '—'}
-                    /{t('request')}
+                    /{tier.billingUnit === 'image' ? t('image') : t('request')}
                   </span>
                 ) : (
                   <>
@@ -299,13 +409,46 @@ function PricingRuleCard(
         <div className='space-y-4'>
           {node.kind === 'branch' && (
             <div className='space-y-2'>
-              <p className='text-sm font-medium'>{t('Tier conditions')}</p>
-              <VisualConditionTree
-                node={node.condition}
-                path={props.number}
-                issues={props.issues}
-                onChange={(condition) => props.onChange({ ...node, condition })}
-              />
+              <div className='flex flex-wrap items-center justify-between gap-2'>
+                <p className='text-sm font-medium'>
+                  {t(
+                    period && !advancedConditions
+                      ? 'Peak hours'
+                      : 'Tier conditions'
+                  )}
+                </p>
+                {period && (
+                  <Button
+                    type='button'
+                    variant='ghost'
+                    size='sm'
+                    onClick={() => setAdvancedConditions((current) => !current)}
+                  >
+                    {advancedConditions
+                      ? t('Peak hours')
+                      : t('Advanced conditions')}
+                  </Button>
+                )}
+              </div>
+              {period && !advancedConditions ? (
+                <PeakPeriodFields
+                  period={period}
+                  condition={node.condition}
+                  issues={props.issues}
+                  onChange={(condition) =>
+                    props.onChange({ ...node, condition })
+                  }
+                />
+              ) : (
+                <VisualConditionTree
+                  node={node.condition}
+                  path={props.number}
+                  issues={props.issues}
+                  onChange={(condition) =>
+                    props.onChange({ ...node, condition })
+                  }
+                />
+              )}
             </div>
           )}
           {tier.kind === 'tier' ? (
@@ -341,6 +484,11 @@ function PricingRuleCard(
 
 function PricingRuleList(props: PricingNodeProps & { prefix: string }) {
   const { t } = useTranslation()
+  const dailyPeriod =
+    props.node.kind === 'branch' &&
+    props.node.yes.kind === 'tier' &&
+    props.node.no.kind === 'tier' &&
+    Boolean(readVisualDailyPeriod(props.node.condition))
   const rules: VisualPricingNode[] = []
   let current = props.node
   while (current.kind === 'branch') {
@@ -358,6 +506,7 @@ function PricingRuleList(props: PricingNodeProps & { prefix: string }) {
             number={`${props.prefix}${index + 1}`}
             first={index === 0}
             fallback={index > 0 && node.kind === 'tier'}
+            offPeak={dailyPeriod && index === 1}
             onChange={(next) => {
               let root = next
               for (let previous = index - 1; previous >= 0; previous--) {
@@ -378,8 +527,85 @@ export function VisualBillingDocumentEditor(props: {
   currency: PricingCurrency
   issues: VisualBillingIssue[]
   onChange: (document: VisualBillingDocument) => void
+  showMedia?: boolean
+  allowImagePricing?: boolean
 }) {
   const { t } = useTranslation()
+  const root = props.document.root
+  if (root.kind === 'tier') {
+    const onChange = (next: VisualPricingNode) =>
+      props.onChange({ ...props.document, root: next })
+    const addBranch = (peak: boolean) =>
+      onChange({
+        id: visualNodeId(),
+        kind: 'branch',
+        condition: peak
+          ? createVisualDailyPeriod('Asia/Shanghai', '9', '18')
+          : createEmptyVisualCondition(),
+        yes: {
+          ...root,
+          id: visualNodeId(),
+          origin: undefined,
+          label: peak ? 'peak' : root.label,
+          prices: root.prices.map(({ variable, value }) => ({
+            variable,
+            value,
+          })),
+        },
+        no: root,
+      })
+
+    return (
+      <section
+        role='group'
+        aria-label={t('Pricing tier {{name}}', { name: root.label })}
+        className='min-w-0 space-y-3'
+      >
+        <PricingTierFields
+          {...props}
+          node={root}
+          source={props.document.source}
+          compact
+          onChange={onChange}
+        />
+        <div className='flex flex-wrap gap-2 border-t pt-3'>
+          <Button
+            type='button'
+            variant='outline'
+            size='sm'
+            onClick={() => addBranch(true)}
+          >
+            {t('Add peak period')}
+          </Button>
+          <Button
+            type='button'
+            variant='ghost'
+            size='sm'
+            onClick={() => addBranch(false)}
+          >
+            {t('Add pricing branch')}
+          </Button>
+        </div>
+        <Collapsible>
+          <CollapsibleTrigger
+            render={<Button type='button' variant='ghost' size='sm' />}
+          >
+            {t('Tier name')}
+          </CollapsibleTrigger>
+          <CollapsibleContent className='pt-2'>
+            <Input
+              aria-label={t('Tier name')}
+              value={root.label}
+              onChange={(event) =>
+                onChange({ ...root, label: event.target.value })
+              }
+              className='max-w-48'
+            />
+          </CollapsibleContent>
+        </Collapsible>
+      </section>
+    )
+  }
   return (
     <div className='space-y-3'>
       {props.document.root.kind === 'branch' && (
@@ -395,6 +621,8 @@ export function VisualBillingDocumentEditor(props: {
         source={props.document.source}
         currency={props.currency}
         issues={props.issues}
+        showMedia={props.showMedia}
+        allowImagePricing={props.allowImagePricing}
         onChange={(root) => props.onChange({ ...props.document, root })}
       />
     </div>

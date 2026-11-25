@@ -50,7 +50,17 @@ const PRICE_VARS = BILLING_EXTRA_VARS.map((variable) => ({
 const CACHE_PRICE_VARS = PRICE_VARS.filter(
   (variable) => variable.group === 'cache' && variable.key !== 'img_cr'
 )
-const MEDIA_PRICE_ORDER = ['img', 'img_cr', 'img_o', 'ai', 'ao']
+const MEDIA_PRICE_ORDER = [
+  'img',
+  'img_cr',
+  'img_o',
+  'ai',
+  'ai_cr',
+  'ao',
+  'vi',
+  'vi_cr',
+  'vo',
+]
 const MEDIA_PRICE_VARS = PRICE_VARS.filter(
   (variable) => variable.group === 'media' || variable.key === 'img_cr'
 ).sort(
@@ -81,7 +91,7 @@ function PriceField({
   const id = useId()
   const { t } = useTranslation()
   return (
-    <div className='w-36 space-y-0.5'>
+    <div className='max-w-36 min-w-0 space-y-0.5'>
       <div className='flex items-center gap-1'>
         {onInclude && (
           <Checkbox
@@ -110,9 +120,9 @@ function PriceField({
 }
 
 type TierPriceFieldsProps = {
-  billingUnit?: 'token' | 'request'
+  billingUnit?: 'token' | 'request' | 'image'
   fixedPrice?: string
-  onBillingUnitChange?: (unit: 'token' | 'request') => void
+  onBillingUnitChange?: (unit: 'token' | 'request' | 'image') => void
   onFixedPriceChange?: (value: string) => void
   currency: PricingCurrency
   prices: Partial<Record<VisualPrice['variable'], number | string>>
@@ -121,6 +131,8 @@ type TierPriceFieldsProps = {
   cacheMode?: CacheMode
   onCacheModeChange?: (mode: CacheMode) => void
   invalidVariables?: string[]
+  showMedia?: boolean
+  allowImagePricing?: boolean
 }
 export function TierPriceFields(props: TierPriceFieldsProps) {
   const { t } = useTranslation()
@@ -129,10 +141,19 @@ export function TierPriceFields(props: TierPriceFieldsProps) {
       ? props.prices[variable.key] !== undefined
       : Number(props.prices[variable.key] ?? 0) > 0
   )
-  const [mediaOpen, setMediaOpen] = useState(hasMediaPricing)
+  const [mediaOpen, setMediaOpen] = useState(hasMediaPricing || props.showMedia)
   useEffect(() => {
-    if (hasMediaPricing) setMediaOpen(true)
-  }, [hasMediaPricing])
+    if (hasMediaPricing || props.showMedia) setMediaOpen(true)
+  }, [hasMediaPricing, props.showMedia])
+  const hasCachePricing = CACHE_PRICE_VARS.some((variable) =>
+    props.onInclude
+      ? props.prices[variable.key] !== undefined
+      : Number(props.prices[variable.key] ?? 0) > 0
+  )
+  const [cacheOpen, setCacheOpen] = useState(hasCachePricing)
+  useEffect(() => {
+    if (hasCachePricing) setCacheOpen(true)
+  }, [hasCachePricing])
   const renderPriceVariable = (variable: {
     key: VisualPrice['variable']
     label: string
@@ -163,10 +184,13 @@ export function TierPriceFields(props: TierPriceFieldsProps) {
       items={[
         { value: 'token', label: t('Per token') },
         { value: 'request', label: t('Per-call') },
+        ...(props.allowImagePricing || props.billingUnit === 'image'
+          ? [{ value: 'image', label: t('Per image') }]
+          : []),
       ]}
       value={props.billingUnit ?? 'token'}
       onValueChange={(value) => {
-        if (value === 'token' || value === 'request') {
+        if (value === 'token' || value === 'request' || value === 'image') {
           props.onBillingUnitChange?.(value)
         }
       }}
@@ -182,20 +206,24 @@ export function TierPriceFields(props: TierPriceFieldsProps) {
         <SelectGroup>
           <SelectItem value='token'>{t('Per token')}</SelectItem>
           <SelectItem value='request'>{t('Per-call')}</SelectItem>
+          {(props.allowImagePricing || props.billingUnit === 'image') && (
+            <SelectItem value='image'>{t('Per image')}</SelectItem>
+          )}
         </SelectGroup>
       </SelectContent>
     </Select>
   )
-  if (props.billingUnit === 'request') {
+  if (props.billingUnit === 'request' || props.billingUnit === 'image') {
+    const image = props.billingUnit === 'image'
     return (
       <>
         {billingControl}
         <PriceField
           currency={props.currency}
-          label={t('Price per request')}
+          label={image ? t('Price per image') : t('Price per request')}
           value={props.fixedPrice ?? ''}
           onChange={(value) => props.onFixedPriceChange?.(value)}
-          hint={`${props.currency.symbol}/${t('request')}`}
+          hint={`${props.currency.symbol}/${image ? t('image') : t('request')}`}
           invalid={props.invalidVariables?.includes('fixed')}
         />
       </>
@@ -213,50 +241,65 @@ export function TierPriceFields(props: TierPriceFieldsProps) {
         </div>
 
         <div className='space-y-3'>
-          <div className='flex flex-wrap gap-x-4 gap-y-2'>
-            {renderPriceVariable({ key: 'p', label: 'Input price' })}
-            {renderPriceVariable({ key: 'c', label: 'Output price' })}
+          <div className='grid grid-cols-2 gap-x-3 gap-y-2 sm:grid-cols-[repeat(auto-fill,minmax(8.6rem,9rem))]'>
+            {renderPriceVariable({ key: 'p', label: 'Input text price' })}
+            {renderPriceVariable({ key: 'c', label: 'Output text price' })}
           </div>
 
           <div className='space-y-2'>
-            <div className='flex h-7 items-center'>
-              {props.onCacheModeChange && (
-                <Tabs
-                  value={props.cacheMode}
-                  onValueChange={(value) =>
-                    value !== null &&
-                    props.onCacheModeChange?.(value as CacheMode)
-                  }
-                >
-                  <TabsList className='h-8'>
-                    <TabsTrigger
-                      value={CACHE_MODE_GENERIC}
-                      className='px-2 text-xs'
-                    >
-                      {t('Generic cache')}
-                    </TabsTrigger>
-                    <TabsTrigger
-                      value={CACHE_MODE_TIMED}
-                      className='px-2 text-xs'
-                    >
-                      {t('Time-sliced cache (Claude)')}
-                    </TabsTrigger>
-                  </TabsList>
-                </Tabs>
-              )}
-            </div>
-            <div className='flex flex-wrap gap-x-4 gap-y-2'>
-              {CACHE_PRICE_VARS.map((variable) => {
-                if (
-                  variable.key === 'cc1h' &&
-                  props.onCacheModeChange &&
-                  props.cacheMode !== CACHE_MODE_TIMED
-                ) {
-                  return null
-                }
-                return renderPriceVariable(variable)
-              })}
-            </div>
+            <Button
+              type='button'
+              variant='ghost'
+              size='sm'
+              aria-expanded={cacheOpen}
+              onClick={() => setCacheOpen((prev) => !prev)}
+            >
+              <ChevronDown
+                aria-hidden='true'
+                className={cn('size-3', cacheOpen && 'rotate-180')}
+              />
+              {t('Cache pricing')}
+            </Button>
+            {cacheOpen && (
+              <>
+                {props.onCacheModeChange && (
+                  <Tabs
+                    value={props.cacheMode}
+                    onValueChange={(value) =>
+                      value !== null &&
+                      props.onCacheModeChange?.(value as CacheMode)
+                    }
+                  >
+                    <TabsList className='h-8'>
+                      <TabsTrigger
+                        value={CACHE_MODE_GENERIC}
+                        className='px-2 text-xs'
+                      >
+                        {t('Generic cache')}
+                      </TabsTrigger>
+                      <TabsTrigger
+                        value={CACHE_MODE_TIMED}
+                        className='px-2 text-xs'
+                      >
+                        {t('Time-sliced cache (Claude)')}
+                      </TabsTrigger>
+                    </TabsList>
+                  </Tabs>
+                )}
+                <div className='grid grid-cols-2 gap-x-3 gap-y-2 sm:grid-cols-[repeat(auto-fill,minmax(8.6rem,9rem))]'>
+                  {CACHE_PRICE_VARS.map((variable) => {
+                    if (
+                      variable.key === 'cc1h' &&
+                      props.onCacheModeChange &&
+                      props.cacheMode !== CACHE_MODE_TIMED
+                    ) {
+                      return null
+                    }
+                    return renderPriceVariable(variable)
+                  })}
+                </div>
+              </>
+            )}
           </div>
         </div>
       </div>
@@ -268,6 +311,7 @@ export function TierPriceFields(props: TierPriceFieldsProps) {
           variant='ghost'
           size='sm'
           className='h-7 px-2 text-xs'
+          aria-expanded={mediaOpen}
           onClick={() => setMediaOpen((prev) => !prev)}
         >
           <ChevronDown
@@ -279,9 +323,16 @@ export function TierPriceFields(props: TierPriceFieldsProps) {
           {t('Media pricing')}
         </Button>
         {mediaOpen && (
-          <div className='flex flex-wrap gap-x-4 gap-y-2'>
-            {MEDIA_PRICE_VARS.map(renderPriceVariable)}
-          </div>
+          <>
+            <div className='grid grid-cols-2 gap-x-3 gap-y-2 sm:grid-cols-[repeat(auto-fill,minmax(8.6rem,9rem))]'>
+              {MEDIA_PRICE_VARS.map(renderPriceVariable)}
+            </div>
+            <p className='text-muted-foreground text-xs'>
+              {t(
+                'Supported media tokens use the base input or output rate when their separate price is unchecked.'
+              )}
+            </p>
+          </>
         )}
       </div>
     </>

@@ -109,7 +109,12 @@ function parseInitialPrices(
     ) {
       const validPrices: Record<string, number> = {}
       for (const [key, value] of Object.entries(parsed)) {
-        if (typeof value === 'number' && Number.isFinite(value) && value >= 0) {
+        if (
+          !key.includes(':=') &&
+          typeof value === 'number' &&
+          Number.isFinite(value) &&
+          value >= 0
+        ) {
           validPrices[key] = value
         }
       }
@@ -261,6 +266,9 @@ export const ToolPriceSettings = memo(function ToolPriceSettings({
     <div className='space-y-4'>
       <Alert>
         <AlertDescription className='space-y-1 text-sm'>
+          <div>
+            {t('Set exact model overrides in the individual model editor.')}
+          </div>
           <div>
             {t(
               'Configure per-tool unit prices ($/1K calls). Per-request models do not incur additional tool fees.'

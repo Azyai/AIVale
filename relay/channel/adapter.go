@@ -121,6 +121,12 @@ type TaskUsageFactsProvider interface {
 	ExtractUsageFacts(c *gin.Context, info *relaycommon.RelayInfo) map[string]any
 }
 
+// TaskVideoRequestProvider exposes the final provider payload's scalar
+// settings before the host reserves quota or transmits the request.
+type TaskVideoRequestProvider interface {
+	VideoPricingRequest() map[string]any
+}
+
 // TaskValidatedBillingProvider lets an adaptor reject invalid usage facts at
 // the existing estimate point, after model mapping and before quota
 // multiplication. Non-plugin task adaptors keep using EstimateBilling.

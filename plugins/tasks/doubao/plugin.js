@@ -148,6 +148,12 @@ const IMAGE_UNIT_LABEL = { en: "image", zh: "张", "zh-TW": "張", fr: "image", 
 // layers individually). Estimated at submit from the requested size and count;
 // settled from data[].size per successful image.
 const IMAGE_USAGE_SCHEMA = {
+  image_count: {
+    type: "number",
+    unit: "count",
+    unitLabel: IMAGE_UNIT_LABEL,
+    description: { en: "Total output image count", zh: "输出图片总数" },
+  },
   // Successful output images at or below IMAGE_TIER_MAX_PIXELS.
   images_up_to_1_5k: {
     type: "number",
@@ -188,7 +194,7 @@ function hasLowerImageTier(profile) {
 // lists the lower tier and layer decomposition only for models that offer them.
 // Remaining fields keep their released keys.
 function seedreamUsageSchema(profile) {
-  const schema = {};
+  const schema = { image_count: IMAGE_USAGE_SCHEMA.image_count };
   if (hasLowerImageTier(profile)) {
     schema.images_up_to_1_5k = IMAGE_USAGE_SCHEMA.images_up_to_1_5k;
     schema.images_above_1_5k = IMAGE_USAGE_SCHEMA.images_above_1_5k;
@@ -200,10 +206,10 @@ function seedreamUsageSchema(profile) {
   return schema;
 }
 
-// Image facts always carry all four released keys, so expressions saved
+// Image facts always carry the released keys, so expressions saved
 // before the per-model profiles keep their charge.
 function seedreamUsageFacts(lower, higher, inputImages, layered) {
-  return { images_up_to_1_5k: lower, images_above_1_5k: higher, input_images: inputImages, layer_decomposition: layered };
+  return { image_count: lower + higher, images_up_to_1_5k: lower, images_above_1_5k: higher, input_images: inputImages, layer_decomposition: layered };
 }
 
 function seedreamUsageExamples(profile) {
@@ -637,7 +643,7 @@ function imagePayloads(body) {
 function imageUsage(body, profile) {
   const usage = body.usage || {};
   const payloads = imagePayloads(body);
-  const facts = {};
+  const facts = { image_count: payloads.length };
   if (hasLowerImageTier(profile)) {
     let lower = 0,
       higher = 0,
@@ -847,7 +853,7 @@ export function extractUsage(ctx) {
     // Legacy per-call pricing multiplies the price by every ratio returned
     // here, so the reservation ratio is the total requested output count
     // alone; task expressions read the tiered facts and the reference count.
-    if (ctx.usagePurpose === "billing_ratios") return { image_count: facts.images_up_to_1_5k + facts.images_above_1_5k };
+    if (ctx.usagePurpose === "billing_ratios") return { image_count: facts.image_count };
     return facts;
   }
   const req = ctx.requestBody || {};

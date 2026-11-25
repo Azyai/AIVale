@@ -1,6 +1,10 @@
 package dto
 
-import "strings"
+import (
+	"math"
+	"slices"
+	"strings"
+)
 
 const (
 	BillingUsageSourceClaudeMessages = "claude_messages"
@@ -94,12 +98,15 @@ func HasOpenAIUsageTokens(usage *Usage) bool {
 		usage.PromptTokensDetails.CacheWriteTokens != 0 ||
 		usage.PromptTokensDetails.TextTokens != 0 ||
 		usage.PromptTokensDetails.ImageTokens != 0 ||
+		usage.PromptTokensDetails.VideoTokens != 0 ||
 		usage.PromptTokensDetails.AudioTokens != 0 {
 		return true
 	}
 	if usage.CompletionTokenDetails.ReasoningTokens != 0 ||
 		usage.CompletionTokenDetails.TextTokens != 0 ||
 		usage.CompletionTokenDetails.ImageTokens != 0 ||
+		usage.CompletionTokenDetails.VideoTokens != 0 ||
+		usage.OutputTokensDetails != nil && usage.OutputTokensDetails.VideoTokens != 0 ||
 		usage.CompletionTokenDetails.AudioTokens != 0 {
 		return true
 	}
@@ -112,6 +119,7 @@ func HasOpenAIUsageTokens(usage *Usage) bool {
 		usage.InputTokensDetails.CacheWriteTokens != 0 ||
 		usage.InputTokensDetails.TextTokens != 0 ||
 		usage.InputTokensDetails.ImageTokens != 0 ||
+		usage.InputTokensDetails.VideoTokens != 0 ||
 		usage.InputTokensDetails.AudioTokens != 0
 }
 
@@ -273,6 +281,9 @@ func (usage *BillingUsage) canonicalOpenAIUsage() *Usage {
 		mergeInputTokenDetails(&filled, canonical.PromptTokensDetails)
 		canonical.PromptTokensDetails = filled
 	}
+	if canonical.CompletionTokenDetails.VideoTokens == 0 && canonical.OutputTokensDetails != nil {
+		canonical.CompletionTokenDetails.VideoTokens = canonical.OutputTokensDetails.VideoTokens
+	}
 	if canonical.PromptTokensDetails.CachedTokens == 0 && canonical.PromptCacheHitTokens > 0 {
 		canonical.PromptTokensDetails.CachedTokens = canonical.PromptCacheHitTokens
 	}
@@ -339,25 +350,7 @@ func (usage *BillingUsage) canonicalGeminiUsage() *Usage {
 		UsageSource:      BillingUsageSourceGeminiChat,
 		BillingUsage:     CloneBillingUsage(usage),
 	}
-	canonical.CompletionTokenDetails.ReasoningTokens = metadata.ThoughtsTokenCount
-	canonical.PromptTokensDetails.CachedTokens = metadata.CachedContentTokenCount
-
-	for _, detail := range metadata.PromptTokensDetails {
-		addGeminiInputTokenDetail(&canonical.PromptTokensDetails, detail)
-	}
-	for _, detail := range metadata.ToolUsePromptTokensDetails {
-		addGeminiInputTokenDetail(&canonical.PromptTokensDetails, detail)
-	}
-	for _, detail := range metadata.CandidatesTokensDetails {
-		switch normalizeGeminiModality(detail.Modality) {
-		case "IMAGE":
-			canonical.CompletionTokenDetails.ImageTokens += detail.TokenCount
-		case "AUDIO":
-			canonical.CompletionTokenDetails.AudioTokens += detail.TokenCount
-		case "TEXT":
-			canonical.CompletionTokenDetails.TextTokens += detail.TokenCount
-		}
-	}
+	metadata.SetUsageTokenDetails(canonical)
 
 	if canonical.TotalTokens == 0 {
 		canonical.TotalTokens = canonical.PromptTokens + canonical.CompletionTokens
@@ -370,6 +363,67 @@ func (usage *BillingUsage) canonicalGeminiUsage() *Usage {
 	return canonical
 }
 
+// SetUsageTokenDetails copies native Gemini modality counters into unified usage
+// for protocol conversion and settlement. The totals are set by the caller.
+func (metadata *GeminiUsageMetadata) SetUsageTokenDetails(usage *Usage) {
+	usage.PromptTokensDetails = InputTokenDetails{CachedTokens: metadata.CachedContentTokenCount}
+	usage.CompletionTokenDetails = OutputTokenDetails{ReasoningTokens: metadata.ThoughtsTokenCount}
+	input := &usage.PromptTokensDetails
+	output := &usage.CompletionTokenDetails
+
+	for _, detail := range metadata.PromptTokensDetails {
+		addGeminiInputTokenDetail(input, detail)
+	}
+	for _, detail := range metadata.ToolUsePromptTokensDetails {
+		addGeminiInputTokenDetail(input, detail)
+	}
+	for _, detail := range metadata.CandidatesTokensDetails {
+		switch normalizeGeminiModality(detail.Modality) {
+		case "IMAGE":
+			output.ImageTokens += detail.TokenCount
+		case "AUDIO":
+			output.AudioTokens += detail.TokenCount
+		case "TEXT":
+			output.TextTokens += detail.TokenCount
+		case "VIDEO":
+			output.VideoTokens = addMeteredModality(output.VideoTokens, detail.TokenCount)
+		}
+	}
+
+	if len(metadata.CacheTokensDetails) == 0 {
+		return
+	}
+	cached := &CachedTokenDetails{}
+	for _, detail := range metadata.CacheTokensDetails {
+		var count **int
+		switch normalizeGeminiModality(detail.Modality) {
+		case "IMAGE":
+			count = &cached.ImageTokens
+		case "AUDIO":
+			count = &cached.AudioTokens
+		case "TEXT":
+			count = &cached.TextTokens
+		case "VIDEO":
+			count = &cached.VideoTokens
+		default:
+			continue
+		}
+		if *count == nil {
+			*count = new(int)
+		}
+		**count = addMeteredModality(**count, detail.TokenCount)
+	}
+	input.CachedTokensDetails = cached
+}
+
+// A negative result marks contradictory or overflowing details as unusable.
+func addMeteredModality(current, incoming int) int {
+	if current < 0 || incoming < 0 || incoming > math.MaxInt-current {
+		return -1
+	}
+	return current + incoming
+}
+
 func addGeminiInputTokenDetail(details *InputTokenDetails, detail GeminiPromptTokensDetails) {
 	switch normalizeGeminiModality(detail.Modality) {
 	case "AUDIO":
@@ -378,6 +432,8 @@ func addGeminiInputTokenDetail(details *InputTokenDetails, detail GeminiPromptTo
 		details.ImageTokens += detail.TokenCount
 	case "TEXT":
 		details.TextTokens += detail.TokenCount
+	case "VIDEO":
+		details.VideoTokens = addMeteredModality(details.VideoTokens, detail.TokenCount)
 	}
 }
 
@@ -391,6 +447,10 @@ func cloneOpenAIUsage(usage *Usage) *Usage {
 	if usage.InputTokensDetails != nil {
 		inputTokensDetails := usage.InputTokensDetails.Clone()
 		clone.InputTokensDetails = &inputTokensDetails
+	}
+	if usage.OutputTokensDetails != nil {
+		outputTokensDetails := *usage.OutputTokensDetails
+		clone.OutputTokensDetails = &outputTokensDetails
 	}
 	return &clone
 }
@@ -414,6 +474,7 @@ func cloneClaudeUsage(usage *ClaudeUsage) *ClaudeUsage {
 
 func cloneGeminiUsageMetadata(metadata GeminiUsageMetadata) GeminiUsageMetadata {
 	metadata.PromptTokensDetails = append([]GeminiPromptTokensDetails{}, metadata.PromptTokensDetails...)
+	metadata.CacheTokensDetails = slices.Clone(metadata.CacheTokensDetails)
 	metadata.ToolUsePromptTokensDetails = append([]GeminiPromptTokensDetails{}, metadata.ToolUsePromptTokensDetails...)
 	metadata.CandidatesTokensDetails = append([]GeminiPromptTokensDetails{}, metadata.CandidatesTokensDetails...)
 	metadata.BillingUsage = nil
@@ -433,6 +494,11 @@ func HasGeminiUsageMetadataTokens(metadata *GeminiUsageMetadata) bool {
 		return true
 	}
 	for _, detail := range metadata.PromptTokensDetails {
+		if detail.TokenCount != 0 {
+			return true
+		}
+	}
+	for _, detail := range metadata.CacheTokensDetails {
 		if detail.TokenCount != 0 {
 			return true
 		}

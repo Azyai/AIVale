@@ -16,7 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { Copy, Plus, Trash2 } from 'lucide-react'
+import { ChevronDown, Copy, Plus, Trash2 } from 'lucide-react'
 import {
   memo,
   useCallback,
@@ -25,6 +25,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ReactNode,
 } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -74,6 +75,7 @@ import {
   createEmptyRuleGroup,
   createEmptyTimeCondition,
   getRequestRuleMatchOptions,
+  requestPricingRulesAreComplete,
   splitBillingExprAndRequestRules,
   tryParseRequestRuleExpr,
   type ParamHeaderCondition,
@@ -317,7 +319,9 @@ function RawExprEditor({ exprString, onChange }: RawExprEditorProps) {
             {t('Variables')}: <code>len</code>, <code>p</code>, <code>c</code>,{' '}
             <code>cr</code>, <code>cc</code>, <code>cc1h</code>,{' '}
             <code>img</code>, <code>img_cr</code>, <code>img_o</code>,{' '}
-            <code>ai</code>, <code>ao</code>
+            <code>ai</code>, <code>ai_cr</code>, <code>ao</code>,{' '}
+            <code>vi</code>, <code>vi_cr</code>, <code>vo</code>,{' '}
+            <code>image_count</code>
           </div>
           <div>
             {t('Functions')}: <code>tier(name, value)</code>,{' '}
@@ -654,6 +658,79 @@ function RuleGroupCard({
   )
 }
 
+export function RequestPricingRuleGroups(props: {
+  groups: RequestRuleGroup[]
+  onChange: (groups: RequestRuleGroup[]) => void
+}) {
+  const { t } = useTranslation()
+  const complete = requestPricingRulesAreComplete(props.groups)
+  return (
+    <div className='space-y-3' data-billing-invalid={!complete || undefined}>
+      {props.groups.map((group, index) => (
+        <RuleGroupCard
+          // eslint-disable-next-line react/no-array-index-key -- Rules have no persisted row IDs.
+          key={index}
+          group={group}
+          index={index}
+          onChange={(next) =>
+            props.onChange(
+              props.groups.map((value, position) =>
+                position === index ? next : value
+              )
+            )
+          }
+          onRemove={() =>
+            props.onChange(
+              props.groups.filter((_, position) => position !== index)
+            )
+          }
+        />
+      ))}
+      <div className='flex flex-wrap gap-2'>
+        <Button
+          type='button'
+          variant='outline'
+          size='sm'
+          onClick={() =>
+            props.onChange([
+              ...props.groups,
+              {
+                conditions: [
+                  {
+                    ...createEmptyTimeCondition(),
+                    mode: MATCH_RANGE,
+                    rangeStart: '9',
+                    rangeEnd: '18',
+                  },
+                ],
+                multiplier: '1',
+              },
+            ])
+          }
+        >
+          <Plus data-icon='inline-start' />
+          {t('Add peak multiplier')}
+        </Button>
+        <Button
+          type='button'
+          variant='ghost'
+          size='sm'
+          onClick={() =>
+            props.onChange([...props.groups, createEmptyRuleGroup()])
+          }
+        >
+          {t('Add rule group')}
+        </Button>
+      </div>
+      {!complete && (
+        <p role='alert' className='text-destructive text-xs'>
+          {t('Complete each request rule before saving.')}
+        </p>
+      )}
+    </div>
+  )
+}
+
 // ---------------------------------------------------------------------------
 // Preset section
 // ---------------------------------------------------------------------------
@@ -737,7 +814,11 @@ function CostEstimator({ effectiveExpr, fullExpr, currency }: EstimatorProps) {
     imageCacheTokens: 0,
     imageOutputTokens: 0,
     audioInputTokens: 0,
+    audioCacheTokens: 0,
     audioOutputTokens: 0,
+    videoInputTokens: 0,
+    videoCacheTokens: 0,
+    videoOutputTokens: 0,
   })
 
   const usesExtras = useMemo(
@@ -910,6 +991,8 @@ Output side:
 - c — output token count. Also auto-excludes sub-categories priced separately
 - img_o — image output token count
 - img_cr — image cache input tokens; deducted from img and cr only when the upstream reports a valid image cache breakdown
+- ai_cr — cached audio input tokens
+- vi, vi_cr, vo — video input, cached video input and video output tokens
 - ao — audio output token count
 
 ### p/c Auto-exclusion
@@ -921,7 +1004,7 @@ Important: len is NOT affected by auto-exclusion. Tier conditions should use len
 ### Built-in Functions
 
 - tier(name, value) — labels the billing tier; must wrap the cost expression
-- fixed(amount) — a finite non-negative USD price per request, used only as tier("name", fixed(0.01)); replaces token charges in that leaf. Other leaves may still use token prices. Group/request multipliers and existing tool surcharges still apply. Unsupported for task usage expressions and Realtime.
+- fixed(amount) — a finite non-negative USD price per request, used as tier("name", fixed(0.01)); replaces token charges in that leaf. Multiply by image_count for supported image generation endpoints. Group/request multipliers and existing tool surcharges still apply. Unsupported for Realtime.
 - max(a, b), min(a, b) — maximum/minimum
 - ceil(x), floor(x), abs(x) — ceiling, floor, absolute value
 - header(name) — reads a request header
@@ -1042,6 +1125,9 @@ function LlmPromptHelper({ modelName }: LlmPromptHelperProps) {
 export type TieredPricingEditorProps = {
   currency?: PricingCurrency
   modelName?: string
+  showMedia?: boolean
+  allowImagePricing?: boolean
+  toolPricing?: ReactNode
   billingExpr: string
   requestRuleExpr: string
   onBillingExprChange: (next: string) => void
@@ -1059,6 +1145,9 @@ function parseTierEditorDocument(source: string): VisualBillingDocument | null {
 export const TieredPricingEditor = memo(function TieredPricingEditor({
   currency = USD_PRICING_CURRENCY,
   modelName,
+  showMedia,
+  allowImagePricing,
+  toolPricing,
   billingExpr: currentExpr,
   requestRuleExpr: currentRequestRuleExpr,
   onBillingExprChange,
@@ -1098,7 +1187,10 @@ export const TieredPricingEditor = memo(function TieredPricingEditor({
       visualDocument ? serializeVisualBillingDocument(visualDocument) : null,
     [visualDocument]
   )
-  const invalidDraft = editorMode === 'visual' && serialized?.ok === false
+  const invalidDraft =
+    editorMode === 'visual' &&
+    (serialized?.ok === false ||
+      !requestPricingRulesAreComplete(requestRuleGroups))
   const canUseVisualRules =
     !ruleExpr || tryParseRequestRuleExpr(ruleExpr) !== null
   const effectiveExpr = baseExpr
@@ -1171,6 +1263,7 @@ export const TieredPricingEditor = memo(function TieredPricingEditor({
   const handleRuleGroupsChange = useCallback(
     (next: RequestRuleGroup[]) => {
       setRequestRuleGroups(next)
+      if (!requestPricingRulesAreComplete(next)) return
       const rules = buildRequestRuleExpr(next)
       setRuleExpr(rules)
       onRequestRuleExprChange(rules)
@@ -1180,53 +1273,65 @@ export const TieredPricingEditor = memo(function TieredPricingEditor({
 
   return (
     <div className='space-y-5' data-billing-invalid={invalidDraft || undefined}>
-      <div className='grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end'>
-        <Field className='gap-2'>
-          <FieldLabel>{t('Editor mode')}</FieldLabel>
-          <Select
-            items={[
-              { value: 'visual', label: t('Visual editor') },
-              { value: 'raw', label: t('Expression editor') },
-            ]}
-            value={editorMode}
-            onValueChange={(value) => handleModeChange(value as EditorMode)}
-          >
-            <SelectTrigger
-              aria-label={t('Editor mode')}
-              className='w-full sm:w-56'
-              size='sm'
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent alignItemWithTrigger={false}>
-              <SelectGroup>
-                <SelectItem value='visual'>{t('Visual editor')}</SelectItem>
-                <SelectItem value='raw' disabled={invalidDraft}>
-                  {t('Expression editor')}
-                </SelectItem>
-              </SelectGroup>
-            </SelectContent>
-          </Select>
-        </Field>
-        {editorMode === 'raw' && (
-          <div className='sm:pb-0.5'>
-            <LlmPromptHelper modelName={modelName} />
+      <Collapsible key={modelName} defaultOpen={editorMode === 'raw'}>
+        <CollapsibleTrigger
+          render={<Button type='button' variant='ghost' size='sm' />}
+        >
+          <ChevronDown aria-hidden='true' className='size-4' />
+          {t('Advanced Settings')}
+        </CollapsibleTrigger>
+        <CollapsibleContent keepMounted className='space-y-3 pt-2'>
+          <div className='grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end'>
+            <Field className='gap-2'>
+              <FieldLabel>{t('Editor mode')}</FieldLabel>
+              <Select
+                items={[
+                  { value: 'visual', label: t('Visual editor') },
+                  { value: 'raw', label: t('Expression editor') },
+                ]}
+                value={editorMode}
+                onValueChange={(value) => handleModeChange(value as EditorMode)}
+              >
+                <SelectTrigger
+                  aria-label={t('Editor mode')}
+                  className='w-full sm:w-56'
+                  size='sm'
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent alignItemWithTrigger={false}>
+                  <SelectGroup>
+                    <SelectItem value='visual'>{t('Visual editor')}</SelectItem>
+                    <SelectItem value='raw' disabled={invalidDraft}>
+                      {t('Expression editor')}
+                    </SelectItem>
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+            </Field>
+            {editorMode === 'raw' && (
+              <div className='sm:pb-0.5'>
+                <LlmPromptHelper modelName={modelName} />
+              </div>
+            )}
           </div>
-        )}
-      </div>
 
-      <p className='text-muted-foreground text-xs'>
-        {t(
-          'Raw expressions and presets use USD. Currency selection only converts visual price inputs and monetary previews.'
-        )}
-      </p>
-      <PresetSection applyPreset={applyPreset} />
+          <p className='text-muted-foreground text-xs'>
+            {t(
+              'Raw expressions and presets use USD. Currency selection only converts visual price inputs and monetary previews.'
+            )}
+          </p>
+          <PresetSection applyPreset={applyPreset} />
+        </CollapsibleContent>
+      </Collapsible>
 
       <div className='bg-muted/30 space-y-3 rounded-md border p-3'>
         {editorMode === 'visual' && visualDocument && (
           <VisualBillingDocumentEditor
             document={visualDocument}
             currency={currency}
+            showMedia={showMedia}
+            allowImagePricing={allowImagePricing}
             issues={serialized && !serialized.ok ? serialized.issues : []}
             onChange={handleDocumentChange}
           />
@@ -1243,66 +1348,45 @@ export const TieredPricingEditor = memo(function TieredPricingEditor({
         )}
 
         {editorMode === 'visual' && (
-          <div className='space-y-3 border-t pt-3'>
-            <div className='space-y-1'>
-              <h4 className='text-sm font-medium'>
-                {t('Request rule pricing')}
-              </h4>
-              <p className='text-muted-foreground text-xs'>
-                {t(
-                  'When conditions match, the final price is multiplied by X. Multiple matches multiply together; values < 1 act as discounts.'
-                )}
-              </p>
-            </div>
-
-            {ruleExpr && !canUseVisualRules ? (
-              <Alert>
-                <AlertDescription className='text-xs'>
+          <Collapsible
+            defaultOpen={Boolean(ruleExpr)}
+            className='border-t pt-3'
+          >
+            <CollapsibleTrigger
+              render={<Button type='button' variant='ghost' size='sm' />}
+            >
+              <ChevronDown aria-hidden='true' className='size-4' />
+              {t('Request rule pricing')}
+            </CollapsibleTrigger>
+            <CollapsibleContent className='space-y-3 pt-2'>
+              <div className='space-y-1'>
+                <p className='text-muted-foreground text-xs'>
                   {t(
-                    'This expression is too complex for the visual editor. Please switch to expression mode to edit.'
+                    'When conditions match, the final price is multiplied by X. Multiple matches multiply together; values < 1 act as discounts.'
                   )}
-                </AlertDescription>
-              </Alert>
-            ) : (
-              <>
-                {requestRuleGroups.map((group, groupIndex) => (
-                  <RuleGroupCard
-                    // eslint-disable-next-line react/no-array-index-key -- Parsed editor rows have no IDs; preserve input identity while their editable labels and values change.
-                    key={groupIndex}
-                    group={group}
-                    index={groupIndex}
-                    onChange={(next) => {
-                      const updated = [...requestRuleGroups]
-                      updated[groupIndex] = next
-                      handleRuleGroupsChange(updated)
-                    }}
-                    onRemove={() =>
-                      handleRuleGroupsChange(
-                        requestRuleGroups.filter((_, i) => i !== groupIndex)
-                      )
-                    }
-                  />
-                ))}
-                <Button
-                  variant='outline'
-                  size='sm'
-                  className='h-9 w-36 justify-center'
-                  onClick={() =>
-                    handleRuleGroupsChange([
-                      ...requestRuleGroups,
-                      createEmptyRuleGroup(),
-                    ])
-                  }
-                >
-                  <Plus className='mr-2 h-4 w-4' />
-                  {t('Add rule group')}
-                </Button>
-              </>
-            )}
-          </div>
+                </p>
+              </div>
+
+              {ruleExpr && !canUseVisualRules ? (
+                <Alert>
+                  <AlertDescription className='text-xs'>
+                    {t(
+                      'This expression is too complex for the visual editor. Please switch to expression mode to edit.'
+                    )}
+                  </AlertDescription>
+                </Alert>
+              ) : (
+                <RequestPricingRuleGroups
+                  groups={requestRuleGroups}
+                  onChange={handleRuleGroupsChange}
+                />
+              )}
+            </CollapsibleContent>
+          </Collapsible>
         )}
       </div>
 
+      {toolPricing}
       <CostEstimator
         effectiveExpr={effectiveExpr}
         fullExpr={

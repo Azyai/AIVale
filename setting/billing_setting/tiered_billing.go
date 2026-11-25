@@ -141,7 +141,12 @@ func TaskExprCompatible(expression string, schema map[string]jsplugin.UsageField
 			return false
 		}
 	}
-	return !billingexpr.UsesFixedPricing(expression)
+	return taskFixedImageCountCompatible(expression, schema)
+}
+
+func taskFixedImageCountCompatible(expression string, schema map[string]jsplugin.UsageFieldSchema) bool {
+	return !billingexpr.UsesFixedPricing(expression) || !billingexpr.UsedVars(expression)["image_count"] ||
+		schema["image_count"].Type == "number"
 }
 
 func GetBuiltinBillingExprCopy() map[string]string {
@@ -212,6 +217,10 @@ func smokeTestExpr(exprStr string) error {
 		{P: 300, C: 100, Len: 1000, CR: 100, Img: 400, ImgCR: 200},
 		{P: 800, C: 50, Len: 1000, AI: 200, AO: 50},
 		{Len: math.MaxInt32, ImgCR: math.MaxInt32},
+		{P: 500, C: 50, Len: 1000, CR: 100, AI: 100, AICR: 50, VI: 200, VICR: 50, VO: 150},
+		{Len: math.MaxInt32, AICR: math.MaxInt32},
+		{Len: math.MaxInt32, VI: math.MaxInt32, VO: math.MaxInt32},
+		{Len: math.MaxInt32, VICR: math.MaxInt32},
 	}
 
 	for _, v := range vectors {
@@ -235,13 +244,13 @@ func SmokeTestTaskExpr(exprStr string, schema map[string]jsplugin.UsageFieldSche
 	if _, err := billingexpr.CompileFromCache(exprStr); err != nil {
 		return err
 	}
-	if billingexpr.UsesFixedPricing(exprStr) {
-		return fmt.Errorf("fixed pricing is not supported for task usage expressions")
-	}
 	for key := range billingexpr.UsedUsageKeys(exprStr) {
 		if _, declared := schema[key]; !declared {
 			return fmt.Errorf("usage key %q is not declared by the task plugin", key)
 		}
+	}
+	if !taskFixedImageCountCompatible(exprStr, schema) {
+		return fmt.Errorf("fixed image pricing requires a numeric image_count declared by the task plugin")
 	}
 
 	for _, usage := range taskUsageSmokeVectors(schema) {

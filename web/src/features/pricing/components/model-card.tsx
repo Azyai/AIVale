@@ -38,13 +38,20 @@ import {
   getDynamicPricingSummary,
   isUnconfiguredTaskUsageModel,
 } from '../lib/dynamic-price'
-import { parseTags } from '../lib/filters'
+import { isCatalogModelFree, parseTags } from '../lib/filters'
+import {
+  dynamicModelListPriceComparison,
+  getComparableModelListRates,
+  modelListPriceComparison,
+} from '../lib/model-discount'
 import { isTokenBasedModel } from '../lib/model-helpers'
 import { formatPrice, formatRequestPrice } from '../lib/price'
 import { taskPriceLabel, taskUsageUnitLabel } from '../lib/task-price-display'
-import type { PricingModel, PriceType, TokenUnit } from '../types'
+import type { PricingModel, TokenUnit } from '../types'
+import { CatalogPriceRate } from './catalog-price-discount'
 import { ModelBillingModeBadge } from './model-billing-mode-badge'
 import { ModelPerfBadge, type ModelPerfBadgeData } from './model-perf-badge'
+import { VideoCatalogPriceSummary } from './video-catalog-pricing'
 
 export interface ModelCardProps {
   model: PricingModel
@@ -55,12 +62,6 @@ export interface ModelCardProps {
   showRechargePrice?: boolean
   selectedGroup?: string
   perf?: ModelPerfBadgeData
-}
-
-function isFreeModel(model: PricingModel): boolean {
-  return model.quota_type === 0
-    ? model.model_ratio === 0
-    : (model.model_price ?? 0) === 0
 }
 
 export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
@@ -80,7 +81,7 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
   const isUnconfiguredTaskUsage = isUnconfiguredTaskUsageModel(props.model)
   const billingTime = useBillingTime(props.model.billing_expr)
   const currency = useSystemConfigStore((state) => state.config.currency)
-  const freeModel = isFreeModel(props.model)
+  const freeModel = isCatalogModelFree(props.model)
 
   const compareSelected = useCompareStore((state) =>
     state.selected.includes(props.model.model_name)
@@ -133,8 +134,18 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [props.model, dynamicPriceOptions, currency]
   )
+  const listRates = props.model.model_list_prices
+    ? getComparableModelListRates(props.model, dynamicSummary)
+    : {}
   let priceSummary: ReactNode
-  if (dynamicSummary) {
+  if (props.model.video_pricing?.tiers.length) {
+    priceSummary = (
+      <VideoCatalogPriceSummary
+        pricing={props.model.video_pricing}
+        options={dynamicPriceOptions}
+      />
+    )
+  } else if (dynamicSummary) {
     if (dynamicSummary.isSpecialExpression) {
       priceSummary = (
         <div className='col-span-full min-w-0'>
@@ -158,19 +169,19 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
                 i18n.language,
                 unitLabelKey ? t(unitLabelKey) : tokenUnitLabel
               )
-              let label: ReactNode = null
-              if (entry.labelKind !== 'schema') {
-                label = t(entry.shortLabel)
-              } else {
-                label = taskPriceLabel(
-                  entry.description,
-                  entry.shortLabel,
-                  i18n.language
-                )
-              }
+              const label =
+                entry.labelKind === 'schema'
+                  ? taskPriceLabel(
+                      entry.description,
+                      entry.shortLabel,
+                      i18n.language
+                    )
+                  : t(entry.shortLabel)
               return (
                 <div
                   key={entry.key}
+                  role='group'
+                  aria-label={label}
                   className={cn(
                     'flex min-w-0 flex-col gap-1',
                     dynamicSummary.isTaskUsage && 'col-span-full'
@@ -181,13 +192,17 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
                       {label}
                     </span>
                   )}
-                  <span className='flex flex-wrap items-baseline gap-x-1 font-mono text-sm font-semibold tabular-nums'>
-                    <span>{entry.formattedRange ?? entry.formatted}</span>
-                    <span className='text-muted-foreground text-xs font-normal whitespace-nowrap'>
-                      {' '}
-                      / {unitLabel}
-                    </span>
-                  </span>
+                  <CatalogPriceRate
+                    formatted={entry.formattedRange ?? entry.formatted}
+                    unit={unitLabel}
+                    className='font-mono'
+                    offer={dynamicModelListPriceComparison(
+                      props.model,
+                      listRates,
+                      entry,
+                      dynamicPriceOptions
+                    )}
+                  />
                 </div>
               )
             })}
@@ -233,7 +248,7 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
       </span>
     )
   } else if (isTokenBased) {
-    const prices: { type: PriceType; label: string }[] = [
+    const prices: { type: 'input' | 'output' | 'cache'; label: string }[] = [
       { type: 'input', label: t('Input') },
       { type: 'output', label: t('Output') },
       ...(props.model.cache_ratio != null
@@ -241,10 +256,15 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
         : []),
     ]
     priceSummary = prices.map((price) => (
-      <div key={price.type} className='flex min-w-0 flex-col gap-1'>
+      <div
+        key={price.type}
+        role='group'
+        aria-label={price.label}
+        className='flex min-w-0 flex-col gap-1'
+      >
         <span className='text-muted-foreground text-xs'>{price.label}</span>
-        <span className='font-mono text-sm font-semibold tabular-nums'>
-          {formatPrice(
+        <CatalogPriceRate
+          formatted={formatPrice(
             props.model,
             price.type,
             tokenUnit,
@@ -253,29 +273,41 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
             usdExchangeRate,
             props.selectedGroup
           )}
-          <span className='text-muted-foreground text-xs font-normal'>
-            {' '}
-            / {tokenUnitLabel}
-          </span>
-        </span>
+          unit={tokenUnitLabel}
+          className='font-mono'
+          offer={
+            price.type === 'cache'
+              ? undefined
+              : modelListPriceComparison(
+                  props.model,
+                  listRates,
+                  price.type,
+                  dynamicPriceOptions
+                )
+          }
+        />
       </div>
     ))
   } else {
     priceSummary = (
       <div className='col-span-full flex min-w-0 flex-col gap-1'>
-        <span className='font-mono text-sm font-semibold tabular-nums'>
-          {formatRequestPrice(
+        <CatalogPriceRate
+          formatted={formatRequestPrice(
             props.model,
             showRechargePrice,
             priceRate,
             usdExchangeRate,
             props.selectedGroup
           )}
-          <span className='text-muted-foreground text-xs font-normal'>
-            {' '}
-            / {t('request')}
-          </span>
-        </span>
+          unit={t('request')}
+          className='font-mono'
+          offer={modelListPriceComparison(
+            props.model,
+            listRates,
+            'request',
+            dynamicPriceOptions
+          )}
+        />
       </div>
     )
   }

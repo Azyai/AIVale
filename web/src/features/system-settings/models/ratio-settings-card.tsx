@@ -114,9 +114,16 @@ function createJsonStringField(
   })
 }
 
+const jsonObjectFieldOptions = {
+  predicate: (value: unknown) =>
+    typeof value === 'object' && value !== null && !Array.isArray(value),
+}
+
 const createModelSchema = (t: Translate) =>
   z.object({
     ModelPrice: createJsonStringField(t),
+    ModelListPrices: createJsonStringField(t, jsonObjectFieldOptions),
+    VideoPricing: createJsonStringField(t, jsonObjectFieldOptions),
     ModelRatio: createJsonStringField(t),
     CacheRatio: createJsonStringField(t),
     CreateCacheRatio: createJsonStringField(t),
@@ -190,6 +197,9 @@ export function RatioSettingsCard({
         ? {
             ...initialModelDefaults,
             ...pricingBaseline.options,
+            ModelListPrices: pricingBaseline.options.ModelListPrices ?? '{}',
+            VideoPricing:
+              pricingBaseline.options['billing_setting.video_pricing'] ?? '{}',
             BillingMode:
               pricingBaseline.options['billing_setting.billing_mode'],
             BillingExpr:
@@ -223,6 +233,8 @@ export function RatioSettingsCard({
 
   const modelNormalizedDefaults = useRef({
     ModelPrice: normalizeJsonString(modelDefaults.ModelPrice),
+    ModelListPrices: normalizeJsonString(modelDefaults.ModelListPrices),
+    VideoPricing: normalizeJsonString(modelDefaults.VideoPricing),
     ModelRatio: normalizeJsonString(modelDefaults.ModelRatio),
     CacheRatio: normalizeJsonString(modelDefaults.CacheRatio),
     CreateCacheRatio: normalizeJsonString(modelDefaults.CreateCacheRatio),
@@ -262,6 +274,8 @@ export function RatioSettingsCard({
     defaultValues: {
       ...modelDefaults,
       ModelPrice: formatJsonForTextarea(modelDefaults.ModelPrice),
+      ModelListPrices: formatJsonForTextarea(modelDefaults.ModelListPrices),
+      VideoPricing: formatJsonForTextarea(modelDefaults.VideoPricing),
       ModelRatio: formatJsonForTextarea(modelDefaults.ModelRatio),
       CacheRatio: formatJsonForTextarea(modelDefaults.CacheRatio),
       CreateCacheRatio: formatJsonForTextarea(modelDefaults.CreateCacheRatio),
@@ -296,6 +310,8 @@ export function RatioSettingsCard({
   useEffect(() => {
     modelNormalizedDefaults.current = {
       ModelPrice: normalizeJsonString(modelDefaults.ModelPrice),
+      ModelListPrices: normalizeJsonString(modelDefaults.ModelListPrices),
+      VideoPricing: normalizeJsonString(modelDefaults.VideoPricing),
       ModelRatio: normalizeJsonString(modelDefaults.ModelRatio),
       CacheRatio: normalizeJsonString(modelDefaults.CacheRatio),
       CreateCacheRatio: normalizeJsonString(modelDefaults.CreateCacheRatio),
@@ -315,6 +331,8 @@ export function RatioSettingsCard({
     modelForm.reset({
       ...modelDefaults,
       ModelPrice: formatJsonForTextarea(modelDefaults.ModelPrice),
+      ModelListPrices: formatJsonForTextarea(modelDefaults.ModelListPrices),
+      VideoPricing: formatJsonForTextarea(modelDefaults.VideoPricing),
       ModelRatio: formatJsonForTextarea(modelDefaults.ModelRatio),
       CacheRatio: formatJsonForTextarea(modelDefaults.CacheRatio),
       CreateCacheRatio: formatJsonForTextarea(modelDefaults.CreateCacheRatio),
@@ -361,6 +379,8 @@ export function RatioSettingsCard({
     async (values: ModelFormValues) => {
       const normalized = {
         ModelPrice: normalizeJsonString(values.ModelPrice),
+        ModelListPrices: normalizeJsonString(values.ModelListPrices),
+        VideoPricing: normalizeJsonString(values.VideoPricing),
         ModelRatio: normalizeJsonString(values.ModelRatio),
         CacheRatio: normalizeJsonString(values.CacheRatio),
         CreateCacheRatio: normalizeJsonString(values.CreateCacheRatio),

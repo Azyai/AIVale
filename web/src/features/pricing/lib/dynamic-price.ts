@@ -133,7 +133,9 @@ export function getDynamicPriceUnitLabelKey(
 
 const PRIMARY_DYNAMIC_FIELDS = new Set(['inputPrice', 'outputPrice'])
 
-function isTaskPricingTier(tier: DynamicPricingTier): tier is ParsedTaskTier {
+export function isTaskPricingTier(
+  tier: DynamicPricingTier
+): tier is ParsedTaskTier {
   return (
     Object.hasOwn(tier, 'unitPrices') &&
     typeof (tier as ParsedTaskTier).unitPrices === 'object'
@@ -245,6 +247,21 @@ export function formatTaskUsageUnitPrice(
   })
 }
 
+export function getSchemaAwarePricingTiers(
+  billingExpr: string,
+  schema?: BillingUsageSchema
+): DynamicPricingTier[] {
+  const ordinaryTiers = parseTiersFromExpr(billingExpr)
+  if (
+    !schema ||
+    (ordinaryTiers.length > 0 &&
+      ordinaryTiers.every((tier) => tier.billingUnit === 'request'))
+  ) {
+    return ordinaryTiers
+  }
+  return getTaskPricingDisplayTiers(billingExpr, schema)
+}
+
 export function getDynamicPricingTiers(
   model: PricingModel
 ): DynamicPricingTier[] {
@@ -257,10 +274,10 @@ export function getDynamicPricingTiers(
   const { billingExpr } = splitBillingExprAndRequestRules(
     model.billing_expr || ''
   )
-  if (isTaskUsagePricingModel(model)) {
-    return getTaskPricingDisplayTiers(billingExpr, model.billing_usage_schema)
-  }
-  return parseTiersFromExpr(billingExpr)
+  return getSchemaAwarePricingTiers(
+    billingExpr,
+    isTaskUsagePricingModel(model) ? model.billing_usage_schema : undefined
+  )
 }
 
 export function hasDynamicRequestRules(model: PricingModel): boolean {
@@ -460,6 +477,7 @@ export function getDynamicPricingSummary(
     const primary = entries.filter(
       (entry) =>
         (entry.unit !== 'request' && entry.unit !== 'image') ||
+        entry.field === 'fixedPrice' ||
         entry.field === 'modelPrice'
     )
     primary.sort(
@@ -481,7 +499,8 @@ export function getDynamicPricingSummary(
       secondaryEntries: entries.filter(
         (entry) =>
           (entry.unit === 'request' || entry.unit === 'image') &&
-          entry.field !== 'modelPrice'
+          entry.field !== 'modelPrice' &&
+          entry.field !== 'fixedPrice'
       ),
       isTaskUsage: true,
       providerCount: variants.length >= 2 ? variants.length : undefined,
@@ -495,7 +514,12 @@ export function getDynamicPricingSummary(
   if (!isDynamicPricingModel(model)) return null
 
   const tiers = getDynamicPricingTiers(model)
-  const isTaskUsage = isTaskUsagePricingModel(model)
+  const fixedRequestTiers =
+    tiers.length > 0 &&
+    tiers.every(
+      (tier) => !isTaskPricingTier(tier) && tier.billingUnit === 'request'
+    )
+  const isTaskUsage = isTaskUsagePricingModel(model) && !fixedRequestTiers
   const baseExpression = splitBillingExprAndRequestRules(
     model.billing_expr || ''
   ).billingExpr
@@ -525,6 +549,29 @@ export function getDynamicPricingSummary(
         ...getDynamicPriceEntries(requestTier, options),
       ]
     }
+    const fixedTiers = summaryTiers.filter(
+      (item): item is ParsedTier =>
+        !isTaskPricingTier(item) && item.billingUnit === 'request'
+    )
+    entries = entries.map((entry) => {
+      if (entry.field !== 'fixedPrice') return entry
+      const alternatives = fixedTiers.flatMap((item) =>
+        !!item.imageCount === (entry.unit === 'image') &&
+        item.fixedPrice !== undefined
+          ? [item.fixedPrice]
+          : []
+      )
+      const minValue = Math.min(entry.value, ...alternatives)
+      const maxValue = Math.max(entry.value, ...alternatives)
+      if (minValue === maxValue) return entry
+      const format = (price: number) => formatTaskUsageUnitPrice(price, options)
+      return {
+        ...entry,
+        minValue,
+        maxValue,
+        formattedRange: `${format(minValue)} – ${format(maxValue)}`,
+      }
+    })
   }
   if (isTaskUsage) {
     const priceRanges = new Map<string, { min: number; max: number }>()

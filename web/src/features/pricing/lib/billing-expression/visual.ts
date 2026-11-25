@@ -48,7 +48,7 @@ export type VisualPricingNode =
       kind: 'tier'
       label: string
       prices: VisualPrice[]
-      billingUnit: 'token' | 'request'
+      billingUnit: 'token' | 'request' | 'image'
       fixedPrice: string
     })
   | (Origin & {
@@ -84,6 +84,62 @@ export function createEmptyVisualCondition(): VisualComparison {
     timezone: 'Asia/Shanghai',
     operator: '>=',
     value: '',
+  }
+}
+
+export function readVisualDailyPeriod(node: VisualCondition) {
+  if (node.kind !== 'all' && node.kind !== 'any') return null
+  if (node.children.length !== 2) return null
+  const [start, end] = node.children
+  if (
+    start.kind !== 'comparison' ||
+    start.probe !== 'hour' ||
+    start.operator !== '>=' ||
+    end.kind !== 'comparison' ||
+    end.probe !== 'hour' ||
+    end.operator !== '<' ||
+    start.timezone !== end.timezone
+  ) {
+    return null
+  }
+  if (
+    node.origin &&
+    (Number(start.value) === Number(end.value) ||
+      (node.kind === 'any') !== Number(start.value) > Number(end.value))
+  ) {
+    return null
+  }
+  return { start, end }
+}
+
+export function createVisualDailyPeriod(
+  timezone: string,
+  start: string,
+  end: string,
+  current?: VisualCondition
+): VisualCondition {
+  const period = current && readVisualDailyPeriod(current)
+  return {
+    id: current?.id ?? visualNodeId(),
+    kind: Number(start) > Number(end) ? 'any' : 'all',
+    children: [
+      {
+        id: period?.start.id ?? visualNodeId(),
+        kind: 'comparison',
+        probe: 'hour',
+        operator: '>=',
+        timezone,
+        value: start,
+      },
+      {
+        id: period?.end.id ?? visualNodeId(),
+        kind: 'comparison',
+        probe: 'hour',
+        operator: '<',
+        timezone,
+        value: end,
+      },
+    ],
   }
 }
 
@@ -136,6 +192,17 @@ function readVisualCondition(node: ExpressionNode): VisualCondition | null {
   }
 }
 
+function imagePriceTier(node: ExpressionNode): ExpressionNode | null {
+  if (node.kind !== 'binary' || node.operator !== '*') return null
+  if (node.right.kind === 'variable' && node.right.name === 'image_count') {
+    return node.left
+  }
+  if (node.left.kind === 'variable' && node.left.name === 'image_count') {
+    return node.right
+  }
+  return null
+}
+
 function readVisualPricing(node: ExpressionNode): VisualPricingNode | null {
   const identity = { id: `pricing-${node.start}-${node.end}`, origin: node }
   if (node.kind === 'conditional') {
@@ -144,6 +211,13 @@ function readVisualPricing(node: ExpressionNode): VisualPricingNode | null {
     const no = readVisualPricing(node.no)
     return condition && yes && no
       ? { ...identity, kind: 'branch', condition, yes, no }
+      : null
+  }
+  const imageTier = imagePriceTier(node)
+  if (imageTier) {
+    const tier = readVisualPricing(imageTier)
+    return tier?.kind === 'tier' && tier.billingUnit === 'request'
+      ? { ...tier, ...identity, billingUnit: 'image' }
       : null
   }
   if (
@@ -256,6 +330,13 @@ function writeVisualCondition(
     return `!(${child})`
   }
   if (node.kind === 'all' || node.kind === 'any') {
+    const period = readVisualDailyPeriod(node)
+    if (period && Number(period.start.value) === Number(period.end.value)) {
+      issues.push({
+        id: node.id,
+        message: 'Choose different start and end hours.',
+      })
+    }
     if (node.children.length === 0) {
       issues.push({
         id: node.id,
@@ -306,7 +387,7 @@ function writeVisualCondition(
       try {
         if (!node.timezone.trim()) throw new Error('Empty timezone')
         new Intl.DateTimeFormat('en', {
-          timeZone: node.timezone.trim(),
+          timeZone: node.timezone,
         }).format(0)
       } catch {
         issues.push({ id: node.id, message: 'Choose a valid IANA timezone.' })
@@ -370,7 +451,7 @@ function writeVisualPricing(
     }
     return `(${condition}) ? (${yes}) : (${no})`
   }
-  if (node.billingUnit === 'request') {
+  if (node.billingUnit === 'request' || node.billingUnit === 'image') {
     const value = parseNonNegativeNumber(node.fixedPrice)
     if (value === null || !Number.isFinite(value * 1_000_000)) {
       issues.push({
@@ -378,7 +459,9 @@ function writeVisualPricing(
         message: 'Enter a finite, non-negative price.',
       })
     }
-    const origin = node.origin
+    const imageTier = node.origin && imagePriceTier(node.origin)
+    const origin = imageTier || node.origin
+    let tierExpression = `tier(${JSON.stringify(node.label)}, fixed(${node.fixedPrice}))`
     if (origin?.kind === 'call' && origin.name === 'tier') {
       const label = origin.args[0]
       const labelText =
@@ -399,12 +482,18 @@ function writeVisualPricing(
             : node.fixedPrice
         priceText = patchSource(source, price, [{ node: amount, text }])
       }
-      return patchSource(source, origin, [
+      tierExpression = patchSource(source, origin, [
         { node: label, text: labelText },
         { node: price, text: priceText },
       ])
     }
-    return `tier(${JSON.stringify(node.label)}, fixed(${node.fixedPrice}))`
+    if (node.billingUnit === 'request') return tierExpression
+    if (node.origin && imageTier) {
+      return patchSource(source, node.origin, [
+        { node: imageTier, text: tierExpression },
+      ])
+    }
+    return `(${tierExpression} * image_count)`
   }
   if (node.prices.length === 0) {
     issues.push({

@@ -34,6 +34,7 @@ import { ROLE } from '@/lib/roles'
 import { createServerError } from '@/lib/server-error-message'
 import { useAuthStore } from '@/stores/auth-store'
 
+import { modelListPricesEqual } from './list-prices'
 import {
   PRICING_KEYS,
   pricingValuesByModel,
@@ -187,11 +188,18 @@ export function buildPricingChanges(
   for (const name of new Set([...previous.keys(), ...next.keys()])) {
     const oldValues = previous.get(name) ?? {}
     const newValues = next.get(name) ?? {}
-    const dirty = PRICING_KEYS.filter((key) =>
-      key === 'billing_setting.plugin_billing_expr'
-        ? !pluginExpressionsEqual(oldValues[key], newValues[key])
-        : oldValues[key] !== newValues[key]
-    )
+    const dirty = PRICING_KEYS.filter((key) => {
+      if (key === 'billing_setting.plugin_billing_expr') {
+        return !pluginExpressionsEqual(oldValues[key], newValues[key])
+      }
+      if (key === 'ModelListPrices') {
+        return !modelListPricesEqual(oldValues[key], newValues[key])
+      }
+      if (key === 'billing_setting.video_pricing') {
+        return JSON.stringify(oldValues[key]) !== JSON.stringify(newValues[key])
+      }
+      return oldValues[key] !== newValues[key]
+    })
     if (!dirty.length) continue
     const entry = entries.get(name)
     const pricing = { ...entry?.configured }

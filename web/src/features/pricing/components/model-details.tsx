@@ -80,6 +80,11 @@ import {
   type DynamicPriceEntry,
 } from '../lib/dynamic-price'
 import { parseTags } from '../lib/filters'
+import {
+  dynamicModelListPriceComparison,
+  getComparableModelListRates,
+  modelListPriceComparison,
+} from '../lib/model-discount'
 import { getAvailableGroups, isTokenBasedModel } from '../lib/model-helpers'
 import { withPluginPricing } from '../lib/plugin-pricing'
 import { formatFixedPrice, formatGroupPrice } from '../lib/price'
@@ -102,10 +107,12 @@ import type {
   PricingModel,
   TokenUnit,
 } from '../types'
+import { CatalogPriceDiscount } from './catalog-price-discount'
 import { DynamicPricingBreakdown } from './dynamic-pricing-breakdown'
 import { ModelBillingModeBadge } from './model-billing-mode-badge'
 import { ModelDetailsApi } from './model-details-api'
 import { ModelDetailsPerformance } from './model-details-performance'
+import { VideoCatalogPriceTable } from './video-catalog-pricing'
 
 const aitokenProduct = PRODUCTS.find((product) => product.id === 'aitoken')
 
@@ -677,8 +684,12 @@ function PriceSection(props: {
       currency,
     ]
   )
+  const listOptions = { ...props, groupRatioMultiplier: 1 }
+  const listRates = props.model.model_list_prices
+    ? getComparableModelListRates(props.model, dynamicSummary)
+    : {}
 
-  const primaryPriceTypes: { label: string; type: PriceType }[] = [
+  const primaryPriceTypes: { label: string; type: 'input' | 'output' }[] = [
     { label: t('Input'), type: 'input' },
     { label: t('Output'), type: 'output' },
   ]
@@ -789,6 +800,15 @@ function PriceSection(props: {
                       / {unitLabel}
                     </span>
                   </div>
+                  <CatalogPriceDiscount
+                    showOriginalLabel
+                    offer={dynamicModelListPriceComparison(
+                      props.model,
+                      listRates,
+                      entry,
+                      listOptions
+                    )}
+                  />
                 </div>
               )
             })}
@@ -847,20 +867,31 @@ function PriceSection(props: {
     return (
       <section>
         <SectionTitle>{t('Base Price')}</SectionTitle>
-        <div className='flex items-baseline justify-between'>
+        <div className='flex items-baseline justify-between gap-3'>
           <span className='text-muted-foreground text-sm'>
             {t('Per request')}
           </span>
-          <span className='text-foreground font-mono text-sm font-semibold tabular-nums'>
-            {formatFixedPrice(
-              props.model,
-              baseGroupKey,
-              props.showRechargePrice,
-              props.priceRate,
-              props.usdExchangeRate,
-              baseGroupRatioMap
-            )}
-          </span>
+          <div className='flex min-w-0 flex-col items-end gap-1'>
+            <span className='text-foreground font-mono text-sm font-semibold tabular-nums'>
+              {formatFixedPrice(
+                props.model,
+                baseGroupKey,
+                props.showRechargePrice,
+                props.priceRate,
+                props.usdExchangeRate,
+                baseGroupRatioMap
+              )}
+            </span>
+            <CatalogPriceDiscount
+              showOriginalLabel
+              offer={modelListPriceComparison(
+                props.model,
+                listRates,
+                'request',
+                listOptions
+              )}
+            />
+          </div>
         </div>
       </section>
     )
@@ -895,6 +926,15 @@ function PriceSection(props: {
             <div className='text-foreground mt-1 font-mono text-base font-semibold tabular-nums'>
               {renderPrice(item.type)}
             </div>
+            <CatalogPriceDiscount
+              showOriginalLabel
+              offer={modelListPriceComparison(
+                props.model,
+                listRates,
+                item.type,
+                listOptions
+              )}
+            />
           </div>
         ))}
       </div>
@@ -1114,12 +1154,7 @@ function ProviderGroupPricingSection(
   )
 
   if (isDynamicPricingModel(props.model)) {
-    const dynamicTiers = props.model.billing_usage_schema
-      ? getTaskPricingDisplayTiers(
-          props.model.billing_expr,
-          props.model.billing_usage_schema
-        )
-      : getDynamicPricingTiers(props.model)
+    const dynamicTiers = getDynamicPricingTiers(props.model)
     const hasRequestPrice = dynamicTiers.some(
       (tier) => !('unitPrices' in tier) && tier.billingUnit === 'request'
     )
@@ -1516,36 +1551,50 @@ export function ModelDetailsContent(props: ModelDetailsContentProps) {
 
           <section className='bg-card/60 space-y-5 rounded-xl border p-4 shadow-sm'>
             <SectionTitle>{t('Pricing')}</SectionTitle>
-            {showBasePrices && (
-              <PriceSection
-                model={props.model}
-                priceRate={props.priceRate}
-                usdExchangeRate={props.usdExchangeRate}
-                tokenUnit={props.tokenUnit}
-                showRechargePrice={showRechargePrice}
-              />
-            )}
-            {isDynamic && !simpleTaskPricing && (
-              <DynamicPricingBreakdown
-                billingExpr={props.model.billing_expr}
-                usageSchema={props.model.billing_usage_schema}
-                taskPriceOptions={{
-                  showRechargePrice,
+            {props.model.video_pricing?.tiers.length ? (
+              <VideoCatalogPriceTable
+                pricing={props.model.video_pricing}
+                options={{
+                  tokenUnit: props.tokenUnit,
                   priceRate: props.priceRate,
                   usdExchangeRate: props.usdExchangeRate,
+                  showRechargePrice,
                 }}
               />
+            ) : (
+              <>
+                {showBasePrices && (
+                  <PriceSection
+                    model={props.model}
+                    priceRate={props.priceRate}
+                    usdExchangeRate={props.usdExchangeRate}
+                    tokenUnit={props.tokenUnit}
+                    showRechargePrice={showRechargePrice}
+                  />
+                )}
+                {isDynamic && !simpleTaskPricing && (
+                  <DynamicPricingBreakdown
+                    billingExpr={props.model.billing_expr}
+                    usageSchema={props.model.billing_usage_schema}
+                    taskPriceOptions={{
+                      showRechargePrice,
+                      priceRate: props.priceRate,
+                      usdExchangeRate: props.usdExchangeRate,
+                    }}
+                  />
+                )}
+                <GroupPricingSection
+                  model={props.model}
+                  groupRatio={props.groupRatio}
+                  usableGroup={props.usableGroup}
+                  autoGroups={props.autoGroups}
+                  priceRate={props.priceRate}
+                  usdExchangeRate={props.usdExchangeRate}
+                  tokenUnit={props.tokenUnit}
+                  showRechargePrice={showRechargePrice}
+                />
+              </>
             )}
-            <GroupPricingSection
-              model={props.model}
-              groupRatio={props.groupRatio}
-              usableGroup={props.usableGroup}
-              autoGroups={props.autoGroups}
-              priceRate={props.priceRate}
-              usdExchangeRate={props.usdExchangeRate}
-              tokenUnit={props.tokenUnit}
-              showRechargePrice={showRechargePrice}
-            />
           </section>
 
           <ModelBackendDetailsSection model={props.model} />

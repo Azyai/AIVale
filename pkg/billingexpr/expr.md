@@ -38,6 +38,9 @@ Powered by [expr-lang/expr](https://github.com/expr-lang/expr). Expressions are 
 | `img` | 图片输入 token 数 |
 | `img_cr` | 图片缓存读取 token 数；只有表达式显式引用且上游提供有效缓存模态明细时才单独拆分 |
 | `ai` | 音频输入 token 数 |
+| `ai_cr` | 音频缓存读取 token 数 |
+| `vi` | 视频输入 token 数 |
+| `vi_cr` | 视频缓存读取 token 数 |
 
 **输出侧变量：**
 
@@ -46,6 +49,7 @@ Powered by [expr-lang/expr](https://github.com/expr-lang/expr). Expressions are 
 | `c` | 输出 token 数。**自动排除**表达式中单独计价的子类别（见下方说明） |
 | `img_o` | 图片输出 token 数 |
 | `ao` | 音频输出 token 数 |
+| `vo` | 视频输出 token 数 |
 
 #### `p` 和 `c` 的自动排除机制
 
@@ -93,6 +97,19 @@ Anthropic 的独立缓存计数语义不采用这一 OpenAI 图片拆分。
 求值失败回退预扣时不伪造实际用量；固定价格和未引用 `img_cr` 的表达式不新增这些字段。
 文本/图片日志的 `cache_tokens` 继续保留上游缓存总量。Images 的 `output_tokens` 是图片输出，
 内置图片价格使用 `c`，无需上游额外报告 `output_tokens_details.image_tokens`。
+
+#### 音频缓存与视频 Token
+
+Gemini 原生用量的 `promptTokensDetails` 和 `toolUsePromptTokensDetails` 可报告视频输入，
+`candidatesTokensDetails` 可报告视频输出，`cacheTokensDetails` 可报告音频和视频缓存命中。
+OpenAI 兼容 HTTP 接口可选地返回 `video_tokens` 和 `cached_tokens_details.audio_tokens`
+等明细。实际支持哪些字段取决于上游模型和接口。Realtime WebSocket 仍沿用原结算行为。
+现有预扣只使用估计输入 `p` 和 `len`，这些细分变量由上游计量后参与结算。
+
+显式计价的 `ai_cr`、`vi_cr` 从对应输入和缓存命中总量中拆出。配置视频输入和通用缓存价时，
+有完整缓存明细或明确的视频缓存量才能拆视频输入。音频输入和音频缓存共同使用独立价格时同理。
+明细缺失且存在未知重叠时沿用通用输入和缓存计费。
+无可靠的视频输出数量时继续使用输出总量。视频生成任务的按秒、按次及厂商任务 Token 另由任务计费处理。
 
 ### 旧定价转换
 

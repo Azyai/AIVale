@@ -40,6 +40,8 @@ const defaultBillingSettings: BillingSettings = {
   DisplayInCurrencyEnabled: true,
   DisplayTokenStatEnabled: true,
   ModelPrice: '',
+  ModelListPrices: '{}',
+  'billing_setting.video_pricing': '{}',
   ModelRatio: '',
   CacheRatio: '',
   CreateCacheRatio: '',

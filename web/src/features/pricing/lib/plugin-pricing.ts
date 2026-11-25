@@ -44,7 +44,9 @@ export function taskExpressionCompatible(
   if (!expression.trim()) return false
   const compiled = compileBillingExpression(expression)
   if (compiled.status !== 'ready') return undefined
-  let compatible = !compiled.functions.has('fixed')
+  let compatible =
+    !compiled.variables.has('image_count') ||
+    schema.image_count?.type === 'number'
   visitExpression(compiled.ast, (node) => {
     if (node.kind !== 'call' || node.name !== 'u') return
     const key = node.args[0]

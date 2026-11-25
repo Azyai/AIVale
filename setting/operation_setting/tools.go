@@ -19,10 +19,11 @@ import (
 // Key format:
 //   - "tool_name"              → default price for all models
 //   - "tool_name:model_prefix*" → override for models matching the prefix
+//   - "tool_name:=model_name"   → override for one exact model name
 //
 // Effective index: hardcoded defaults → hardcoded model overrides → valid
-// operator values. Lookup uses the longest model prefix before the tool
-// default, and a matched numeric zero is terminal.
+// operator values. Lookup uses exact model names first, then the longest model
+// prefix, then the tool default. A matched numeric zero is terminal.
 //
 // Built-in keys are written in the vendor's list currency.
 // ---------------------------------------------------------------------------
@@ -133,6 +134,7 @@ type prefixEntry struct {
 type toolPriceIndex struct {
 	defaults map[string]float64
 	prefixes map[string][]prefixEntry
+	exact    map[string]map[string]float64
 }
 
 var currentIndex atomic.Pointer[toolPriceIndex]
@@ -214,6 +216,7 @@ func RebuildToolPriceIndex() {
 	idx := &toolPriceIndex{
 		defaults: make(map[string]float64),
 		prefixes: make(map[string][]prefixEntry),
+		exact:    make(map[string]map[string]float64),
 	}
 
 	for key, price := range merged {
@@ -224,6 +227,13 @@ func RebuildToolPriceIndex() {
 		}
 		toolName := before
 		modelPart := after
+		if modelName, exact := strings.CutPrefix(modelPart, "="); exact && modelName != "" {
+			if idx.exact[toolName] == nil {
+				idx.exact[toolName] = make(map[string]float64)
+			}
+			idx.exact[toolName][modelName] = price
+			continue
+		}
 		prefix := strings.TrimSuffix(modelPart, "*")
 		idx.prefixes[toolName] = append(idx.prefixes[toolName], prefixEntry{prefix: prefix, price: price})
 	}
@@ -243,7 +253,7 @@ func RebuildToolPriceIndex() {
 }
 
 // GetToolPriceForModel returns the price ($/1K calls) for a tool given a model name.
-// Lookup: longest prefix match → tool default → 0.
+// Lookup: exact match → longest prefix match → tool default → 0.
 func GetToolPriceForModel(toolName, modelName string) float64 {
 	idx := currentIndex.Load()
 	if idx == nil {
@@ -254,6 +264,13 @@ func GetToolPriceForModel(toolName, modelName string) float64 {
 		}
 	}
 
+	if price, ok := idx.exact[toolName][modelName]; ok {
+		return price
+	}
+	return idx.inheritedPrice(toolName, modelName)
+}
+
+func (idx *toolPriceIndex) inheritedPrice(toolName, modelName string) float64 {
 	if entries, ok := idx.prefixes[toolName]; ok && modelName != "" {
 		for _, e := range entries {
 			if strings.HasPrefix(modelName, e.prefix) {
@@ -266,6 +283,36 @@ func GetToolPriceForModel(toolName, modelName string) float64 {
 		return p
 	}
 	return 0
+}
+
+type ModelToolPrice struct {
+	Tool           string   `json:"tool"`
+	InheritedPrice float64  `json:"inherited_price"`
+	ModelPrice     *float64 `json:"model_price,omitempty"`
+}
+
+func ModelToolPrices(modelName string) []ModelToolPrice {
+	idx := currentIndex.Load()
+	keys := make(map[string]struct{}, len(idx.defaults)+len(idx.prefixes)+len(idx.exact))
+	for tool := range idx.defaults {
+		keys[tool] = struct{}{}
+	}
+	for tool := range idx.prefixes {
+		keys[tool] = struct{}{}
+	}
+	for tool := range idx.exact {
+		keys[tool] = struct{}{}
+	}
+	prices := make([]ModelToolPrice, 0, len(keys))
+	for tool := range keys {
+		item := ModelToolPrice{Tool: tool, InheritedPrice: idx.inheritedPrice(tool, modelName)}
+		if price, exists := idx.exact[tool][modelName]; exists {
+			item.ModelPrice = &price
+		}
+		prices = append(prices, item)
+	}
+	sort.Slice(prices, func(i, j int) bool { return prices[i].Tool < prices[j].Tool })
+	return prices
 }
 
 // GetToolPrice is a convenience wrapper when no model name is needed.

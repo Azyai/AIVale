@@ -30,10 +30,18 @@ import {
   getDynamicPricingSummary,
   isUnconfiguredTaskUsageModel,
 } from '../lib/dynamic-price'
+import {
+  dynamicModelListPriceComparison,
+  getComparableModelListRates,
+  modelListPriceComparison,
+  type CatalogPriceComparison,
+} from '../lib/model-discount'
 import { isTokenBasedModel } from '../lib/model-helpers'
 import { formatPrice, formatRequestPrice } from '../lib/price'
 import { taskUsageUnitLabel } from '../lib/task-price-display'
 import type { PricingModel, TokenUnit } from '../types'
+import { CatalogPriceDiscount } from './catalog-price-discount'
+import { VideoCatalogPriceSummary } from './video-catalog-pricing'
 
 export type ModelPriceCellOptions = {
   tokenUnit?: TokenUnit
@@ -83,7 +91,31 @@ export function ModelPriceCell(props: {
       currency,
     ]
   )
-  let metrics: Array<{ label: string; value: string }>
+  const displayOptions = {
+    ...options,
+    tokenUnit,
+    showCurrencySymbol: false,
+    groupRatioMultiplier: getDynamicDisplayGroupRatio(
+      props.model,
+      options.selectedGroup
+    ),
+  }
+  if (props.model.video_pricing?.tiers.length) {
+    return (
+      <VideoCatalogPriceSummary
+        pricing={props.model.video_pricing}
+        options={{ ...displayOptions, showCurrencySymbol: true }}
+      />
+    )
+  }
+  const listRates = props.model.model_list_prices
+    ? getComparableModelListRates(props.model, dynamic)
+    : {}
+  let metrics: Array<{
+    label: string
+    value: string
+    offer?: CatalogPriceComparison
+  }>
   const providerCaption = dynamic?.providerCount
     ? t('{{count}} providers', { count: dynamic.providerCount })
     : ''
@@ -139,6 +171,12 @@ export function ModelPriceCell(props: {
               ? entry.shortLabel
               : t(entry.shortLabel),
           value: `${entry.formattedRange ?? entry.formatted}${suffix}`,
+          offer: dynamicModelListPriceComparison(
+            props.model,
+            listRates,
+            entry,
+            displayOptions
+          ),
         }
       })
     if (metrics.length === 0) {
@@ -191,6 +229,12 @@ export function ModelPriceCell(props: {
       metrics = [
         {
           label: t('Input'),
+          offer: modelListPriceComparison(
+            props.model,
+            listRates,
+            'input',
+            displayOptions
+          ),
           value: formatPrice(
             props.model,
             'input',
@@ -204,6 +248,12 @@ export function ModelPriceCell(props: {
         },
         {
           label: t('Output'),
+          offer: modelListPriceComparison(
+            props.model,
+            listRates,
+            'output',
+            displayOptions
+          ),
           value: formatPrice(
             props.model,
             'output',
@@ -220,6 +270,12 @@ export function ModelPriceCell(props: {
       metrics = [
         {
           label: t('Per-request'),
+          offer: modelListPriceComparison(
+            props.model,
+            listRates,
+            'request',
+            displayOptions
+          ),
           value: formatRequestPrice(
             props.model,
             options.showRechargePrice,
@@ -255,6 +311,11 @@ export function ModelPriceCell(props: {
             >
               {metric.value}
             </span>
+            {metric.offer && (
+              <span className='basis-full'>
+                <CatalogPriceDiscount offer={metric.offer} showOriginalLabel />
+              </span>
+            )}
           </span>
         ))}
       </span>

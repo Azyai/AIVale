@@ -23,6 +23,7 @@ import {
   USD_PRICING_CURRENCY,
   type PricingCurrency,
 } from '@/features/model-pricing/currency'
+import type { ModelListPrices } from '@/features/model-pricing/list-prices'
 import type {
   CacheWriteMode,
   LegacyBillingDetails,
@@ -60,6 +61,10 @@ export type LaneKey =
   | 'audioOutput'
 
 export type ModelRatioData = {
+  videoPricing?:
+    | import('@/features/model-pricing/video-pricing').VideoPricingConfig
+    | null
+  listPrices?: ModelListPrices
   pluginBillingExpr?: Record<string, string>
   name: string
   price?: string

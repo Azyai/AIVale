@@ -34,10 +34,12 @@ import { requireServerSuccess } from '@/lib/server-error-message'
 import { cn } from '@/lib/utils'
 
 import { DEFAULT_TOKEN_UNIT } from '../constants'
+import { getCatalogBillingTypes } from '../lib/billing-mode'
 import { parseTags } from '../lib/filters'
 import { formatPrice } from '../lib/price'
-import { getModelPriceDisplay } from '../lib/price-pair'
+import { getModelPriceDisplay, type ModelPriceValue } from '../lib/price-pair'
 import type { PricingModel, TokenUnit } from '../types'
+import { CatalogPriceDiscount } from './catalog-price-discount'
 import { ModelBillingModeBadge } from './model-billing-mode-badge'
 
 export interface CompareDialogProps {
@@ -54,6 +56,25 @@ type CompareRow = {
   key: string
   label: string
   render: (model: PricingModel) => ReactNode
+}
+
+function ComparedPrice(props: { price?: ModelPriceValue; showUnit?: boolean }) {
+  if (!props.price) {
+    return <span className='text-muted-foreground text-sm'>—</span>
+  }
+  return (
+    <span className='flex min-w-0 flex-col gap-1'>
+      <span className='text-sm font-semibold tabular-nums'>
+        {props.price.formatted}
+        {props.showUnit && (
+          <span className='text-muted-foreground ms-1 text-xs font-normal'>
+            / {props.price.unit}
+          </span>
+        )}
+      </span>
+      <CatalogPriceDiscount offer={props.price.offer} />
+    </span>
+  )
 }
 
 export function CompareDialog(props: CompareDialogProps) {
@@ -118,42 +139,22 @@ export function CompareDialog(props: CompareDialogProps) {
       {
         key: 'input',
         label: t('Input Price'),
-        render: (model) => {
-          const input = priceDisplay(model).input
-          return input ? (
-            <span className='font-mono text-sm font-semibold tabular-nums'>
-              {input.formatted}
-              <span className='text-muted-foreground ml-1 text-xs font-normal'>
-                / {input.unit}
-              </span>
-            </span>
-          ) : (
-            <span className='text-muted-foreground text-sm'>—</span>
-          )
-        },
+        render: (model) => (
+          <ComparedPrice price={priceDisplay(model).input} showUnit />
+        ),
       },
       {
         key: 'output',
         label: t('Output Price'),
-        render: (model) => {
-          const output = priceDisplay(model).output
-          return output ? (
-            <span className='font-mono text-sm font-semibold tabular-nums'>
-              {output.formatted}
-              <span className='text-muted-foreground ml-1 text-xs font-normal'>
-                / {output.unit}
-              </span>
-            </span>
-          ) : (
-            <span className='text-muted-foreground text-sm'>—</span>
-          )
-        },
+        render: (model) => (
+          <ComparedPrice price={priceDisplay(model).output} showUnit />
+        ),
       },
       {
         key: 'cache',
         label: t('Cached Price'),
         render: (model) =>
-          model.quota_type === 0 && model.cache_ratio != null ? (
+          getCatalogBillingTypes(model).token && model.cache_ratio != null ? (
             <span className='font-mono text-sm font-semibold tabular-nums'>
               {formatPrice(
                 model,
@@ -174,17 +175,21 @@ export function CompareDialog(props: CompareDialogProps) {
       {
         key: 'request_price',
         label: t('Price per Request'),
-        render: (model) => {
-          const request = priceDisplay(model).request
-          return request ? (
-            <span className='font-mono text-sm font-semibold tabular-nums'>
-              {request.formatted}
-            </span>
-          ) : (
-            <span className='text-muted-foreground text-sm'>—</span>
-          )
-        },
+        render: (model) => (
+          <ComparedPrice price={priceDisplay(model).request} />
+        ),
       },
+      ...(props.models.some((model) => priceDisplay(model).image)
+        ? [
+            {
+              key: 'image_price',
+              label: t('Price per image'),
+              render: (model: PricingModel) => (
+                <ComparedPrice price={priceDisplay(model).image} />
+              ),
+            },
+          ]
+        : []),
       {
         key: 'groups',
         label: t('Groups'),
@@ -242,6 +247,7 @@ export function CompareDialog(props: CompareDialogProps) {
       t,
       tokenUnit,
       perfMap,
+      props.models,
       props.priceRate,
       props.usdExchangeRate,
       props.showRechargePrice,

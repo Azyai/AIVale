@@ -229,6 +229,10 @@ func usageFromResponsesUsage(src *dto.Usage, createBillingSnapshot bool) *dto.Us
 		usage.CompletionTokenDetails.AudioTokens = src.CompletionTokenDetails.AudioTokens
 		usage.CompletionTokenDetails.ImageTokens = src.CompletionTokenDetails.ImageTokens
 	}
+	usage.CompletionTokenDetails.VideoTokens = src.CompletionTokenDetails.VideoTokens
+	if usage.CompletionTokenDetails.VideoTokens == 0 && src.OutputTokensDetails != nil {
+		usage.CompletionTokenDetails.VideoTokens = src.OutputTokensDetails.VideoTokens
+	}
 	usage.ClaudeCacheCreation5mTokens = src.ClaudeCacheCreation5mTokens
 	usage.ClaudeCacheCreation1hTokens = src.ClaudeCacheCreation1hTokens
 	return usage

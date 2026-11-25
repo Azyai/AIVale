@@ -38,8 +38,12 @@ import {
   getEndpointTypeLabels,
   getQuotaTypeLabels,
 } from '../constants'
-import { hasTaskUsageSchema } from '../lib/dynamic-price'
-import { getModelBasePrice, parseTags } from '../lib/filters'
+import { getCatalogBillingTypes } from '../lib/billing-mode'
+import {
+  getModelBasePrice,
+  isCatalogModelFree,
+  parseTags,
+} from '../lib/filters'
 import type { PricingModel, PricingVendor } from '../types'
 
 type FilterOption = {
@@ -319,16 +323,13 @@ export const PricingSidebar = memo(function PricingSidebar(
       for (const endpoint of new Set(model.supported_endpoint_types ?? [])) {
         endpoints.set(endpoint, (endpoints.get(endpoint) ?? 0) + 1)
       }
-      if (getModelBasePrice(model) <= 0) {
+      if (isCatalogModelFree(model)) {
         free.free++
       }
-      if (hasTaskUsageSchema(model)) {
-        quotas.task++
-      } else if (model.quota_type === 0) {
-        quotas.token++
-      } else if (model.quota_type === 1) {
-        quotas.request++
-      }
+      const types = getCatalogBillingTypes(model)
+      if (types.task) quotas.task++
+      if (types.token) quotas.token++
+      if (types.request) quotas.request++
     }
     return { vendors, tags, endpoints, quotas, free }
   }, [props.models])

@@ -52,6 +52,8 @@ import {
 
 type ModelFormValues = {
   ModelPrice: string
+  ModelListPrices: string
+  VideoPricing: string
   ModelRatio: string
   CacheRatio: string
   CreateCacheRatio: string
@@ -77,6 +79,8 @@ type ModelRatioFormProps = {
 
 type ModelJsonFieldName =
   | 'ModelPrice'
+  | 'ModelListPrices'
+  | 'VideoPricing'
   | 'ModelRatio'
   | 'CacheRatio'
   | 'CreateCacheRatio'
@@ -88,7 +92,7 @@ type ModelJsonFieldName =
 const modelJsonFields: Array<{
   name: ModelJsonFieldName
   labelKey: string
-  descriptionKey: string
+  descriptionKey?: string
 }> = [
   {
     name: 'ModelPrice',
@@ -96,6 +100,8 @@ const modelJsonFields: Array<{
     descriptionKey:
       'JSON map of model → USD cost per request. Takes precedence over ratio based billing.',
   },
+  { name: 'ModelListPrices', labelKey: 'Original prices' },
+  { name: 'VideoPricing', labelKey: 'Video generation pricing' },
   {
     name: 'ModelRatio',
     labelKey: 'Model ratio',
@@ -140,7 +146,7 @@ function ModelJsonTextareaField(props: {
   form: UseFormReturn<ModelFormValues>
   name: ModelJsonFieldName
   label: string
-  description: string
+  description?: string
 }) {
   return (
     <FormField
@@ -158,9 +164,11 @@ function ModelJsonTextareaField(props: {
               textareaRef={field.ref}
             />
           </FormControl>
-          <FormDescription className='text-xs leading-5'>
-            {props.description}
-          </FormDescription>
+          {props.description && (
+            <FormDescription className='text-xs leading-5'>
+              {props.description}
+            </FormDescription>
+          )}
           <FormMessage />
         </FormItem>
       )}
@@ -308,6 +316,8 @@ export const ModelRatioForm = memo(function ModelRatioForm({
             <ModelRatioVisualEditor
               ref={visualEditorRef}
               savedModelPrice={savedValues.ModelPrice}
+              savedModelListPrices={savedValues.ModelListPrices}
+              savedVideoPricing={savedValues.VideoPricing}
               savedModelRatio={savedValues.ModelRatio}
               savedCacheRatio={savedValues.CacheRatio}
               savedCreateCacheRatio={savedValues.CreateCacheRatio}
@@ -319,6 +329,8 @@ export const ModelRatioForm = memo(function ModelRatioForm({
               savedBillingExpr={savedValues.BillingExpr}
               savedPluginBillingExpr={savedValues.PluginBillingExpr}
               modelPrice={form.watch('ModelPrice')}
+              modelListPrices={form.watch('ModelListPrices')}
+              videoPricing={form.watch('VideoPricing')}
               modelRatio={form.watch('ModelRatio')}
               cacheRatio={form.watch('CacheRatio')}
               createCacheRatio={form.watch('CreateCacheRatio')}
@@ -343,6 +355,7 @@ export const ModelRatioForm = memo(function ModelRatioForm({
                   'billing_setting.billing_mode': 'BillingMode',
                   'billing_setting.billing_expr': 'BillingExpr',
                   'billing_setting.plugin_billing_expr': 'PluginBillingExpr',
+                  'billing_setting.video_pricing': 'VideoPricing',
                 }
                 const formField =
                   fieldMap[field] || (field as keyof ModelFormValues)
@@ -359,7 +372,9 @@ export const ModelRatioForm = memo(function ModelRatioForm({
                   form={form}
                   name={config.name}
                   label={t(config.labelKey)}
-                  description={t(config.descriptionKey)}
+                  description={
+                    config.descriptionKey ? t(config.descriptionKey) : undefined
+                  }
                 />
               ))}
             </div>

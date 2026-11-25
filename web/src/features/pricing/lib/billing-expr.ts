@@ -148,11 +148,47 @@ export const BILLING_VARS: BillingVar[] = [
     group: 'media',
   },
   {
+    key: 'ai_cr',
+    field: 'audioCachePrice',
+    tierField: 'audio_cache_unit_cost',
+    label: 'Cached audio input price',
+    shortLabel: 'Audio Cache',
+    side: 'input',
+    group: 'media',
+  },
+  {
     key: 'ao',
     field: 'audioOutputPrice',
     tierField: 'audio_output_unit_cost',
     label: 'Audio output price',
     shortLabel: 'Audio Out',
+    side: 'output',
+    group: 'media',
+  },
+  {
+    key: 'vi',
+    field: 'videoInputPrice',
+    tierField: 'video_input_unit_cost',
+    label: 'Video input price',
+    shortLabel: 'Video In',
+    side: 'input',
+    group: 'media',
+  },
+  {
+    key: 'vi_cr',
+    field: 'videoCachePrice',
+    tierField: 'video_cache_unit_cost',
+    label: 'Cached video input price',
+    shortLabel: 'Video Cache',
+    side: 'input',
+    group: 'media',
+  },
+  {
+    key: 'vo',
+    field: 'videoOutputPrice',
+    tierField: 'video_output_unit_cost',
+    label: 'Video output price',
+    shortLabel: 'Video Out',
     side: 'output',
     group: 'media',
   },
@@ -857,4 +893,22 @@ function buildRuleGroupFactor(group: RequestRuleGroup): string {
 
 export function buildRequestRuleExpr(groups: RequestRuleGroup[]): string {
   return (groups || []).map(buildRuleGroupFactor).filter(Boolean).join(' * ')
+}
+
+export function requestPricingRulesAreComplete(groups: RequestRuleGroup[]) {
+  return groups.every(
+    ({ multiplier, conditions }) =>
+      NUMERIC_LITERAL_REGEX.test(multiplier.trim()) &&
+      Number.isFinite(Number(multiplier)) &&
+      Number(multiplier) >= 0 &&
+      conditions.length > 0 &&
+      conditions.every(
+        (condition) =>
+          !(
+            condition.source === SOURCE_TIME &&
+            condition.mode === MATCH_RANGE &&
+            Number(condition.rangeStart) === Number(condition.rangeEnd)
+          ) && buildRequestConditionExpr(condition) !== ''
+      )
+  )
 }

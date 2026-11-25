@@ -27,7 +27,11 @@ export const TOKEN_VARIABLES = [
   'img_cr',
   'img_o',
   'ai',
+  'ai_cr',
   'ao',
+  'vi',
+  'vi_cr',
+  'vo',
 ] as const
 export type TokenVariable = (typeof TOKEN_VARIABLES)[number]
 export const BILLING_VARIABLES = [...TOKEN_VARIABLES, 'image_count'] as const
