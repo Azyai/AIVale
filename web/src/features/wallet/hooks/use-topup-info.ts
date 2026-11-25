@@ -74,6 +74,11 @@ function parsePaymentMethods(
         type,
         color: typeof item.color === 'string' ? item.color : undefined,
         icon: typeof item.icon === 'string' ? item.icon : undefined,
+        currency: item.currency === 'CNY' ? ('CNY' as const) : undefined,
+        sandbox: item.sandbox === true || item.sandbox === 'true',
+        local_verification:
+          item.local_verification === true ||
+          item.local_verification === 'true',
         min_topup:
           type === 'stripe' && normalizedMinTopup <= 0
             ? stripeMinTopup

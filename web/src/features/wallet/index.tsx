@@ -27,6 +27,7 @@ import { getSelf } from '@/lib/api'
 import { AffiliateRewardsCard } from './components/affiliate-rewards-card'
 import { BillingHistoryDialog } from './components/dialogs/billing-history-dialog'
 import { CreemConfirmDialog } from './components/dialogs/creem-confirm-dialog'
+import { DirectPaymentDialog } from './components/dialogs/direct-payment-dialog'
 import { PaymentConfirmDialog } from './components/dialogs/payment-confirm-dialog'
 import { TransferDialog } from './components/dialogs/transfer-dialog'
 import { FundTransfersCard } from './components/fund-transfers-card'
@@ -47,6 +48,7 @@ import {
 import {
   getDefaultPaymentType,
   getMinTopupAmount,
+  isDirectPayment,
   dispatchSelectedPayment,
 } from './lib'
 import type {
@@ -93,10 +95,13 @@ export function Wallet(props: WalletProps) {
   }, [currency?.quotaDisplayType, currency?.usdExchangeRate])
   const {
     amount: paymentAmount,
+    quoteError,
     calculating,
     processing,
     calculatePaymentAmount,
     processPayment,
+    directCheckout,
+    setDirectCheckout,
   } = usePayment()
   const {
     affiliateLink,
@@ -178,13 +183,17 @@ export function Wallet(props: WalletProps) {
 
     try {
       // Validate minimum topup
-      const minTopup = getMinTopupAmount(topupInfo)
+      const minTopup = method.min_topup || getMinTopupAmount(topupInfo)
       if (topupAmount < minTopup) {
         return
       }
 
       // Calculate payment amount and show confirmation dialog
-      await calculatePaymentAmount(topupAmount, method.type)
+      const quotedAmount = await calculatePaymentAmount(
+        topupAmount,
+        method.type
+      )
+      if (isDirectPayment(method.type) && quotedAmount <= 0) return
       setConfirmDialogOpen(true)
     } finally {
       setPaymentLoading(null)
@@ -294,6 +303,12 @@ export function Wallet(props: WalletProps) {
                   topupAmount={topupAmount}
                   onTopupAmountChange={handleTopupAmountChange}
                   paymentAmount={paymentAmount}
+                  quoteError={quoteError}
+                  paymentCurrency={
+                    selectedPaymentMethod
+                      ? selectedPaymentMethod.currency
+                      : topupInfo?.pay_methods[0]?.currency
+                  }
                   calculating={calculating}
                   onPaymentMethodSelect={handlePaymentMethodSelect}
                   paymentLoading={paymentLoading}
@@ -350,6 +365,14 @@ export function Wallet(props: WalletProps) {
         usdExchangeRate={effectiveUsdExchangeRate}
       />
 
+      {directCheckout && (
+        <DirectPaymentDialog
+          checkout={directCheckout}
+          onClose={() => setDirectCheckout(null)}
+          onPaid={fetchUser}
+        />
+      )}
+
       <TransferDialog
         open={transferDialogOpen}
         onOpenChange={setTransferDialogOpen}
@@ -361,6 +384,7 @@ export function Wallet(props: WalletProps) {
       <BillingHistoryDialog
         open={billingDialogOpen}
         onOpenChange={setBillingDialogOpen}
+        onBalanceRefreshed={fetchUser}
       />
 
       <CreemConfirmDialog

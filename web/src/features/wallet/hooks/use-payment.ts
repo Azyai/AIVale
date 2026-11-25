@@ -17,27 +17,38 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import i18next from 'i18next'
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useRef } from 'react'
 import { toast } from 'sonner'
 
 import { handleServerError } from '@/lib/handle-server-error'
+import {
+  createServerError,
+  getServerErrorMessage,
+} from '@/lib/server-error-message'
 
 import {
   calculateAmount,
+  calculateDirectAmount,
   calculateStripeAmount,
   calculateWaffoAmount,
   calculateWaffoPancakeAmount,
   requestPayment,
+  requestDirectPayment,
   requestStripePayment,
   isApiSuccess,
 } from '../api'
 import {
   isStripePayment,
+  isDirectPayment,
   isWaffoPayment,
   isWaffoPancakePayment,
   submitPaymentForm,
 } from '../lib'
-import type { AmountRequest, AmountResponse } from '../types'
+import type {
+  AmountRequest,
+  AmountResponse,
+  DirectPaymentCheckout,
+} from '../types'
 
 // ============================================================================
 // Payment Hook
@@ -73,35 +84,64 @@ export async function requestPaymentAmount(
     calculator = calculators.waffoPancake
   }
 
-  const response = await calculator({ amount: topupAmount })
-  if (!isApiSuccess(response) || !response.data) {
+  const direct = isDirectPayment(paymentType)
+  const response = direct
+    ? await calculateDirectAmount({
+        amount: topupAmount,
+        payment_method: paymentType,
+      })
+    : await calculator({ amount: topupAmount })
+  if (!isApiSuccess(response)) {
+    if (direct) {
+      const message =
+        response.message === 'error' ? response.data : response.message
+      throw createServerError({ ...response, message })
+    }
     return 0
   }
 
-  return Number.parseFloat(response.data)
+  const amount = Number(response.data)
+  return Number.isFinite(amount) && amount > 0 ? amount : 0
 }
 
 export function usePayment() {
   const [amount, setAmount] = useState<number>(0)
+  const [quoteError, setQuoteError] = useState('')
   const [calculating, setCalculating] = useState(false)
+  const latestQuote = useRef(0)
   const [processing, setProcessing] = useState(false)
+  const [directCheckout, setDirectCheckout] =
+    useState<DirectPaymentCheckout | null>(null)
 
   // Calculate payment amount
   const calculatePaymentAmount = useCallback(
     async (topupAmount: number, paymentType: string) => {
+      const quote = ++latestQuote.current
+      setQuoteError('')
+      setCalculating(true)
       try {
-        setCalculating(true)
         const calculatedAmount = await requestPaymentAmount(
           topupAmount,
           paymentType
         )
+        if (quote !== latestQuote.current) return 0
+        if (calculatedAmount <= 0 && isDirectPayment(paymentType)) {
+          setQuoteError(i18next.t('Payment request failed'))
+        }
         setAmount(calculatedAmount)
         return calculatedAmount
-      } catch {
-        setAmount(0)
+      } catch (error) {
+        if (quote === latestQuote.current) {
+          setAmount(0)
+          if (isDirectPayment(paymentType)) {
+            setQuoteError(
+              getServerErrorMessage(error, i18next.t('Payment request failed'))
+            )
+          }
+        }
         return 0
       } finally {
-        setCalculating(false)
+        if (quote === latestQuote.current) setCalculating(false)
       }
     },
     []
@@ -115,6 +155,18 @@ export function usePayment() {
 
         const isStripe = isStripePayment(paymentType)
         const amount = Math.floor(topupAmount)
+        if (isDirectPayment(paymentType)) {
+          const response = await requestDirectPayment({
+            amount,
+            payment_method: paymentType,
+          })
+          if (!isApiSuccess(response) || !response.data?.trade_no) {
+            handleServerError(response, i18next.t('Payment request failed'))
+            return false
+          }
+          setDirectCheckout(response.data)
+          return true
+        }
 
         const response = isStripe
           ? await requestStripePayment({
@@ -161,10 +213,13 @@ export function usePayment() {
 
   return {
     amount,
+    quoteError,
     calculating,
     processing,
     calculatePaymentAmount,
     processPayment,
+    directCheckout,
+    setDirectCheckout,
     setAmount,
   }
 }

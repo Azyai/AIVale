@@ -30,6 +30,8 @@ export const DEFAULT_PRESET_MULTIPLIERS = [1, 5, 10, 30, 50, 100, 300, 500]
  * Payment method types
  */
 export const PAYMENT_TYPES = {
+  ALIPAY_DIRECT: 'alipay_direct',
+  WECHAT_NATIVE: 'wechat_native',
   ALIPAY: 'alipay',
   WECHAT: 'wxpay',
   STRIPE: 'stripe',

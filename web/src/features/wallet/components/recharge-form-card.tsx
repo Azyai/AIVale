@@ -61,6 +61,8 @@ interface RechargeFormCardProps {
   topupAmount: number
   onTopupAmountChange: (amount: number) => void
   paymentAmount: number
+  quoteError?: string
+  paymentCurrency?: 'CNY'
   calculating: boolean
   onPaymentMethodSelect: (method: PaymentMethod) => void
   paymentLoading: string | null
@@ -91,6 +93,8 @@ export function RechargeFormCard({
   topupAmount,
   onTopupAmountChange,
   paymentAmount,
+  quoteError,
+  paymentCurrency,
   calculating,
   onPaymentMethodSelect,
   paymentLoading,
@@ -132,6 +136,7 @@ export function RechargeFormCard({
 
   const hasConfigurableTopup =
     topupInfo?.enable_online_topup ||
+    topupInfo?.enable_direct_topup ||
     topupInfo?.enable_stripe_topup ||
     enableWaffoTopup ||
     enableWaffoPancakeTopup
@@ -306,6 +311,9 @@ export function RechargeFormCard({
                     onChange={(e) => handleAmountChange(e.target.value)}
                     min={minTopup}
                     placeholder={t('Minimum {{amount}}', { amount: minTopup })}
+                    aria-describedby={
+                      quoteError ? 'topup-quote-error' : undefined
+                    }
                     className='h-9 text-base sm:h-10 sm:text-lg'
                   />
                   <div className='bg-muted/30 flex min-h-9 items-center justify-between gap-2 rounded-md border px-3 lg:min-w-52'>
@@ -316,11 +324,22 @@ export function RechargeFormCard({
                       <Skeleton className='h-5 w-16' />
                     ) : (
                       <span className='text-sm font-semibold'>
-                        {formatCurrency(paymentAmount)}
+                        {paymentAmount > 0
+                          ? formatCurrency(paymentAmount, paymentCurrency)
+                          : '–'}
                       </span>
                     )}
                   </div>
                 </div>
+                {quoteError && (
+                  <p
+                    id='topup-quote-error'
+                    role='status'
+                    className='text-destructive text-sm'
+                  >
+                    {quoteError}
+                  </p>
+                )}
               </div>
 
               <div className='space-y-2.5 sm:space-y-3'>
@@ -370,8 +389,13 @@ export function RechargeFormCard({
                           )}
                           <span className='flex min-w-0 flex-col items-start gap-0.5'>
                             <span className='max-w-full truncate'>
-                              {method.name}
+                              {t(method.name)}
                             </span>
+                            {method.sandbox && (
+                              <span className='text-muted-foreground text-xs'>
+                                {t('Sandbox')}
+                              </span>
+                            )}
                             {disabledLabel && (
                               <span className='text-muted-foreground max-w-full truncate text-[11px] leading-4 font-normal'>
                                 {disabledLabel}

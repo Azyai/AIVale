@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"strconv"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/logger"
@@ -13,13 +14,19 @@ import (
 )
 
 type TopUp struct {
-	Id              int     `json:"id"`
-	UserId          int     `json:"user_id" gorm:"index"`
-	Amount          int64   `json:"amount"`
-	Money           float64 `json:"money"`
-	TradeNo         string  `json:"trade_no" gorm:"unique;type:varchar(255);index"`
-	PaymentMethod   string  `json:"payment_method" gorm:"type:varchar(50)"`
-	PaymentProvider string  `json:"payment_provider" gorm:"type:varchar(50);default:''"`
+	Id                      int     `json:"id"`
+	UserId                  int     `json:"user_id" gorm:"index"`
+	Amount                  int64   `json:"amount"`
+	Money                   float64 `json:"money"`
+	TradeNo                 string  `json:"trade_no" gorm:"unique;type:varchar(255);index"`
+	PaymentMethod           string  `json:"payment_method" gorm:"type:varchar(50)"`
+	PaymentProvider         string  `json:"payment_provider" gorm:"type:varchar(50);default:''"`
+	DirectAmountCents       int64   `json:"-" gorm:"default:0"`
+	DirectCreditQuota       int     `json:"-" gorm:"default:0"`
+	DirectAppID             string  `json:"-" gorm:"type:varchar(64);default:''"`
+	DirectMerchantID        string  `json:"-" gorm:"type:varchar(64);default:''"`
+	DirectProviderReference *string `json:"-" gorm:"type:varchar(128);uniqueIndex"`
+	DirectLastQueryAt       int64   `json:"-" gorm:"default:0"`
 	// TeamId preserves historical orders. Late payments credit the team owner's
 	// personal wallet; new top-ups must use the personal wallet.
 	TeamId       int    `json:"team_id" gorm:"index;default:0"`
@@ -49,6 +56,7 @@ var (
 	ErrPaymentMethodMismatch    = errors.New("payment method mismatch")
 	ErrTopUpNotFound            = errors.New("topup not found")
 	ErrTopUpStatusInvalid       = errors.New("topup status invalid")
+	ErrTopUpAmountMismatch      = errors.New("top-up payment amount mismatch")
 	ErrInvalidTopUpQuota        = errors.New("invalid top-up quota")
 	ErrTopUpQuotaLimitExceeded  = errors.New("top-up quota limit exceeded")
 	ErrWalletQuotaLimitExceeded = errors.New("wallet quota limit exceeded")
@@ -185,7 +193,7 @@ func UpdatePendingTopUpStatus(tradeNo string, expectedPaymentProvider string, ta
 // 在同一个事务内完成，因此同一订单的并发/重复回调（包括多实例部署下）最多充值一次。
 // alreadyDone=true 表示订单此前已完成，本次为幂等重复回调。
 // 进程内的 LockOrder 只是优化，正确性由本函数的数据库行锁保证。
-func RechargeEpay(tradeNo string, actualPaymentMethod string, callerIp string) (alreadyDone bool, err error) {
+func RechargeEpay(tradeNo string, actualPaymentMethod string, paidAmount decimal.Decimal, callerIp string) (alreadyDone bool, err error) {
 	if tradeNo == "" {
 		return false, errors.New("未提供支付单号")
 	}
@@ -203,6 +211,11 @@ func RechargeEpay(tradeNo string, actualPaymentMethod string, callerIp string) (
 		}
 		if topUp.PaymentProvider != PaymentProviderEpay {
 			return ErrPaymentMethodMismatch
+		}
+		// Reproduce the gateway's two-decimal amount for older pending orders.
+		orderAmount, amountErr := decimal.NewFromString(strconv.FormatFloat(topUp.Money, 'f', 2, 64))
+		if amountErr != nil || !paidAmount.IsPositive() || !paidAmount.Equal(orderAmount) {
+			return ErrTopUpAmountMismatch
 		}
 		if topUp.Status == common.TopUpStatusSuccess {
 			alreadyDone = true
@@ -229,7 +242,7 @@ func RechargeEpay(tradeNo string, actualPaymentMethod string, callerIp string) (
 		return applyTopUpCredit(tx, topUp, quotaToAdd, nil)
 	})
 	if err != nil {
-		if !errors.Is(err, ErrTopUpNotFound) && !errors.Is(err, ErrPaymentMethodMismatch) && !errors.Is(err, ErrTopUpStatusInvalid) {
+		if !errors.Is(err, ErrTopUpNotFound) && !errors.Is(err, ErrPaymentMethodMismatch) && !errors.Is(err, ErrTopUpStatusInvalid) && !errors.Is(err, ErrTopUpAmountMismatch) {
 			common.SysError("epay topup failed: " + err.Error())
 		}
 		return false, err
@@ -486,6 +499,9 @@ func ManualCompleteTopUp(tradeNo string, callerIp string) error {
 			return errors.New("充值订单不存在")
 		}
 
+		if IsDirectTopUpProvider(topUp.PaymentProvider) {
+			return errors.New("该订单须由支付渠道查单或回调完成")
+		}
 		// 幂等处理：已成功直接返回
 		if topUp.Status == common.TopUpStatusSuccess {
 			return nil

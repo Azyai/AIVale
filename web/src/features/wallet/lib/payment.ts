@@ -75,6 +75,13 @@ export function isStripePayment(paymentType: string): boolean {
   return paymentType === PAYMENT_TYPES.STRIPE
 }
 
+export function isDirectPayment(paymentType: string): boolean {
+  return (
+    paymentType === PAYMENT_TYPES.ALIPAY_DIRECT ||
+    paymentType === PAYMENT_TYPES.WECHAT_NATIVE
+  )
+}
+
 /**
  * Check if payment method is Waffo
  */
@@ -157,6 +164,9 @@ export function getMinTopupAmount(topupInfo: TopupInfo | null): number {
 
   if (topupInfo.enable_online_topup) {
     return topupInfo.min_topup
+  }
+  if (topupInfo.enable_direct_topup) {
+    return topupInfo.direct_min_topup || DEFAULT_MIN_TOPUP
   }
 
   if (topupInfo.enable_stripe_topup) {

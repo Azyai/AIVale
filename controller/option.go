@@ -84,8 +84,12 @@ func buildCompletionRatioMetaValue(optionValues map[string]string) string {
 func GetOptions(c *gin.Context) {
 	var options []*model.Option
 	optionValues := make(map[string]string)
+	paymentOptions := directPaymentPublicOptions()
 	common.OptionMapRWMutex.Lock()
 	for k, v := range common.OptionMap {
+		if _, managed := paymentOptions[k]; managed {
+			continue
+		}
 		if k == "theme.frontend" || k == "billing_setting.billing_mode" || k == "billing_setting.billing_expr" {
 			continue
 		}
@@ -107,6 +111,9 @@ func GetOptions(c *gin.Context) {
 		}
 	}
 	common.OptionMapRWMutex.Unlock()
+	for key, value := range paymentOptions {
+		options = append(options, &model.Option{Key: key, Value: value})
+	}
 	// Display the same effective expressions used by pricing and settlement,
 	// including built-in defaults absent from persisted administrator options.
 	for key, values := range map[string]map[string]string{

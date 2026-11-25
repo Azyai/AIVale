@@ -2,6 +2,7 @@ package model
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -98,7 +99,6 @@ func InitOptionMap() {
 	common.OptionMap["PayAddress"] = ""
 	common.OptionMap["CustomCallbackAddress"] = ""
 	common.OptionMap["EpayId"] = ""
-	common.OptionMap["EpayKey"] = ""
 	common.OptionMap["Price"] = strconv.FormatFloat(operation_setting.Price, 'f', -1, 64)
 	common.OptionMap["USDExchangeRate"] = strconv.FormatFloat(operation_setting.USDExchangeRate, 'f', -1, 64)
 	common.OptionMap["MinTopUp"] = strconv.Itoa(operation_setting.MinTopUp)
@@ -214,9 +214,31 @@ func loadOptionsFromDatabase() {
 	}()
 	passkeyOptionMutex.Lock()
 	defer passkeyOptionMutex.Unlock()
-	options, _ := AllOption()
+	paymentOptionsMutex.Lock()
+	defer paymentOptionsMutex.Unlock()
+	options, err := AllOption()
+	if err != nil {
+		common.SysError("failed to load options")
+		return
+	}
+	paymentCrypto, _ := operation_setting.LoadPaymentCredentialCipher()
+	directPaymentRecords := make(map[string]directPaymentRecord, 2)
+	epaySecret := ""
 	passkeyOptions := make(map[string]string)
 	for _, option := range options {
+		if option.Key == epayCredentialOption {
+			epaySecret = loadEpayCredential(paymentCrypto, option.Value)
+			continue
+		}
+		if isDirectPaymentProfileOption(option.Key) {
+			var record directPaymentRecord
+			if common.UnmarshalJsonStr(option.Value, &record) == nil {
+				directPaymentRecords[option.Key] = record
+			} else {
+				common.SysError("invalid saved direct payment profile")
+			}
+			continue
+		}
 		if IsPasskeyDomainOption(option.Key) {
 			passkeyOptions[option.Key] = option.Value
 			continue
@@ -226,6 +248,9 @@ func loadOptionsFromDatabase() {
 			common.SysLog("failed to update option map: " + err.Error())
 		}
 	}
+	operation_setting.PublishEpayCredential(epaySecret)
+	publishDirectPaymentRecord(alipayPayProfileOption, directPaymentRecords[alipayPayProfileOption], paymentCrypto)
+	publishDirectPaymentRecord(weChatPayProfileOption, directPaymentRecords[weChatPayProfileOption], paymentCrypto)
 	applyPasskeyDomainOptions(passkeyOptions)
 }
 
@@ -238,6 +263,9 @@ func SyncOptions(frequency int) {
 }
 
 func validateOptionValue(key string, value string) error {
+	if isManagedPaymentCredentialOption(key) {
+		return errors.New("payment credential must be updated through its settings endpoint")
+	}
 	if agent_setting.IsOption(key) {
 		return agent_setting.ValidateOption(key, value)
 	}
@@ -336,6 +364,9 @@ func validateThemeDefaults(value string) error {
 }
 
 func UpdateOption(key string, value string) error {
+	if key == epayCredentialOption {
+		return updateEpayCredential(value)
+	}
 	if agent_setting.IsOption(key) {
 		// Publish switch changes only after the existing transactional save succeeds.
 		return UpdateOptionsBulk(map[string]string{key: value})
@@ -358,12 +389,21 @@ func UpdateOption(key string, value string) error {
 		Key: key,
 	}
 	// https://gorm.io/docs/update.html#Save-All-Fields
-	DB.FirstOrCreate(&option, Option{Key: key})
+	if err := DB.FirstOrCreate(&option, Option{Key: key}).Error; err != nil {
+		return err
+	}
+	// A case- or accent-insensitive database collation can resolve an alias
+	// to the canonical row. Do not update a protected row through that alias.
+	if isManagedPaymentCredentialOption(option.Key) {
+		return errors.New("payment credential must be updated through its settings endpoint")
+	}
 	option.Value = value
 	// Save is a combination function.
 	// If save value does not contain primary key, it will execute Create,
 	// otherwise it will execute Update (with all fields).
-	DB.Save(&option)
+	if err := DB.Save(&option).Error; err != nil {
+		return err
+	}
 	// Update OptionMap
 	return updateOptionMap(key, value)
 }
@@ -376,6 +416,11 @@ func UpdateOption(key string, value string) error {
 func UpdateOptionsBulk(values map[string]string) error {
 	if len(values) == 0 {
 		return nil
+	}
+	for key := range values {
+		if isManagedPaymentCredentialOption(key) {
+			return errors.New("payment credential must be updated through its settings endpoint")
+		}
 	}
 	for key := range values {
 		if IsPasskeyDomainOption(key) {
@@ -414,6 +459,9 @@ func UpdateOptionsBulk(values map[string]string) error {
 			if err := tx.FirstOrCreate(&option, Option{Key: k}).Error; err != nil {
 				return err
 			}
+			if isManagedPaymentCredentialOption(option.Key) {
+				return errors.New("payment credential must be updated through its settings endpoint")
+			}
 			option.Value = v
 			if err := tx.Save(&option).Error; err != nil {
 				return err
@@ -436,6 +484,9 @@ func UpdateOptionsBulk(values map[string]string) error {
 }
 
 func updateOptionMap(key string, value string) (err error) {
+	if isManagedPaymentCredentialOption(key) {
+		return nil
+	}
 	if key == retiredThemeOptionKey || key == legacyAccessTokenRetireAtKey {
 		common.OptionMapRWMutex.Lock()
 		delete(common.OptionMap, key)
@@ -594,8 +645,6 @@ func updateOptionMap(key string, value string) (err error) {
 		operation_setting.CustomCallbackAddress = value
 	case "EpayId":
 		operation_setting.EpayId = value
-	case "EpayKey":
-		operation_setting.EpayKey = value
 	case "Price":
 		operation_setting.Price, _ = strconv.ParseFloat(value, 64)
 	case "USDExchangeRate":

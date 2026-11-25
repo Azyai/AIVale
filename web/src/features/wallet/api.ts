@@ -27,6 +27,8 @@ import type {
   TopupInfoResponse,
   RedemptionResponse,
   AmountResponse,
+  DirectPaymentCheckout,
+  DirectPaymentStatus,
   PaymentResponse,
   StripePaymentResponse,
   AffiliateCodeResponse,
@@ -79,6 +81,41 @@ export async function calculateAmount(
   const res = await api.post('/api/user/amount', request, {
     skipBusinessError: true,
   } as Record<string, unknown>)
+  return res.data
+}
+
+export async function calculateDirectAmount(request: PaymentRequest) {
+  const res = await api.post<AmountResponse>(
+    '/api/user/direct/amount',
+    request,
+    {
+      skipBusinessError: true,
+    } as Record<string, unknown>
+  )
+  return res.data
+}
+
+export async function requestDirectPayment(request: PaymentRequest) {
+  const res = await api.post<ApiResponse<DirectPaymentCheckout>>(
+    '/api/user/direct/pay',
+    request,
+    { skipBusinessError: true } as Record<string, unknown>
+  )
+  return res.data
+}
+
+export async function getDirectPaymentStatus(
+  tradeNo: string,
+  signal?: AbortSignal
+) {
+  const res = await api.get<ApiResponse<{ status: DirectPaymentStatus }>>(
+    '/api/user/direct/status',
+    {
+      params: { trade_no: tradeNo },
+      signal,
+      skipBusinessError: true,
+    } as Record<string, unknown>
+  )
   return res.data
 }
 

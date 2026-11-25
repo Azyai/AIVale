@@ -3,9 +3,12 @@ package controller
 import (
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"net/url"
+	"os"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -18,7 +21,6 @@ import (
 
 	"github.com/Calcium-Ion/go-epay/epay"
 	"github.com/gin-gonic/gin"
-	"github.com/samber/lo"
 	"github.com/shopspring/decimal"
 )
 
@@ -26,9 +28,41 @@ func GetTopUpInfo(c *gin.Context) {
 	complianceConfirmed := operation_setting.IsPaymentComplianceConfirmed()
 
 	// 获取支付方式
-	payMethods := operation_setting.PayMethods
-	if !complianceConfirmed {
-		payMethods = []map[string]string{}
+	enableEpay := isEpayTopUpEnabled()
+	payMethods := make([]map[string]string, 0)
+	if complianceConfirmed {
+		for _, method := range operation_setting.PayMethods {
+			switch method["type"] {
+			case model.PaymentMethodAlipayDirect, model.PaymentMethodWeChatNative:
+				// Only the official gateways advertise their own methods.
+			case model.PaymentMethodStripe, model.PaymentMethodWaffo, model.PaymentMethodWaffoPancake:
+				payMethods = append(payMethods, method)
+			default:
+				if enableEpay {
+					payMethods = append(payMethods, method)
+				}
+			}
+		}
+	}
+	minDirectTopUp := strconv.FormatInt(getMinTopup(), 10)
+	alipayEnabled := isDirectPaymentTestUser(c) && IsAlipayDirectTopUpEnabled()
+	alipayLocalVerification := alipayLocalVerificationRequested()
+	if alipayLocalVerification {
+		alipayEnabled = alipayEnabled && isLoopbackAlipayVerification(c)
+	}
+	wechatEnabled := isDirectPaymentTestUser(c) && IsWeChatNativeTopUpEnabled()
+	if alipayEnabled {
+		payMethods = append(payMethods, map[string]string{
+			"name": "Alipay", "type": model.PaymentMethodAlipayDirect, "color": "#1677FF", "currency": "CNY",
+			"min_topup": minDirectTopUp, "sandbox": strconv.FormatBool(operation_setting.GetAlipayPayConfig().Sandbox),
+			"local_verification": strconv.FormatBool(alipayLocalVerification),
+		})
+	}
+	if wechatEnabled {
+		payMethods = append(payMethods, map[string]string{
+			"name": "WeChat Pay", "type": model.PaymentMethodWeChatNative, "color": "#07A45B", "currency": "CNY",
+			"min_topup": minDirectTopUp,
+		})
 	}
 
 	// 如果启用了 Stripe 支付，添加到支付方法列表
@@ -97,7 +131,9 @@ func GetTopUpInfo(c *gin.Context) {
 	}
 
 	data := gin.H{
-		"enable_online_topup":              isEpayTopUpEnabled(),
+		"enable_online_topup":              enableEpay,
+		"enable_direct_topup":              alipayEnabled || wechatEnabled,
+		"direct_min_topup":                 getMinTopup(),
 		"enable_stripe_topup":              isStripeTopUpEnabled(),
 		"enable_creem_topup":               isCreemTopUpEnabled(),
 		"enable_waffo_topup":               enableWaffo,
@@ -124,6 +160,15 @@ func GetTopUpInfo(c *gin.Context) {
 	common.ApiSuccess(c, data)
 }
 
+func isDirectPaymentTestUser(c *gin.Context) bool {
+	configured := strings.TrimSpace(os.Getenv("PAYMENT_DIRECT_TEST_USER_ID"))
+	if configured == "" {
+		return true
+	}
+	userID, err := strconv.Atoi(configured)
+	return err == nil && userID > 0 && c.GetInt("id") == userID
+}
+
 type EpayRequest struct {
 	Amount        int64  `json:"amount"`
 	PaymentMethod string `json:"payment_method"`
@@ -136,12 +181,13 @@ type AmountRequest struct {
 }
 
 func GetEpayClient() *epay.Client {
-	if operation_setting.PayAddress == "" || operation_setting.EpayId == "" || operation_setting.EpayKey == "" {
+	key := operation_setting.GetEpayKey()
+	if operation_setting.PayAddress == "" || operation_setting.EpayId == "" || key == "" {
 		return nil
 	}
 	withUrl, err := epay.NewClient(&epay.Config{
 		PartnerID: operation_setting.EpayId,
-		Key:       operation_setting.EpayKey,
+		Key:       key,
 	}, operation_setting.PayAddress)
 	if err != nil {
 		return nil
@@ -303,6 +349,10 @@ func RequestEpay(c *gin.Context) {
 	if rejectTopUpTargetError(c, targetMsg) {
 		return
 	}
+	if !isEpayTopUpEnabled() {
+		c.JSON(http.StatusOK, gin.H{"message": "error", "data": "易支付尚未启用"})
+		return
+	}
 	if teamId == 0 && rejectInvalidTopUpQuota(c, id, req.Amount) {
 		return
 	}
@@ -313,12 +363,13 @@ func RequestEpay(c *gin.Context) {
 		return
 	}
 	payMoney := getPayMoney(req.Amount, group)
-	if payMoney < 0.01 {
+	if math.IsNaN(payMoney) || math.IsInf(payMoney, 0) || payMoney < 0.01 {
 		c.JSON(http.StatusOK, gin.H{"message": "error", "data": "充值金额过低"})
 		return
 	}
 
-	if !operation_setting.ContainsPayMethod(req.PaymentMethod) {
+	if req.PaymentMethod == model.PaymentMethodAlipayDirect || req.PaymentMethod == model.PaymentMethodWeChatNative ||
+		!operation_setting.ContainsPayMethod(req.PaymentMethod) {
 		c.JSON(http.StatusOK, gin.H{"message": "error", "data": "支付方式不存在"})
 		return
 	}
@@ -333,11 +384,13 @@ func RequestEpay(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"message": "error", "data": "当前管理员未配置支付信息"})
 		return
 	}
+	charge := strconv.FormatFloat(payMoney, 'f', 2, 64)
+	chargeAmount, _ := strconv.ParseFloat(charge, 64)
 	uri, params, err := client.Purchase(&epay.PurchaseArgs{
 		Type:           req.PaymentMethod,
 		ServiceTradeNo: tradeNo,
 		Name:           fmt.Sprintf("TUC%d", req.Amount),
-		Money:          strconv.FormatFloat(payMoney, 'f', 2, 64),
+		Money:          charge,
 		Device:         epay.PC,
 		NotifyUrl:      notifyUrl,
 		ReturnUrl:      returnUrl,
@@ -357,7 +410,7 @@ func RequestEpay(c *gin.Context) {
 		UserId:          id,
 		TeamId:          teamId,
 		Amount:          amount,
-		Money:           payMoney,
+		Money:           chargeAmount,
 		TradeNo:         tradeNo,
 		PaymentMethod:   req.PaymentMethod,
 		PaymentProvider: model.PaymentProviderEpay,
@@ -370,7 +423,7 @@ func RequestEpay(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"message": "error", "data": "创建订单失败"})
 		return
 	}
-	logger.LogInfo(c.Request.Context(), fmt.Sprintf("易支付 充值订单创建成功 user_id=%d trade_no=%s payment_method=%s amount=%d money=%.2f uri=%q params=%q", id, tradeNo, req.PaymentMethod, req.Amount, payMoney, uri, common.GetJsonString(params)))
+	logger.LogInfo(c.Request.Context(), fmt.Sprintf("易支付 充值订单创建成功 user_id=%d trade_no=%s payment_method=%s amount=%d money=%s", id, tradeNo, req.PaymentMethod, req.Amount, charge))
 	c.JSON(http.StatusOK, gin.H{"message": "success", "data": params, "url": uri})
 }
 
@@ -417,95 +470,68 @@ func UnlockOrder(tradeNo string) {
 }
 
 func EpayNotify(c *gin.Context) {
+	ack := "fail"
+	defer func() {
+		_, _ = c.Writer.Write([]byte(ack))
+	}()
+
 	if !isEpayWebhookEnabled() {
-		logger.LogWarn(c.Request.Context(), fmt.Sprintf("易支付 webhook 被拒绝 reason=webhook_disabled path=%q client_ip=%s", c.Request.RequestURI, c.ClientIP()))
-		_, _ = c.Writer.Write([]byte("fail"))
 		return
 	}
-
-	var params map[string]string
-
-	if c.Request.Method == "POST" {
-		// POST 请求：从 POST body 解析参数
+	var form url.Values
+	if c.Request.Method == http.MethodPost {
 		if err := c.Request.ParseForm(); err != nil {
-			logger.LogError(c.Request.Context(), fmt.Sprintf("易支付 webhook POST 表单解析失败 path=%q client_ip=%s error=%q", c.Request.RequestURI, c.ClientIP(), err.Error()))
-			_, _ = c.Writer.Write([]byte("fail"))
 			return
 		}
-		params = lo.Reduce(lo.Keys(c.Request.PostForm), func(r map[string]string, t string, i int) map[string]string {
-			r[t] = c.Request.PostForm.Get(t)
-			return r
-		}, map[string]string{})
+		form = c.Request.PostForm
 	} else {
-		// GET 请求：从 URL Query 解析参数
-		params = lo.Reduce(lo.Keys(c.Request.URL.Query()), func(r map[string]string, t string, i int) map[string]string {
-			r[t] = c.Request.URL.Query().Get(t)
-			return r
-		}, map[string]string{})
+		var err error
+		form, err = url.ParseQuery(c.Request.URL.RawQuery)
+		if err != nil {
+			return
+		}
 	}
-	logger.LogInfo(c.Request.Context(), fmt.Sprintf("易支付 webhook 收到请求 path=%q client_ip=%s method=%s params=%q", c.Request.RequestURI, c.ClientIP(), c.Request.Method, common.GetJsonString(params)))
-
-	if len(params) == 0 {
-		logger.LogWarn(c.Request.Context(), fmt.Sprintf("易支付 webhook 参数为空 path=%q client_ip=%s", c.Request.RequestURI, c.ClientIP()))
-		_, _ = c.Writer.Write([]byte("fail"))
-		return
+	params := make(map[string]string, len(form))
+	for key, values := range form {
+		if len(values) != 1 {
+			return
+		}
+		params[key] = values[0]
 	}
 	client := GetEpayClient()
 	if client == nil {
-		logger.LogError(c.Request.Context(), fmt.Sprintf("易支付 client 未初始化 path=%q client_ip=%s", c.Request.RequestURI, c.ClientIP()))
-		_, err := c.Writer.Write([]byte("fail"))
-		if err != nil {
-			logger.LogError(c.Request.Context(), fmt.Sprintf("易支付 webhook 响应写入失败 path=%q client_ip=%s error=%q", c.Request.RequestURI, c.ClientIP(), err.Error()))
-		}
 		return
 	}
 	verifyInfo, err := client.Verify(params)
 	if err != nil || !verifyInfo.VerifyStatus {
-		if _, writeErr := c.Writer.Write([]byte("fail")); writeErr != nil {
-			logger.LogError(c.Request.Context(), fmt.Sprintf("易支付 webhook 响应写入失败 path=%q client_ip=%s error=%q", c.Request.RequestURI, c.ClientIP(), writeErr.Error()))
-		}
-		if err != nil {
-			logger.LogWarn(c.Request.Context(), fmt.Sprintf("易支付 webhook 验签失败 path=%q client_ip=%s verify_error=%q", c.Request.RequestURI, c.ClientIP(), err.Error()))
-		} else {
-			logger.LogWarn(c.Request.Context(), fmt.Sprintf("易支付 webhook 验签失败 path=%q client_ip=%s verify_status=false", c.Request.RequestURI, c.ClientIP()))
-		}
+		logger.LogWarn(c.Request.Context(), "易支付回调验签失败")
 		return
 	}
-	logger.LogInfo(c.Request.Context(), fmt.Sprintf("易支付 webhook 验签成功 trade_no=%s callback_type=%s trade_status=%s client_ip=%s verify_info=%q", verifyInfo.ServiceTradeNo, verifyInfo.Type, verifyInfo.TradeStatus, c.ClientIP(), common.GetJsonString(verifyInfo)))
-
-	if verifyInfo.TradeStatus == epay.StatusTradeSuccess {
-		// 进程内锁只是优化；重复/并发回调的正确性由 RechargeEpay 的
-		// 数据库行锁 + 事务内状态校验保证（多实例部署下同样安全）。
-		LockOrder(verifyInfo.ServiceTradeNo)
-		defer UnlockOrder(verifyInfo.ServiceTradeNo)
-		alreadyDone, err := model.RechargeEpay(verifyInfo.ServiceTradeNo, verifyInfo.Type, c.ClientIP())
-		if err != nil {
-			switch {
-			case errors.Is(err, model.ErrTopUpNotFound):
-				logger.LogWarn(c.Request.Context(), fmt.Sprintf("易支付 回调订单不存在 trade_no=%s callback_type=%s client_ip=%s verify_info=%q", verifyInfo.ServiceTradeNo, verifyInfo.Type, c.ClientIP(), common.GetJsonString(verifyInfo)))
-			case errors.Is(err, model.ErrPaymentMethodMismatch):
-				logger.LogWarn(c.Request.Context(), fmt.Sprintf("易支付 订单支付网关不匹配 trade_no=%s callback_type=%s client_ip=%s", verifyInfo.ServiceTradeNo, verifyInfo.Type, c.ClientIP()))
-			case errors.Is(err, model.ErrTopUpStatusInvalid):
-				logger.LogWarn(c.Request.Context(), fmt.Sprintf("易支付 订单状态非法 trade_no=%s callback_type=%s client_ip=%s", verifyInfo.ServiceTradeNo, verifyInfo.Type, c.ClientIP()))
-			default:
-				logger.LogError(c.Request.Context(), fmt.Sprintf("易支付 充值处理失败 trade_no=%s client_ip=%s error=%q", verifyInfo.ServiceTradeNo, c.ClientIP(), err.Error()))
-			}
-			if _, writeErr := c.Writer.Write([]byte("fail")); writeErr != nil {
-				logger.LogError(c.Request.Context(), fmt.Sprintf("易支付 webhook 响应写入失败 trade_no=%s client_ip=%s error=%q", verifyInfo.ServiceTradeNo, c.ClientIP(), writeErr.Error()))
-			}
-			return
-		}
-		if alreadyDone {
-			logger.LogInfo(c.Request.Context(), fmt.Sprintf("易支付 重复回调幂等忽略 trade_no=%s callback_type=%s client_ip=%s", verifyInfo.ServiceTradeNo, verifyInfo.Type, c.ClientIP()))
-		} else {
-			logger.LogInfo(c.Request.Context(), fmt.Sprintf("易支付 充值成功 trade_no=%s callback_type=%s client_ip=%s", verifyInfo.ServiceTradeNo, verifyInfo.Type, c.ClientIP()))
-		}
-	} else {
-		logger.LogInfo(c.Request.Context(), fmt.Sprintf("易支付 webhook 忽略事件 trade_no=%s callback_type=%s trade_status=%s client_ip=%s verify_info=%q", verifyInfo.ServiceTradeNo, verifyInfo.Type, verifyInfo.TradeStatus, c.ClientIP(), common.GetJsonString(verifyInfo)))
+	if merchantID := params["pid"]; merchantID != "" && merchantID != client.Config.PartnerID {
+		logger.LogWarn(c.Request.Context(), "易支付回调商户不匹配")
+		return
 	}
-	if _, writeErr := c.Writer.Write([]byte("success")); writeErr != nil {
-		logger.LogError(c.Request.Context(), fmt.Sprintf("易支付 webhook 响应写入失败 trade_no=%s client_ip=%s error=%q", verifyInfo.ServiceTradeNo, c.ClientIP(), writeErr.Error()))
+	if verifyInfo.TradeStatus != epay.StatusTradeSuccess {
+		ack = "success"
+		return
 	}
+	money := verifyInfo.Money
+	if len(money) > 24 || strings.IndexFunc(money, func(r rune) bool {
+		return (r < '0' || r > '9') && r != '.'
+	}) >= 0 {
+		return
+	}
+	paidAmount, err := decimal.NewFromString(money)
+	if err != nil || !paidAmount.IsPositive() || !paidAmount.Equal(paidAmount.Truncate(2)) {
+		return
+	}
+	LockOrder(verifyInfo.ServiceTradeNo)
+	defer UnlockOrder(verifyInfo.ServiceTradeNo)
+	if _, err := model.RechargeEpay(verifyInfo.ServiceTradeNo, verifyInfo.Type, paidAmount, c.ClientIP()); err != nil {
+		logger.LogWarn(c.Request.Context(), fmt.Sprintf("易支付回调无法完成订单 trade_no=%s: %v", verifyInfo.ServiceTradeNo, err))
+		return
+	}
+	ack = "success"
 }
 
 func RequestAmount(c *gin.Context) {

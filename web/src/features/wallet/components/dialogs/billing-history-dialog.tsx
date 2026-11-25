@@ -19,6 +19,7 @@ For commercial licensing, please contact support@quantumnous.com
 import { Search, Copy, Check, ChevronLeft, ChevronRight } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
 
 import { Dialog } from '@/components/dialog'
 import { StatusBadge } from '@/components/status-badge'
@@ -47,22 +48,31 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard'
 import { formatCurrencyFromUSD } from '@/lib/currency'
 import { formatNumber } from '@/lib/format'
+import { handleServerError } from '@/lib/handle-server-error'
+import { useAuthStore } from '@/stores/auth-store'
 
+import { getDirectPaymentStatus, isApiSuccess } from '../../api'
 import { useBillingHistory } from '../../hooks/use-billing-history'
 import {
   getStatusConfig,
   getPaymentMethodName,
   formatTimestamp,
 } from '../../lib/billing'
+import { formatCurrency } from '../../lib/format'
+import { isDirectPayment } from '../../lib/payment'
+
+const localVerificationProvider = 'alipay_local_verification'
 
 interface BillingHistoryDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
+  onBalanceRefreshed?: () => void
 }
 
 export function BillingHistoryDialog({
   open,
   onOpenChange,
+  onBalanceRefreshed,
 }: BillingHistoryDialogProps) {
   const { t } = useTranslation()
   const {
@@ -79,7 +89,9 @@ export function BillingHistoryDialog({
     handlePageSizeChange,
     handleSearch,
     handleCompleteOrder,
+    refresh,
   } = useBillingHistory({ enabled: open })
+  const [checkingOrder, setCheckingOrder] = useState<string | null>(null)
 
   const [pendingCompletion, setPendingCompletion] = useState<{
     userId: number | undefined
@@ -103,6 +115,36 @@ export function BillingHistoryDialog({
       if (success) {
         setPendingCompletion(null)
       }
+    }
+  }
+
+  const checkOrder = async (tradeNo: string, paymentProvider?: string) => {
+    setCheckingOrder(tradeNo)
+    try {
+      const result = await getDirectPaymentStatus(tradeNo)
+      if (useAuthStore.getState().auth.user?.id !== userId) return
+      if (!isApiSuccess(result) || !result.data) {
+        handleServerError(result, t('Could not check payment status'))
+        return
+      }
+      if (result.data.status === 'pending') {
+        toast.info(t('Waiting for payment confirmation'))
+      } else {
+        await refresh()
+        if (
+          result.data.status === 'success' &&
+          paymentProvider !== localVerificationProvider &&
+          useAuthStore.getState().auth.user?.id === userId
+        ) {
+          onBalanceRefreshed?.()
+        }
+      }
+    } catch (error) {
+      if (useAuthStore.getState().auth.user?.id === userId) {
+        handleServerError(error, t('Could not check payment status'))
+      }
+    } finally {
+      setCheckingOrder(null)
     }
   }
 
@@ -253,6 +295,11 @@ export function BillingHistoryDialog({
                           </Label>
                           <div className='text-sm font-medium'>
                             {getPaymentMethodName(record.payment_method, t)}
+                            {record.payment_provider === 'alipay_sandbox' &&
+                              ` · ${t('Sandbox mode')}`}
+                            {record.payment_provider ===
+                              localVerificationProvider &&
+                              ` · ${t('Local payment verification')}`}
                           </div>
                         </div>
                         <div className='space-y-1'>
@@ -272,29 +319,54 @@ export function BillingHistoryDialog({
                             {t('Payment')}
                           </Label>
                           <div className='text-sm font-semibold text-red-600'>
-                            {formatNumber(record.money)}
+                            {isDirectPayment(record.payment_method)
+                              ? formatCurrency(record.money, 'CNY')
+                              : formatNumber(record.money)}
                           </div>
                         </div>
                       </div>
 
                       {/* Admin Actions */}
-                      {isPlatformAdmin && record.status === 'pending' && (
-                        <div className='mt-4 flex justify-end'>
-                          <Button
-                            size='sm'
-                            variant='outline'
-                            onClick={() =>
-                              setPendingCompletion({
-                                userId,
-                                tradeNo: record.trade_no,
-                              })
-                            }
-                            disabled={completing}
-                          >
-                            {t('Complete Order')}
-                          </Button>
-                        </div>
-                      )}
+                      {record.user_id === userId &&
+                        record.status === 'pending' &&
+                        isDirectPayment(record.payment_method) && (
+                          <div className='mt-4 flex justify-end'>
+                            <Button
+                              size='sm'
+                              variant='outline'
+                              disabled={checkingOrder !== null}
+                              onClick={() =>
+                                checkOrder(
+                                  record.trade_no,
+                                  record.payment_provider
+                                )
+                              }
+                            >
+                              {checkingOrder === record.trade_no
+                                ? t('Checking payment status...')
+                                : t('Check payment status')}
+                            </Button>
+                          </div>
+                        )}
+                      {isPlatformAdmin &&
+                        record.status === 'pending' &&
+                        !isDirectPayment(record.payment_method) && (
+                          <div className='mt-4 flex justify-end'>
+                            <Button
+                              size='sm'
+                              variant='outline'
+                              onClick={() =>
+                                setPendingCompletion({
+                                  userId,
+                                  tradeNo: record.trade_no,
+                                })
+                              }
+                              disabled={completing}
+                            >
+                              {t('Complete Order')}
+                            </Button>
+                          </div>
+                        )}
                     </div>
                   )
                 })}

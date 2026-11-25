@@ -100,6 +100,9 @@ export interface PaymentMethod {
   min_topup?: number
   /** Optional react-icons component name or safe icon URL */
   icon?: string
+  currency?: 'CNY'
+  sandbox?: boolean
+  local_verification?: boolean
 }
 
 /**
@@ -122,6 +125,8 @@ export interface WaffoPayMethod {
 export interface TopupInfo {
   /** Whether online topup is enabled */
   enable_online_topup: boolean
+  enable_direct_topup?: boolean
+  direct_min_topup?: number
   /** Whether Stripe topup is enabled */
   enable_stripe_topup: boolean
   /** Available payment methods */
@@ -188,6 +193,17 @@ export interface PaymentRequest {
   team_id?: number
 }
 
+export interface DirectPaymentCheckout {
+  trade_no: string
+  amount_cents?: number
+  checkout_url?: string
+  code_url?: string
+  sandbox?: boolean
+  local_verification?: boolean
+}
+
+export type DirectPaymentStatus = 'pending' | 'success' | 'failed' | 'expired'
+
 /**
  * Waffo payment request parameters
  */
@@ -253,7 +269,7 @@ export interface UserWalletData {
 /**
  * Topup record status
  */
-export type TopupStatus = 'success' | 'pending' | 'expired'
+export type TopupStatus = DirectPaymentStatus
 
 /**
  * Topup billing record
@@ -271,6 +287,7 @@ export interface TopupRecord {
   trade_no: string
   /** Payment method type */
   payment_method: string
+  payment_provider?: string
   /** Creation timestamp */
   create_time: number
   /** Completion timestamp */

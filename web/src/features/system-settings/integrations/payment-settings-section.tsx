@@ -57,11 +57,13 @@ import {
 } from '../components/settings-form-layout'
 import { SettingsPageFormActions } from '../components/settings-page-context'
 import { SettingsSection } from '../components/settings-section'
+import { useSystemOptions } from '../hooks/use-system-options'
 import { useUpdateOption } from '../hooks/use-update-option'
 import { safeNumberFieldProps } from '../utils/numeric-field'
 import { AmountDiscountVisualEditor } from './amount-discount-visual-editor'
 import { AmountOptionsVisualEditor } from './amount-options-visual-editor'
 import { CreemProductsVisualEditor } from './creem-products-visual-editor'
+import { DirectPaymentSettings } from './direct-payment-settings'
 import { PaymentMethodsVisualEditor } from './payment-methods-visual-editor'
 import {
   formatJsonForEditor,
@@ -247,6 +249,11 @@ export function PaymentSettingsSection({
   const [creemProductsVisualMode, setCreemProductsVisualMode] =
     React.useState(true)
   const [showComplianceDialog, setShowComplianceDialog] = React.useState(false)
+  const [paymentTab, setPaymentTab] = React.useState('general')
+  const systemOptions = useSystemOptions()
+  const epayKeyConfigured = systemOptions.data?.data?.some(
+    (option) => option.key === 'EpayKeyConfigured' && option.value === 'true'
+  )
   const [waffoPayMethods, setWaffoPayMethods] = React.useState<PayMethod[]>(
     () => parseWaffoPayMethods(waffoDefaultValues.WaffoPayMethods)
   )
@@ -865,22 +872,36 @@ export function PaymentSettingsSection({
 
       <Form {...form}>
         <SettingsForm
-          onSubmit={form.handleSubmit(onSubmit)}
+          onSubmit={(event) => {
+            if (paymentTab === 'alipay' || paymentTab === 'wechat') {
+              event.preventDefault()
+              return
+            }
+            void form.handleSubmit(onSubmit)(event)
+          }}
           className={cn(
             'gap-y-8',
             !complianceConfirmed && 'pointer-events-none opacity-40'
           )}
           data-no-autosubmit='true'
         >
-          <SettingsPageFormActions
-            onSave={form.handleSubmit(onSubmit)}
-            isSaving={updateOption.isPending || isSubmitting}
-            saveLabel='Save all settings'
-          />
-          <Tabs defaultValue='general' className='min-w-0'>
+          {paymentTab !== 'alipay' && paymentTab !== 'wechat' && (
+            <SettingsPageFormActions
+              onSave={form.handleSubmit(onSubmit)}
+              isSaving={updateOption.isPending || isSubmitting}
+              saveLabel='Save all settings'
+            />
+          )}
+          <Tabs
+            value={paymentTab}
+            onValueChange={setPaymentTab}
+            className='min-w-0'
+          >
             <div className='overflow-x-auto pb-1'>
-              <TabsList className='grid min-w-[44rem] grid-cols-6'>
+              <TabsList className='grid min-w-[55rem] grid-cols-8'>
                 <TabsTrigger value='general'>{t('General')}</TabsTrigger>
+                <TabsTrigger value='alipay'>{t('Alipay')}</TabsTrigger>
+                <TabsTrigger value='wechat'>{t('WeChat Pay')}</TabsTrigger>
                 <TabsTrigger value='epay'>Epay</TabsTrigger>
                 <TabsTrigger value='stripe'>{t('Stripe')}</TabsTrigger>
                 <TabsTrigger value='creem'>Creem</TabsTrigger>
@@ -919,7 +940,7 @@ export function PaymentSettingsSection({
                         </FormControl>
                         <FormDescription>
                           {t(
-                            'How much to charge for each US dollar of balance (Epay)'
+                            'How much to charge for each US dollar of balance (Epay and direct payments)'
                           )}
                         </FormDescription>
                         <FormMessage />
@@ -942,7 +963,9 @@ export function PaymentSettingsSection({
                           />
                         </FormControl>
                         <FormDescription>
-                          {t('Smallest USD amount users can recharge (Epay)')}
+                          {t(
+                            'Smallest USD amount users can recharge (Epay and direct payments)'
+                          )}
                         </FormDescription>
                         <FormMessage />
                       </FormItem>
@@ -1136,6 +1159,13 @@ export function PaymentSettingsSection({
               </div>
             </TabsContent>
 
+            <TabsContent value='alipay' className={paymentTabContentClassName}>
+              <DirectPaymentSettings provider='alipay' />
+            </TabsContent>
+            <TabsContent value='wechat' className={paymentTabContentClassName}>
+              <DirectPaymentSettings provider='wechat' />
+            </TabsContent>
+
             <TabsContent value='epay' className={paymentTabContentClassName}>
               <div className='space-y-4'>
                 <div>
@@ -1236,7 +1266,11 @@ export function PaymentSettingsSection({
                         <FormControl>
                           <Input
                             type='password'
-                            placeholder={t('Enter new key to update')}
+                            placeholder={
+                              epayKeyConfigured
+                                ? t('Secret saved. Leave blank to keep it.')
+                                : t('Enter new key to update')
+                            }
                             autoComplete='new-password'
                             {...field}
                             onChange={(event) =>
