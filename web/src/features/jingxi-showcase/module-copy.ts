@@ -40,7 +40,7 @@ export function useModuleCopy(module: ShowcaseModule) {
           {
             title: t('Workflows and datasets'),
             description: t(
-              'Reuse proven workflows, example solutions and curated datasets.'
+              'Reuse proven workflows, industry solutions and curated datasets.'
             ),
           },
           {
@@ -58,7 +58,7 @@ export function useModuleCopy(module: ShowcaseModule) {
           },
           {
             link: linkOptions({ to: '/agent-demo' }),
-            label: t('Agent workbench demo'),
+            label: t('Agent workbench'),
           },
         ],
       }
@@ -124,7 +124,7 @@ export function useModuleCopy(module: ShowcaseModule) {
             ),
           },
         ],
-        catalogTitle: t('Model routing examples'),
+        catalogTitle: t('Model routing catalog'),
         related: [
           {
             link: linkOptions({

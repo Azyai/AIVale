@@ -21,12 +21,12 @@ func GetJingxiDemoCatalog(c *gin.Context) {
 	switch module {
 	case "algorithm", "compute", "token":
 	default:
-		c.JSON(http.StatusNotFound, gin.H{"success": false, "message": "未找到演示模块"})
+		c.JSON(http.StatusNotFound, gin.H{"success": false, "message": "未找到服务模块"})
 		return
 	}
 	entries, err := model.GetJingxiDemoCatalog(c.Request.Context(), module)
 	if err != nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"success": false, "message": "演示资源暂不可用"})
+		c.JSON(http.StatusServiceUnavailable, gin.H{"success": false, "message": "服务目录暂不可用"})
 		return
 	}
 	items := make([]jingxiDemoCatalogItem, 0, len(entries))

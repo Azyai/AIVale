@@ -35,7 +35,11 @@ func InitializeJingxiDemo(serverAddress string) error {
 		return err
 	}
 	return DB.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&catalog).Error; err != nil {
+		// Only the catalog rows with these bundled IDs receive copy updates.
+		if err := tx.Clauses(clause.OnConflict{
+			Columns:   []clause.Column{{Name: "id"}},
+			DoUpdates: clause.AssignmentColumns([]string{"description", "details", "status"}),
+		}).Create(&catalog).Error; err != nil {
 			return err
 		}
 		options := []Option{

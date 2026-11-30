@@ -25,34 +25,6 @@ import { Button, buttonVariants } from '@/components/ui/button'
 import { ShowcaseLayout } from './showcase-layout'
 import { showcaseModules, showcaseServices } from './showcase-services'
 
-function GatewayMap() {
-  const { t } = useTranslation()
-
-  return (
-    <figure
-      className='showcase-gateway-map'
-      aria-label={t('Three scheduling services connected by a unified gateway')}
-    >
-      <div className='showcase-gateway-hub'>
-        <Network size={25} aria-hidden='true' />
-        <span>{t('Unified gateway')}</span>
-      </div>
-      <div className='showcase-gateway-branches' aria-hidden='true' />
-      <ul className='showcase-gateway-services' role='list'>
-        {showcaseModules.map((module) => {
-          const service = showcaseServices[module]
-          return (
-            <li key={module} data-service={module}>
-              <service.icon size={18} aria-hidden='true' />
-              <span>{t(service.title)}</span>
-            </li>
-          )
-        })}
-      </ul>
-    </figure>
-  )
-}
-
 export function ShowcaseHome() {
   const { t } = useTranslation()
   const serviceCopy = {
@@ -111,7 +83,19 @@ export function ShowcaseHome() {
               <ArrowDown aria-hidden='true' />
             </Button>
           </div>
-          <GatewayMap />
+          <figure className='showcase-gateway-art'>
+            <img
+              src='/visuals/model-library-instrument.webp'
+              width={1536}
+              height={1024}
+              fetchPriority='high'
+              alt=''
+            />
+            <figcaption>
+              <Network size={16} aria-hidden='true' />
+              {t('Unified gateway')}
+            </figcaption>
+          </figure>
         </div>
       </section>
 
@@ -173,7 +157,7 @@ export function ShowcaseHome() {
           </h2>
           <p>
             {t(
-              'Switch models or upstream providers without changing the integration code. The figures describe platform capabilities. Service catalogs display sample records.'
+              'Switch models or upstream providers without changing the integration code.'
             )}
           </p>
         </div>

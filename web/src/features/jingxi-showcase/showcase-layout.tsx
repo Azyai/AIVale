@@ -22,6 +22,7 @@ import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Footer } from '@/components/layout/components/footer'
+import { PublicHeader } from '@/components/layout/components/public-header'
 import { PublicLayout } from '@/components/layout/components/public-layout'
 
 import {
@@ -30,6 +31,7 @@ import {
   type ShowcaseModule,
 } from './showcase-services'
 
+import '@/features/model-square/model-library-fonts.css'
 import '@/styles/jingxi-showcase.css'
 
 export function ShowcaseLayout(props: {
@@ -39,42 +41,51 @@ export function ShowcaseLayout(props: {
   const { t } = useTranslation()
 
   return (
-    <PublicLayout
-      showMainContainer={false}
-      header={
-        <header className='showcase-header'>
-          <div className='showcase-container showcase-header-inner'>
-            <Link to='/' className='showcase-brand'>
+    <div className='jingxi-shell'>
+      <PublicLayout
+        showMainContainer={false}
+        header={
+          <PublicHeader
+            className='showcase-header'
+            siteName={t('Jingxi Think Tank')}
+            showAuthButtons={false}
+            showNotifications={false}
+            showThemeSwitch={false}
+            logo={
               <span className='showcase-brand-mark'>
-                <Network size={22} aria-hidden='true' />
+                <Network size={19} aria-hidden='true' />
               </span>
-              <span>{t('Jingxi Think Tank')}</span>
-            </Link>
-            <nav className='showcase-nav' aria-label={t('Core services')}>
-              {showcaseModules.map((module) => {
-                const service = showcaseServices[module]
-                return (
-                  <Link
-                    key={module}
-                    to={service.href}
-                    aria-current={module === props.active ? 'page' : undefined}
-                  >
-                    {t(service.title)}
-                  </Link>
-                )
-              })}
-            </nav>
-            <span className='showcase-header-demo'>
-              {t('Project showcase')}
-            </span>
-          </div>
-        </header>
-      }
-    >
-      <main id='main-content' className='showcase-main'>
-        {props.children}
-      </main>
-      <Footer name={t('Jingxi Think Tank')} columns={[]} />
-    </PublicLayout>
+            }
+            navContent={
+              <nav className='showcase-nav' aria-label={t('Core services')}>
+                {showcaseModules.map((module) => {
+                  const service = showcaseServices[module]
+                  return (
+                    <Link
+                      key={module}
+                      to={service.href}
+                      aria-current={
+                        module === props.active ? 'page' : undefined
+                      }
+                    >
+                      {t(service.title)}
+                    </Link>
+                  )
+                })}
+              </nav>
+            }
+          />
+        }
+      >
+        <main id='main-content' className='showcase-main'>
+          {props.children}
+        </main>
+        <Footer
+          name={t('Jingxi Think Tank')}
+          columns={[]}
+          className='showcase-footer'
+        />
+      </PublicLayout>
+    </div>
   )
 }

@@ -6,7 +6,7 @@
     "category": "垂类模型",
     "description": "面向精密零件质检，识别划痕、凹坑和边缘缺损，输出缺陷位置、类别和置信度供人工复核。",
     "details": ["输入：产线相机图像", "输出：缺陷框与复核清单", "适用：制造质检"],
-    "status": "可选用"
+    "status": "视觉识别"
   },
   {
     "id": "policy-review-workflow",
@@ -15,16 +15,16 @@
     "category": "经验工作流",
     "description": "按流程提取政策要点、适用范围和申报条件，保留原文出处并将存疑条款交给人工审核。",
     "details": ["流程：解析 → 条款提取 → 人工核验", "输出：带出处的政策摘要", "适用：政务研究"],
-    "status": "可选用"
+    "status": "流程编排"
   },
   {
     "id": "campus-knowledge-dataset",
     "module": "algorithm",
     "title": "校园知识问答评测集",
     "category": "数据集",
-    "description": "由模拟的校内办事指南生成问答，覆盖证件办理、场地借用和课程安排，可用于检索和答案引用评测。",
-    "details": ["规模：1,280 条模拟问答", "格式：JSONL", "评测项：检索命中率、引用准确性"],
-    "status": "已整理"
+    "description": "围绕证件办理、场地借用和课程安排组织问答，用于评测检索结果和答案引用。",
+    "details": ["主题：校园办事指南", "格式：JSONL", "评测项：检索命中率、引用准确性"],
+    "status": "质量评测"
   },
   {
     "id": "equipment-anomaly-algorithm",
@@ -33,141 +33,141 @@
     "category": "算法组件",
     "description": "对齐设备振动、能耗和温度监测记录，按设备型号建立基线，用于发现跨班次的异常变化。",
     "details": ["算法：时序统计与异常检测", "输入：多通道时序数据", "适用：设备运维"],
-    "status": "可选用"
+    "status": "时序分析"
   },
   {
     "id": "inspection-dispatch-solution",
     "module": "algorithm",
     "title": "园区巡检工单分派",
     "category": "场景化方案",
-    "description": "从模拟巡检照片和记录识别设备、位置与问题级别，生成工单草稿，由值班人员审核分派。",
+    "description": "从巡检照片和记录识别设备、位置与问题级别，生成工单草稿，由值班人员审核分派。",
     "details": ["组合：视觉识别 + 工单工作流", "对接：园区工单系统", "适用：园区运营"],
-    "status": "可选用"
+    "status": "工单协作"
   },
   {
     "id": "algorithm-adaptation-team",
     "module": "algorithm",
     "title": "行业算法适配小组",
     "category": "专家与工程师",
-    "description": "由虚构的垂类算法专家、AI 工程师和评测人员组成，演示从业务需求评估到模型适配与上线评测的协作。",
-    "details": ["方向：工业视觉、文档理解", "服务：模型选型、数据评测、适配验收", "参与：3 类专业角色"],
-    "status": "可匹配"
+    "description": "适配工作涉及垂类算法、AI 工程和模型评测，覆盖业务需求评估、模型选型与上线前评测。",
+    "details": ["方向：工业视觉、文档理解", "服务：模型选型、数据评测、适配验收", "角色：算法专家、AI 工程师、评测人员"],
+    "status": "适配咨询"
   },
   {
     "id": "north-inference-pool",
     "module": "compute",
     "title": "华北在线推理资源池",
     "category": "地市算力资源",
-    "description": "为在线推理提供可弹性分配的 GPU 资源，按显存需求选择实例，并结合实时负载调度。",
-    "details": ["位置：华北演示节点", "模拟规模：32 张 80 GB GPU", "适用：实时推理、模型服务"],
-    "status": "可调度"
+    "description": "面向在线推理任务，按显存需求选配 GPU 实例，并结合实时负载调整资源分配。",
+    "details": ["节点区域：华北", "规格参考：80 GB 显存 GPU", "适用：实时推理、模型服务"],
+    "status": "在线推理"
   },
   {
     "id": "east-enterprise-training-pool",
     "module": "compute",
     "title": "华东企业训练集群",
     "category": "企业算力资源",
-    "description": "以跨节点并行训练为主，配有高速互联和共享检查点存储，适合按时间窗口调度的训练任务。",
-    "details": ["位置：华东演示节点", "模拟规模：8 台八卡训练主机", "适用：批量微调、分布式训练"],
-    "status": "可调度"
+    "description": "面向跨节点并行训练，按高速互联、共享检查点存储和可用时间窗口匹配训练资源。",
+    "details": ["节点区域：华东", "规格参考：八卡训练主机", "适用：批量微调、分布式训练"],
+    "status": "并行训练"
   },
   {
     "id": "college-finetuning-demand",
     "module": "compute",
     "title": "高校多轮微调任务",
     "category": "高校需求",
-    "description": "虚构高校实验室需并行完成多组参数实验，平台可按显存要求、时间窗和预算匹配现有节点。",
+    "description": "高校实验室可按显存要求、时间窗和预算规划并行实验，匹配满足多轮微调需求的节点。",
     "details": ["估算：8 卡 × 12 小时", "优先：夜间调度、支持断点续训", "类型：参数高效微调"],
-    "status": "待匹配"
+    "status": "需求对接"
   },
   {
     "id": "school-teaching-demand",
     "module": "compute",
     "title": "中学 AI 实验课堂",
     "category": "中学需求",
-    "description": "为模拟课程批量分配课时内使用的临时推理实例，满足图像分类和自然语言实验。",
-    "details": ["规模：40 个模拟课程席位", "调度：按课时释放实例", "类型：教学推理"],
-    "status": "待匹配"
+    "description": "按课时规划临时推理实例，用于中学课堂的图像分类和自然语言实验。",
+    "details": ["容量规划：40 个课程席位", "调度：按课时释放实例", "类型：教学推理"],
+    "status": "需求对接"
   },
   {
     "id": "research-embedding-demand",
     "module": "compute",
     "title": "研究机构文献向量化",
     "category": "研究机构需求",
-    "description": "将模拟文献语料按批次生成向量，按吞吐估算、数据区域和交付时限挑选批处理资源池。",
-    "details": ["批量：16 万段模拟文本", "窗口：48 小时内完成", "类型：离线推理"],
-    "status": "待匹配"
+    "description": "按批次生成文献向量，根据吞吐估算、数据区域和交付时限选择批处理资源池。",
+    "details": ["规划批量：16 万段文本", "目标窗口：48 小时", "类型：离线推理"],
+    "status": "需求对接"
   },
   {
     "id": "enterprise-visual-inference-demand",
     "module": "compute",
     "title": "企业视觉质检推理扩容",
     "category": "行业企业需求",
-    "description": "虚构制造企业需要覆盖夜间生产高峰，演示按延迟要求匹配就近算力并调整实例副本数。",
-    "details": ["规模：模拟 4 条质检产线", "重点：响应延迟与弹性扩容", "类型：在线推理"],
-    "status": "待匹配"
+    "description": "面向制造企业的夜间生产高峰，按延迟要求规划就近算力并调整推理实例副本数。",
+    "details": ["规划规模：4 条质检产线", "重点：响应延迟与弹性扩容", "类型：在线推理"],
+    "status": "需求对接"
   },
   {
     "id": "compute-optimization-team",
     "module": "compute",
     "title": "算力优化技术小组",
     "category": "专家与工程师",
-    "description": "虚构的基础设施专家与性能工程师评估任务画像，演示 GPU 选型、显存优化和成本调优。",
+    "description": "根据任务负载开展 GPU 选型、显存优化和成本评估，比较不同资源配置下的性能。",
     "details": ["方向：推理加速、并行训练、资源调度", "服务：容量规划与性能评估", "交付：调度方案和对照结果"],
-    "status": "可匹配"
+    "status": "优化咨询"
   },
   {
     "id": "openai-dialogue-route",
     "module": "token",
     "title": "OpenAI 协议 · 通用对话",
     "category": "模型路由",
-    "description": "演示统一网关在同一对话请求结构下接入不同供应商的同类模型，并按策略切换上游。",
-    "details": ["演示模型：jingxi-chat-standard", "来源：北辰模型服务（虚构）", "任务：问答、摘要与结构化输出"],
-    "status": "已编排"
+    "description": "统一对话请求结构，按业务需求选择模型来源，按路由策略切换上游。",
+    "details": ["路由标识：jingxi-chat-standard", "来源类型：通用对话模型", "任务：问答、摘要与结构化输出"],
+    "status": "协议适配"
   },
   {
     "id": "anthropic-reasoning-route",
     "module": "token",
     "title": "Anthropic 协议 · 深度推理",
     "category": "模型路由",
-    "description": "展示长文档分析与复杂推理按任务等级选择模型，并留出低延迟备选路由。",
-    "details": ["演示模型：jingxi-reasoning-max", "来源：澄明推理服务（虚构）", "任务：长文档分析、深度推理"],
-    "status": "已编排"
+    "description": "面向长文档分析与复杂推理，按任务级别选择模型，并设置低延迟备选路由。",
+    "details": ["路由标识：jingxi-reasoning-max", "来源类型：深度推理模型", "任务：长文档分析、深度推理"],
+    "status": "协议适配"
   },
   {
     "id": "gemini-vision-route",
     "module": "token",
     "title": "Gemini 协议 · 多模态理解",
     "category": "模型路由",
-    "description": "展示文本与图片共用一个网关入口，通过多模态路线完成现场图像解读和结构化信息抽取。",
-    "details": ["演示模型：jingxi-vision-plus", "来源：星河多模态服务（虚构）", "任务：图文理解、信息抽取"],
-    "status": "已编排"
+    "description": "文本与图片通过统一网关接入多模态服务，用于现场图像解读和结构化信息抽取。",
+    "details": ["路由标识：jingxi-vision-plus", "来源类型：视觉语言模型", "任务：图文理解、信息抽取"],
+    "status": "协议适配"
   },
   {
     "id": "retrieval-vector-rerank",
     "module": "token",
     "title": "语义检索向量与重排",
     "category": "接口能力",
-    "description": "演示使用向量接口召回候选，再调用重排接口为知识检索和行业问答筛选关联内容。",
-    "details": ["演示模型：jingxi-embed / jingxi-rerank", "来源：松林检索服务（虚构）", "任务：语义搜索、检索增强"],
-    "status": "已编排"
+    "description": "通过向量检索召回候选，再用重排接口为知识检索和行业问答筛选相关内容。",
+    "details": ["路由标识：jingxi-embed / jingxi-rerank", "来源类型：向量与重排模型", "任务：语义搜索、检索增强"],
+    "status": "接口组合"
   },
   {
     "id": "audio-image-services",
     "module": "token",
     "title": "语音与图像服务",
     "category": "接口能力",
-    "description": "展示语音识别、语音合成与图像生成沿用同一网关接入和密钥管理方式，按输入输出类型选择接口。",
-    "details": ["演示模型：jingxi-audio / jingxi-image", "来源：叠影创作服务（虚构）", "任务：会议转录、播报、图像生成"],
-    "status": "已编排"
+    "description": "通过统一网关接入语音识别、语音合成与图像生成服务，按输入输出类型选择接口。",
+    "details": ["路由标识：jingxi-audio / jingxi-image", "来源类型：语音与图像模型", "任务：会议转录、播报、图像生成"],
+    "status": "接口组合"
   },
   {
     "id": "unified-token-budget-routing",
     "module": "token",
     "title": "Token 预算与线路调优",
     "category": "调优策略",
-    "description": "演示按任务复杂度、服务可用性和预算分流。短请求优先低消耗模型，复杂请求走推理线路。",
+    "description": "按任务复杂度、服务可用性和预算分流。短请求优先低消耗模型，复杂请求走推理线路。",
     "details": ["策略：成本优先、延迟优先、故障切换", "观测：请求量、Token 用量、响应延迟", "接入：统一入口、统一密钥"],
-    "status": "已编排"
+    "status": "预算管理"
   }
 ]
