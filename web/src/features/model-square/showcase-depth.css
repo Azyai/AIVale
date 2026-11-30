@@ -1,0 +1,260 @@
+.model-showcase-depth {
+  position: relative;
+}
+
+.model-showcase-depth[data-depth='documents'] {
+  width: 100%;
+  height: 100%;
+  container-type: size;
+}
+
+.model-showcase-depth[data-depth='documents'] > .model-showcase-depth-poster {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.model-showcase-depth-sprites {
+  display: none;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.model-showcase-depth-layer {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: 50%;
+  inset-inline-start: 50%;
+  overflow: hidden;
+  width: 100%;
+  aspect-ratio: 3 / 2;
+}
+
+.model-showcase-depth[data-depth='documents'] .model-showcase-depth-layer {
+  width: min(100%, 150cqh);
+}
+
+.model-showcase-depth-layer img {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  width: 200%;
+  height: 200%;
+  max-width: none;
+}
+
+.model-showcase-depth-layer:is([data-cell='1'], [data-cell='3']) img {
+  inset-inline-start: -100%;
+}
+
+.model-showcase-depth-layer:is([data-cell='2'], [data-cell='3']) img {
+  inset-block-start: -100%;
+}
+
+.model-showcase-depth-layer[data-layer='base'] {
+  --depth-start: 0.52;
+  --depth-end: 1;
+  --depth-closed: translate3d(-50%, -44%, 0) scale(0.98);
+  --depth-open: translate3d(-50%, -25%, 0) scale(0.98, 0.6);
+}
+
+.model-showcase-depth-layer[data-layer='circuit'] {
+  --depth-start: 0.35;
+  --depth-end: 0.92;
+  --depth-closed: translate3d(-50%, -56%, 0) scale(0.96);
+  --depth-open: translate3d(-50%, -45%, 0) scale(0.97, 0.6);
+}
+
+.model-showcase-depth-layer[data-layer='lenses'] {
+  --depth-start: 0.18;
+  --depth-end: 0.8;
+  --depth-closed: translate3d(-50%, -61%, 0) scale(0.92);
+  --depth-open: translate3d(-50%, -65%, 0) scale(0.91, 0.55);
+}
+
+.model-showcase-depth-layer[data-layer='glass'] {
+  --depth-start: 0;
+  --depth-end: 0.68;
+  --depth-closed: translate3d(-50%, -68%, 0) scale(0.89);
+  --depth-open: translate3d(-50%, -86%, 0) scale(0.86, 0.53);
+}
+
+.model-showcase-depth-layer[data-layer='plinth'] {
+  --depth-closed: translate3d(-50%, -43%, 0) scale(0.84);
+  --depth-open: translate3d(-56%, -35%, 0) scale(0.84);
+}
+
+.model-showcase-depth-layer[data-layer='table'] {
+  --depth-closed: translate3d(-50%, -49%, 0) scale(0.76);
+  --depth-open: translate3d(-63%, -50%, 0) scale(0.76) rotate(-5deg);
+}
+
+.model-showcase-depth-layer[data-layer='page'] {
+  --depth-closed: translate3d(-47%, -55%, 0) scale(0.76);
+  --depth-open: translate3d(-41%, -63%, 0) scale(0.81) rotate(4deg);
+}
+
+.model-showcase-depth-layer[data-layer='highlight'] {
+  --depth-closed: translate3d(-43%, -57%, 0) scale(0.72);
+  --depth-open: translate3d(-31%, -74%, 0) scale(0.7) rotate(4deg);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .model-showcase[data-depth-motion] .model-showcase-hero {
+    min-height: 158svh;
+    padding-block: 0;
+  }
+
+  .model-showcase[data-depth-motion] .model-showcase-hero-inner {
+    position: sticky;
+    inset-block-start: 0;
+    align-content: center;
+    min-height: 100svh;
+    padding-block: 6rem 3rem;
+  }
+
+  .model-showcase[data-depth-motion] .model-showcase-depth-sprites {
+    display: block;
+    visibility: hidden;
+  }
+
+  .model-showcase[data-depth-motion]
+    [data-depth-ready='true']
+    > .model-showcase-depth-sprites {
+    visibility: visible;
+  }
+
+  .model-showcase[data-depth-motion]
+    [data-depth-ready='true']
+    > .model-showcase-depth-poster {
+    opacity: 0;
+  }
+
+  .model-showcase[data-depth-motion] .model-showcase-depth-layer {
+    animation-name: model-showcase-depth-shift;
+    animation-fill-mode: both;
+    animation-timing-function: var(--showcase-curve);
+  }
+
+  .model-showcase[data-depth-motion]
+    [data-depth='instrument']
+    .model-showcase-depth-sprites::before,
+  .model-showcase[data-depth-motion]
+    [data-depth='instrument']
+    .model-showcase-depth-sprites::after {
+    position: absolute;
+    z-index: 0;
+    inset-block: 22% 22%;
+    inset-inline-start: 36%;
+    width: 2px;
+    background: #ffb457;
+    box-shadow: 0 0 0.75rem #e58c31;
+    content: '';
+    animation-name: model-showcase-light-link;
+    animation-fill-mode: both;
+    animation-timing-function: var(--showcase-curve);
+  }
+
+  .model-showcase[data-depth-motion]
+    [data-depth='instrument']
+    .model-showcase-depth-sprites::after {
+    inset-inline-start: 66%;
+  }
+
+  .model-showcase[data-depth-motion='native'] .model-showcase-hero {
+    view-timeline-name: --instrument-depth;
+    view-timeline-axis: block;
+  }
+
+  .model-showcase[data-depth-motion='native'] .model-showcase-track {
+    timeline-scope: --document-depth;
+  }
+
+  .model-showcase[data-depth-motion='native'] [data-chapter='document'] {
+    view-timeline-name: --document-depth;
+    view-timeline-axis: block;
+  }
+
+  .model-showcase[data-depth-motion='native']
+    [data-depth='instrument']
+    .model-showcase-depth-layer {
+    animation-duration: auto;
+    animation-timeline: --instrument-depth;
+    animation-range: contain calc(var(--depth-start) * 100%) contain
+      calc(var(--depth-end) * 100%);
+  }
+
+  .model-showcase[data-depth-motion='native']
+    [data-depth='documents']
+    .model-showcase-depth-layer {
+    animation-duration: auto;
+    animation-timeline: --document-depth;
+    animation-range: cover 22% cover 72%;
+  }
+
+  .model-showcase[data-depth-motion='native']
+    [data-depth='instrument']
+    .model-showcase-depth-sprites::before,
+  .model-showcase[data-depth-motion='native']
+    [data-depth='instrument']
+    .model-showcase-depth-sprites::after {
+    animation-duration: auto;
+    animation-timeline: --instrument-depth;
+    animation-range: contain 12% contain 100%;
+  }
+
+  .model-showcase[data-depth-motion='manual'] [data-depth='instrument'] {
+    --depth-progress: var(--instrument-progress, 0);
+  }
+
+  .model-showcase[data-depth-motion='manual'] [data-depth='documents'] {
+    --depth-progress: var(--document-progress, 0);
+  }
+
+  .model-showcase[data-depth-motion='manual'] .model-showcase-depth-layer,
+  .model-showcase[data-depth-motion='manual']
+    [data-depth='instrument']
+    .model-showcase-depth-sprites::before,
+  .model-showcase[data-depth-motion='manual']
+    [data-depth='instrument']
+    .model-showcase-depth-sprites::after {
+    --depth-frame: clamp(
+      0,
+      (var(--depth-progress) - var(--depth-start, 0)) /
+        (var(--depth-end, 1) - var(--depth-start, 0)),
+      1
+    );
+    animation-duration: 1s;
+    animation-play-state: paused;
+    animation-delay: calc(var(--depth-frame) * -1s);
+  }
+}
+
+@media (max-width: 57.99rem) and (prefers-reduced-motion: no-preference) {
+  .model-showcase[data-depth-motion] .model-showcase-hero {
+    min-height: 129svh;
+  }
+}
+
+@keyframes model-showcase-depth-shift {
+  from {
+    transform: var(--depth-closed);
+  }
+
+  to {
+    transform: var(--depth-open);
+  }
+}
+
+@keyframes model-showcase-light-link {
+  from {
+    opacity: 0;
+    transform: scaleY(0.16);
+  }
+
+  to {
+    opacity: 0.72;
+    transform: scaleY(1);
+  }
+}

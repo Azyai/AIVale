@@ -8,7 +8,9 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/QuantumNous/new-api/service/agentknowledge/retrieval"
 	agenttypes "github.com/QuantumNous/new-api/types/agent"
+	"gorm.io/gorm"
 )
 
 const (
@@ -44,9 +46,16 @@ type Repository interface {
 	Candidates(context.Context, int64, int64) ([]agenttypes.KnowledgeChunk, error)
 }
 
-type Service struct{ repo Repository }
+type Service struct {
+	repo    Repository
+	indexDB *gorm.DB
+}
 
 func New(repo Repository) *Service { return &Service{repo: repo} }
+
+func NewWithIndex(repo Repository, db *gorm.DB) *Service {
+	return &Service{repo: repo, indexDB: db}
+}
 
 func Digest(value string) string {
 	sum := sha256.Sum256([]byte(value))
@@ -117,7 +126,15 @@ func (s *Service) Search(ctx context.Context, workspaceID, id int64, query strin
 	if err != nil {
 		return agenttypes.KnowledgeSearchResult{}, err
 	}
-	return Rank(query, candidates, topK, 12000), nil
+	result := Retrieve(ctx, s.indexDB, workspaceID, query, candidates, topK, 12000)
+	if !retrieval.Enabled() {
+		return result, nil
+	}
+	current, err := s.repo.Candidates(ctx, workspaceID, id)
+	if err != nil {
+		return agenttypes.KnowledgeSearchResult{}, err
+	}
+	return CurrentRetrieval(result, query, candidates, current, topK, 12000), nil
 }
 
 func Preview(doc PreparedDocument) agenttypes.KnowledgePreview {

@@ -26,6 +26,7 @@ import {
   HeroParticles,
 } from '@/features/home/components/sections/hero-visuals'
 import type {
+  CatalogLink,
   CatalogProduct,
   ProductDefinition,
 } from '@/features/platform-catalog'
@@ -57,6 +58,7 @@ const AITOKEN_ORBIT_LABELS = [
 export function AITokenLanding(props: {
   product: ProductDefinition
   access?: CatalogProduct
+  apiModelsLink: CatalogLink | null
 }) {
   const { t } = useTranslation()
   const { product, access } = props
@@ -90,15 +92,17 @@ export function AITokenLanding(props: {
           </p>
 
           <div className='mt-11 flex flex-wrap items-center justify-center gap-4'>
-            <Link
-              to='/pricing'
-              className={cn(
-                buttonVariants({ size: 'lg' }),
-                'hero-cta h-auto min-h-13 max-w-full rounded-full px-9 py-3 text-base font-semibold whitespace-normal'
-              )}
-            >
-              {t('Model pricing')}
-            </Link>
+            {props.apiModelsLink && (
+              <Link
+                to={props.apiModelsLink.href}
+                className={cn(
+                  buttonVariants({ size: 'lg' }),
+                  'hero-cta h-auto min-h-13 max-w-full rounded-full px-9 py-3 text-base font-semibold whitespace-normal'
+                )}
+              >
+                {t('Model pricing')}
+              </Link>
+            )}
             {access?.operation && (
               <Link
                 to='/dashboard/$section'

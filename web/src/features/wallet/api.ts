@@ -28,6 +28,8 @@ import type {
   RedemptionResponse,
   AmountResponse,
   DirectPaymentCheckout,
+  DirectPaymentInCentsRequest,
+  DirectPaymentQuote,
   DirectPaymentStatus,
   PaymentResponse,
   StripePaymentResponse,
@@ -35,6 +37,8 @@ import type {
   AffiliateTransferResponse,
   BillingHistoryResponse,
   CompleteOrderRequest,
+  ReviewAlipayOrderRequest,
+  AlipayOrderInspection,
   CreemPaymentRequest,
   CreemPaymentResponse,
   WaffoPaymentRequest,
@@ -95,7 +99,20 @@ export async function calculateDirectAmount(request: PaymentRequest) {
   return res.data
 }
 
-export async function requestDirectPayment(request: PaymentRequest) {
+export async function quoteDirectPaymentInCents(
+  request: DirectPaymentInCentsRequest
+) {
+  const res = await api.post<ApiResponse<DirectPaymentQuote | string>>(
+    '/api/user/direct/amount',
+    request,
+    { skipBusinessError: true } as Record<string, unknown>
+  )
+  return res.data
+}
+
+export async function requestDirectPayment(
+  request: PaymentRequest | DirectPaymentInCentsRequest
+) {
   const res = await api.post<ApiResponse<DirectPaymentCheckout>>(
     '/api/user/direct/pay',
     request,
@@ -108,14 +125,13 @@ export async function getDirectPaymentStatus(
   tradeNo: string,
   signal?: AbortSignal
 ) {
-  const res = await api.get<ApiResponse<{ status: DirectPaymentStatus }>>(
-    '/api/user/direct/status',
-    {
-      params: { trade_no: tradeNo },
-      signal,
-      skipBusinessError: true,
-    } as Record<string, unknown>
-  )
+  const res = await api.get<
+    ApiResponse<{ status: DirectPaymentStatus; manual_settlement?: boolean }>
+  >('/api/user/direct/status', {
+    params: { trade_no: tradeNo },
+    signal,
+    skipBusinessError: true,
+  } as Record<string, unknown>)
   return res.data
 }
 
@@ -281,5 +297,22 @@ export async function completeOrder(
   request: CompleteOrderRequest
 ): Promise<ApiResponse> {
   const res = await api.post('/api/user/topup/complete', request)
+  return res.data
+}
+
+export async function reviewAlipayOrder(
+  request: ReviewAlipayOrderRequest
+): Promise<
+  ApiResponse<{ status: 'success'; amount_cents: number; credit_quota: number }>
+> {
+  const res = await api.post('/api/user/topup/alipay-manual/complete', request)
+  return res.data
+}
+
+export async function inspectAlipayOrder(tradeNo: string) {
+  const res = await api.post<ApiResponse<AlipayOrderInspection>>(
+    '/api/user/topup/alipay-manual/inspect',
+    { trade_no: tradeNo }
+  )
   return res.data
 }

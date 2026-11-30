@@ -26,6 +26,7 @@ import { ConfirmDialog } from '@/components/confirm-dialog'
 import { logout } from '@/features/auth/api'
 import { clearAuthenticatedClientState } from '@/lib/auth-session'
 import { handleServerError } from '@/lib/handle-server-error'
+import { useAuthStore } from '@/stores/auth-store'
 
 interface SignOutDialogProps {
   open: boolean
@@ -39,6 +40,7 @@ export function SignOutDialog({ open, onOpenChange }: SignOutDialogProps) {
   const [isSigningOut, setIsSigningOut] = useState(false)
 
   const handleSignOut = async () => {
+    const signingOutSID = useAuthStore.getState().auth.session?.sid
     setIsSigningOut(true)
     try {
       const response = await logout()
@@ -47,6 +49,15 @@ export function SignOutDialog({ open, onOpenChange }: SignOutDialogProps) {
         return
       }
 
+      onOpenChange(false)
+      const currentSID = useAuthStore.getState().auth.session?.sid
+      if (
+        currentSID &&
+        currentSID !== signingOutSID &&
+        currentSID !== response.data?.revoked_sid
+      ) {
+        return
+      }
       clearAuthenticatedClientState(queryClient)
       toast.success(t('Signed out'))
       void navigate({ to: '/sign-in', replace: true })

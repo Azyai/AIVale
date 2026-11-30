@@ -262,7 +262,10 @@ export function KnowledgeSidebar(props: {
                 className='knowledge-create-library'
                 variant='ghost'
                 disabled={
-                  props.busy || (!props.canCreate && !props.onChooseWorkspace)
+                  props.busy ||
+                  (props.workspaceId
+                    ? !props.canCreate
+                    : !props.onChooseWorkspace)
                 }
                 onClick={() => {
                   if (props.canCreate && props.onCreate) props.onCreate()

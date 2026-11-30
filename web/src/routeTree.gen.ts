@@ -47,6 +47,7 @@ import { Route as ComputeMarketIndexRouteImport } from './routes/compute-market/
 import { Route as DatasetCenterIndexRouteImport } from './routes/dataset-center/index'
 import { Route as KnowledgeBaseIndexRouteImport } from './routes/knowledge-base/index'
 import { Route as KnowledgeIndexRouteImport } from './routes/knowledge/index'
+import { Route as ModelSquareIndexRouteImport } from './routes/model-square/index'
 import { Route as OauthProviderRouteImport } from './routes/oauth/$provider'
 import { Route as PricingIndexRouteImport } from './routes/pricing/index'
 import { Route as ProductsIndexRouteImport } from './routes/products/index'
@@ -86,6 +87,8 @@ import { Route as AgentPlatformWWorkspace_idRouteImport } from './routes/agent-p
 import { Route as BusinessWWorkspace_idRouteRouteImport } from './routes/business/w/$workspace_id/route'
 import { Route as PricingModelIdIndexRouteImport } from './routes/pricing/$modelId/index'
 import { Route as ProductsAitokenAboutRouteImport } from './routes/products/aitoken/about'
+import { Route as ProductsModelLibraryCatalogRouteImport } from './routes/products/model-library/catalog'
+import { Route as ProductsModelLibraryGuideRouteImport } from './routes/products/model-library/guide'
 import { Route as AuthenticatedSystemSettingsAuthIndexRouteImport } from './routes/_authenticated/system-settings/auth/index'
 import { Route as AuthenticatedSystemSettingsAuthSectionRouteImport } from './routes/_authenticated/system-settings/auth/$section'
 import { Route as AuthenticatedSystemSettingsBillingIndexRouteImport } from './routes/_authenticated/system-settings/billing/index'
@@ -113,6 +116,7 @@ import { Route as BusinessWWorkspace_idBountiesRouteImport } from './routes/busi
 import { Route as BusinessWWorkspace_idDispatchRouteImport } from './routes/business/w/$workspace_id/dispatch'
 import { Route as BusinessWWorkspace_idRunsRouteImport } from './routes/business/w/$workspace_id/runs'
 import { Route as BusinessWWorkspace_idTasksRouteImport } from './routes/business/w/$workspace_id/tasks'
+import { Route as ProductsModelLibraryModelsModelIdRouteImport } from './routes/products/model-library/models/$modelId'
 import { Route as AgentPlatformWWorkspace_idRunsRun_idRouteImport } from './routes/agent-platform/w/$workspace_id_/runs_/$run_id'
 import { Route as AgentPlatformWWorkspace_idAgentsAgent_idIndexRouteImport } from './routes/agent-platform/w/$workspace_id_/agents_/$agent_id/index'
 import { Route as AgentPlatformWWorkspace_idAgentsAgent_idEditRouteImport } from './routes/agent-platform/w/$workspace_id_/agents_/$agent_id/edit'
@@ -306,6 +310,11 @@ const KnowledgeBaseIndexRoute = KnowledgeBaseIndexRouteImport.update({
 const KnowledgeIndexRoute = KnowledgeIndexRouteImport.update({
   id: '/knowledge/',
   path: '/knowledge/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ModelSquareIndexRoute = ModelSquareIndexRouteImport.update({
+  id: '/model-square/',
+  path: '/model-square/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const OauthProviderRoute = OauthProviderRouteImport.update({
@@ -524,6 +533,18 @@ const ProductsAitokenAboutRoute = ProductsAitokenAboutRouteImport.update({
   path: '/products/aitoken/about',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ProductsModelLibraryCatalogRoute =
+  ProductsModelLibraryCatalogRouteImport.update({
+    id: '/products/model-library/catalog',
+    path: '/products/model-library/catalog',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ProductsModelLibraryGuideRoute =
+  ProductsModelLibraryGuideRouteImport.update({
+    id: '/products/model-library/guide',
+    path: '/products/model-library/guide',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const AuthenticatedSystemSettingsAuthIndexRoute =
   AuthenticatedSystemSettingsAuthIndexRouteImport.update({
     id: '/auth/',
@@ -686,6 +707,12 @@ const BusinessWWorkspace_idTasksRoute =
     path: '/tasks',
     getParentRoute: () => BusinessWWorkspace_idRouteRoute,
   } as any)
+const ProductsModelLibraryModelsModelIdRoute =
+  ProductsModelLibraryModelsModelIdRouteImport.update({
+    id: '/products/model-library/models/$modelId',
+    path: '/products/model-library/models/$modelId',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const AgentPlatformWWorkspace_idRunsRun_idRoute =
   AgentPlatformWWorkspace_idRunsRun_idRouteImport.update({
     id: '/w/$workspace_id_/runs_/$run_id',
@@ -751,6 +778,7 @@ export interface FileRoutesByFullPath {
   '/dataset-center/': typeof DatasetCenterIndexRoute
   '/knowledge-base/': typeof KnowledgeBaseIndexRoute
   '/knowledge/': typeof KnowledgeIndexRoute
+  '/model-square/': typeof ModelSquareIndexRoute
   '/pricing/': typeof PricingIndexRoute
   '/products/': typeof ProductsIndexRoute
   '/rankings/': typeof RankingsIndexRoute
@@ -767,6 +795,8 @@ export interface FileRoutesByFullPath {
   '/agent-platform/tools/$tool': typeof AgentPlatformToolsToolRoute
   '/agent-platform/w/$workspace_id': typeof AgentPlatformWWorkspace_idRoute
   '/products/aitoken/about': typeof ProductsAitokenAboutRoute
+  '/products/model-library/catalog': typeof ProductsModelLibraryCatalogRoute
+  '/products/model-library/guide': typeof ProductsModelLibraryGuideRoute
   '/channels/': typeof AuthenticatedChannelsIndexRoute
   '/dashboard/': typeof AuthenticatedDashboardIndexRoute
   '/keys/': typeof AuthenticatedKeysIndexRoute
@@ -805,6 +835,7 @@ export interface FileRoutesByFullPath {
   '/business/w/$workspace_id/dispatch': typeof BusinessWWorkspace_idDispatchRoute
   '/business/w/$workspace_id/runs': typeof BusinessWWorkspace_idRunsRoute
   '/business/w/$workspace_id/tasks': typeof BusinessWWorkspace_idTasksRoute
+  '/products/model-library/models/$modelId': typeof ProductsModelLibraryModelsModelIdRoute
   '/system-settings/auth/': typeof AuthenticatedSystemSettingsAuthIndexRoute
   '/system-settings/billing/': typeof AuthenticatedSystemSettingsBillingIndexRoute
   '/system-settings/content/': typeof AuthenticatedSystemSettingsContentIndexRoute
@@ -856,6 +887,7 @@ export interface FileRoutesByTo {
   '/dataset-center': typeof DatasetCenterIndexRoute
   '/knowledge-base': typeof KnowledgeBaseIndexRoute
   '/knowledge': typeof KnowledgeIndexRoute
+  '/model-square': typeof ModelSquareIndexRoute
   '/pricing': typeof PricingIndexRoute
   '/products': typeof ProductsIndexRoute
   '/rankings': typeof RankingsIndexRoute
@@ -871,6 +903,8 @@ export interface FileRoutesByTo {
   '/agent-platform/tools/$tool': typeof AgentPlatformToolsToolRoute
   '/agent-platform/w/$workspace_id': typeof AgentPlatformWWorkspace_idRoute
   '/products/aitoken/about': typeof ProductsAitokenAboutRoute
+  '/products/model-library/catalog': typeof ProductsModelLibraryCatalogRoute
+  '/products/model-library/guide': typeof ProductsModelLibraryGuideRoute
   '/channels': typeof AuthenticatedChannelsIndexRoute
   '/dashboard': typeof AuthenticatedDashboardIndexRoute
   '/keys': typeof AuthenticatedKeysIndexRoute
@@ -909,6 +943,7 @@ export interface FileRoutesByTo {
   '/business/w/$workspace_id/dispatch': typeof BusinessWWorkspace_idDispatchRoute
   '/business/w/$workspace_id/runs': typeof BusinessWWorkspace_idRunsRoute
   '/business/w/$workspace_id/tasks': typeof BusinessWWorkspace_idTasksRoute
+  '/products/model-library/models/$modelId': typeof ProductsModelLibraryModelsModelIdRoute
   '/system-settings/auth': typeof AuthenticatedSystemSettingsAuthIndexRoute
   '/system-settings/billing': typeof AuthenticatedSystemSettingsBillingIndexRoute
   '/system-settings/content': typeof AuthenticatedSystemSettingsContentIndexRoute
@@ -966,6 +1001,7 @@ export interface FileRoutesById {
   '/dataset-center/': typeof DatasetCenterIndexRoute
   '/knowledge-base/': typeof KnowledgeBaseIndexRoute
   '/knowledge/': typeof KnowledgeIndexRoute
+  '/model-square/': typeof ModelSquareIndexRoute
   '/pricing/': typeof PricingIndexRoute
   '/products/': typeof ProductsIndexRoute
   '/rankings/': typeof RankingsIndexRoute
@@ -982,6 +1018,8 @@ export interface FileRoutesById {
   '/agent-platform/tools/$tool': typeof AgentPlatformToolsToolRoute
   '/agent-platform/w/$workspace_id': typeof AgentPlatformWWorkspace_idRoute
   '/products/aitoken/about': typeof ProductsAitokenAboutRoute
+  '/products/model-library/catalog': typeof ProductsModelLibraryCatalogRoute
+  '/products/model-library/guide': typeof ProductsModelLibraryGuideRoute
   '/_authenticated/channels/': typeof AuthenticatedChannelsIndexRoute
   '/_authenticated/dashboard/': typeof AuthenticatedDashboardIndexRoute
   '/_authenticated/keys/': typeof AuthenticatedKeysIndexRoute
@@ -1020,6 +1058,7 @@ export interface FileRoutesById {
   '/business/w/$workspace_id/dispatch': typeof BusinessWWorkspace_idDispatchRoute
   '/business/w/$workspace_id/runs': typeof BusinessWWorkspace_idRunsRoute
   '/business/w/$workspace_id/tasks': typeof BusinessWWorkspace_idTasksRoute
+  '/products/model-library/models/$modelId': typeof ProductsModelLibraryModelsModelIdRoute
   '/_authenticated/system-settings/auth/': typeof AuthenticatedSystemSettingsAuthIndexRoute
   '/_authenticated/system-settings/billing/': typeof AuthenticatedSystemSettingsBillingIndexRoute
   '/_authenticated/system-settings/content/': typeof AuthenticatedSystemSettingsContentIndexRoute
@@ -1076,6 +1115,7 @@ export interface FileRouteTypes {
     | '/dataset-center/'
     | '/knowledge-base/'
     | '/knowledge/'
+    | '/model-square/'
     | '/pricing/'
     | '/products/'
     | '/rankings/'
@@ -1092,6 +1132,8 @@ export interface FileRouteTypes {
     | '/agent-platform/tools/$tool'
     | '/agent-platform/w/$workspace_id'
     | '/products/aitoken/about'
+    | '/products/model-library/catalog'
+    | '/products/model-library/guide'
     | '/channels/'
     | '/dashboard/'
     | '/keys/'
@@ -1130,6 +1172,7 @@ export interface FileRouteTypes {
     | '/business/w/$workspace_id/dispatch'
     | '/business/w/$workspace_id/runs'
     | '/business/w/$workspace_id/tasks'
+    | '/products/model-library/models/$modelId'
     | '/system-settings/auth/'
     | '/system-settings/billing/'
     | '/system-settings/content/'
@@ -1181,6 +1224,7 @@ export interface FileRouteTypes {
     | '/dataset-center'
     | '/knowledge-base'
     | '/knowledge'
+    | '/model-square'
     | '/pricing'
     | '/products'
     | '/rankings'
@@ -1196,6 +1240,8 @@ export interface FileRouteTypes {
     | '/agent-platform/tools/$tool'
     | '/agent-platform/w/$workspace_id'
     | '/products/aitoken/about'
+    | '/products/model-library/catalog'
+    | '/products/model-library/guide'
     | '/channels'
     | '/dashboard'
     | '/keys'
@@ -1234,6 +1280,7 @@ export interface FileRouteTypes {
     | '/business/w/$workspace_id/dispatch'
     | '/business/w/$workspace_id/runs'
     | '/business/w/$workspace_id/tasks'
+    | '/products/model-library/models/$modelId'
     | '/system-settings/auth'
     | '/system-settings/billing'
     | '/system-settings/content'
@@ -1290,6 +1337,7 @@ export interface FileRouteTypes {
     | '/dataset-center/'
     | '/knowledge-base/'
     | '/knowledge/'
+    | '/model-square/'
     | '/pricing/'
     | '/products/'
     | '/rankings/'
@@ -1306,6 +1354,8 @@ export interface FileRouteTypes {
     | '/agent-platform/tools/$tool'
     | '/agent-platform/w/$workspace_id'
     | '/products/aitoken/about'
+    | '/products/model-library/catalog'
+    | '/products/model-library/guide'
     | '/_authenticated/channels/'
     | '/_authenticated/dashboard/'
     | '/_authenticated/keys/'
@@ -1344,6 +1394,7 @@ export interface FileRouteTypes {
     | '/business/w/$workspace_id/dispatch'
     | '/business/w/$workspace_id/runs'
     | '/business/w/$workspace_id/tasks'
+    | '/products/model-library/models/$modelId'
     | '/_authenticated/system-settings/auth/'
     | '/_authenticated/system-settings/billing/'
     | '/_authenticated/system-settings/content/'
@@ -1382,13 +1433,17 @@ export interface RootRouteChildren {
   DatasetCenterIndexRoute: typeof DatasetCenterIndexRoute
   KnowledgeBaseIndexRoute: typeof KnowledgeBaseIndexRoute
   KnowledgeIndexRoute: typeof KnowledgeIndexRoute
+  ModelSquareIndexRoute: typeof ModelSquareIndexRoute
   PricingIndexRoute: typeof PricingIndexRoute
   ProductsIndexRoute: typeof ProductsIndexRoute
   RankingsIndexRoute: typeof RankingsIndexRoute
   SetupIndexRoute: typeof SetupIndexRoute
   BusinessWWorkspace_idRouteRoute: typeof BusinessWWorkspace_idRouteRouteWithChildren
   ProductsAitokenAboutRoute: typeof ProductsAitokenAboutRoute
+  ProductsModelLibraryCatalogRoute: typeof ProductsModelLibraryCatalogRoute
+  ProductsModelLibraryGuideRoute: typeof ProductsModelLibraryGuideRoute
   PricingModelIdIndexRoute: typeof PricingModelIdIndexRoute
+  ProductsModelLibraryModelsModelIdRoute: typeof ProductsModelLibraryModelsModelIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -1657,6 +1712,13 @@ declare module '@tanstack/react-router' {
       path: '/knowledge'
       fullPath: '/knowledge/'
       preLoaderRoute: typeof KnowledgeIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/model-square/': {
+      id: '/model-square/'
+      path: '/model-square'
+      fullPath: '/model-square/'
+      preLoaderRoute: typeof ModelSquareIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/oauth/$provider': {
@@ -1932,6 +1994,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProductsAitokenAboutRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/products/model-library/catalog': {
+      id: '/products/model-library/catalog'
+      path: '/products/model-library/catalog'
+      fullPath: '/products/model-library/catalog'
+      preLoaderRoute: typeof ProductsModelLibraryCatalogRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/products/model-library/guide': {
+      id: '/products/model-library/guide'
+      path: '/products/model-library/guide'
+      fullPath: '/products/model-library/guide'
+      preLoaderRoute: typeof ProductsModelLibraryGuideRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_authenticated/system-settings/auth/': {
       id: '/_authenticated/system-settings/auth/'
       path: '/auth'
@@ -2120,6 +2196,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/business/w/$workspace_id/tasks'
       preLoaderRoute: typeof BusinessWWorkspace_idTasksRouteImport
       parentRoute: typeof BusinessWWorkspace_idRouteRoute
+    }
+    '/products/model-library/models/$modelId': {
+      id: '/products/model-library/models/$modelId'
+      path: '/products/model-library/models/$modelId'
+      fullPath: '/products/model-library/models/$modelId'
+      preLoaderRoute: typeof ProductsModelLibraryModelsModelIdRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/agent-platform/w/$workspace_id_/runs_/$run_id': {
       id: '/agent-platform/w/$workspace_id_/runs_/$run_id'
@@ -2420,13 +2503,18 @@ const rootRouteChildren: RootRouteChildren = {
   DatasetCenterIndexRoute: DatasetCenterIndexRoute,
   KnowledgeBaseIndexRoute: KnowledgeBaseIndexRoute,
   KnowledgeIndexRoute: KnowledgeIndexRoute,
+  ModelSquareIndexRoute: ModelSquareIndexRoute,
   PricingIndexRoute: PricingIndexRoute,
   ProductsIndexRoute: ProductsIndexRoute,
   RankingsIndexRoute: RankingsIndexRoute,
   SetupIndexRoute: SetupIndexRoute,
   BusinessWWorkspace_idRouteRoute: BusinessWWorkspace_idRouteRouteWithChildren,
   ProductsAitokenAboutRoute: ProductsAitokenAboutRoute,
+  ProductsModelLibraryCatalogRoute: ProductsModelLibraryCatalogRoute,
+  ProductsModelLibraryGuideRoute: ProductsModelLibraryGuideRoute,
   PricingModelIdIndexRoute: PricingModelIdIndexRoute,
+  ProductsModelLibraryModelsModelIdRoute:
+    ProductsModelLibraryModelsModelIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

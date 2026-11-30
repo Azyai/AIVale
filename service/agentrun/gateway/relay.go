@@ -27,7 +27,6 @@ import (
 	"github.com/QuantumNous/new-api/service"
 	"github.com/QuantumNous/new-api/service/agentrun/application"
 	"github.com/QuantumNous/new-api/setting/billing_setting"
-	"github.com/QuantumNous/new-api/setting/model_setting"
 	"github.com/QuantumNous/new-api/setting/ratio_setting"
 	agenttypes "github.com/QuantumNous/new-api/types/agent"
 	"github.com/expr-lang/expr/ast"
@@ -86,9 +85,10 @@ func (adapter Adapter) quoteRequest(ctx context.Context, identity agenttypes.Mod
 
 func (Adapter) quote(ctx context.Context, identity agenttypes.ModelCallIdentity, modelName string, alreadyReserved, allowDeepSeek bool) (application.ModelBrokerQuote, error) {
 	var empty application.ModelBrokerQuote
+	// Agent relay failures cannot apply a violation fee, so that policy does
+	// not affect the quote's upper bound.
 	if ctx == nil || ctx.Err() != nil || model.DB == nil || (identity.FundingTokenID <= 0 && !identity.WalletFunding) || identity.TeamID < 0 || identity.ExecutionUserID <= 0 ||
-		modelName == "" || common.BatchUpdateEnabled || common.RedisEnabled || common.MemoryCacheEnabled || common.DebugEnabled ||
-		modelName != "deepseek-flash" && model_setting.GetGrokSettings().ViolationDeductionEnabled {
+		modelName == "" || common.BatchUpdateEnabled || common.RedisEnabled || common.MemoryCacheEnabled || common.DebugEnabled {
 		return empty, ErrUnavailable
 	}
 	db := model.DB.WithContext(ctx).Session(&gorm.Session{Logger: gormlogger.Discard})

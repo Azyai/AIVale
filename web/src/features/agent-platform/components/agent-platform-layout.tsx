@@ -17,7 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { Link, Outlet, useLocation } from '@tanstack/react-router'
-import { LockKeyhole } from 'lucide-react'
+import { LockKeyhole, MessagesSquare } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -40,6 +40,7 @@ import {
   useAgentPlatformCapabilities,
 } from '../queries'
 import { AgentPlatformSidebar } from './agent-platform-sidebar'
+import { AgentRuntimeSettingsLink } from './agent-runtime-settings-link'
 import { StudioWorkspacePicker } from './studio-workspace-picker'
 
 import '../studio.css'
@@ -114,13 +115,16 @@ export function AgentPlatformLayout() {
           'The agent workbench has not been enabled. Contact your administrator for access.'
         )}
         action={
-          <Button
-            variant='outline'
-            disabled={capabilities.isFetching}
-            onClick={() => void capabilities.refetch()}
-          >
-            {t('Check availability')}
-          </Button>
+          <div className='flex flex-wrap justify-center gap-2'>
+            <AgentRuntimeSettingsLink />
+            <Button
+              variant='outline'
+              disabled={capabilities.isFetching}
+              onClick={() => void capabilities.refetch()}
+            >
+              {t('Check availability')}
+            </Button>
+          </div>
         }
       />
     )
@@ -136,8 +140,8 @@ export function AgentPlatformLayout() {
           tabIndex={-1}
           className='studio-inset @container/content min-w-0'
         >
-          <header className='studio-topbar'>
-            <div className='flex items-center gap-3'>
+          <header className='studio-topbar gap-2'>
+            <div className='flex min-w-0 items-center gap-3'>
               {available && (
                 <SidebarTrigger
                   className='size-11 md:hidden'
@@ -146,13 +150,16 @@ export function AgentPlatformLayout() {
               )}
               {available && <StudioWorkspacePicker />}
             </div>
-            <div className='flex items-center gap-2'>
+            <div className='flex shrink-0 items-center gap-2'>
               {available && (
                 <Button
                   variant='ghost'
+                  className='max-md:size-11 max-md:p-0'
+                  aria-label={t('Conversations')}
                   render={<Link to='/agent-platform/chat' />}
                 >
-                  {t('Conversations')}
+                  <MessagesSquare className='md:hidden' aria-hidden='true' />
+                  <span className='hidden md:inline'>{t('Conversations')}</span>
                 </Button>
               )}
               <ThemeSwitch />

@@ -51,6 +51,9 @@ func decodeSitePayload(data []byte, target any, allowed []string) error {
 				return model.ErrSiteInvalid
 			}
 		}
+		if update, ok := target.(*model.SiteUpdateInput); ok {
+			_, update.PageVisibilitySet = brand["page_visibility"]
+		}
 	}
 	if err := common.Unmarshal(data, target); err != nil {
 		return model.ErrSiteInvalid

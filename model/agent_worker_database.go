@@ -29,17 +29,10 @@ func OpenAgentWorkerDB(ctx context.Context) (*gorm.DB, error) {
 	dialect := common.DatabaseTypeSQLite
 	dsn := os.Getenv("SQL_DSN")
 	if dsn == "" || strings.HasPrefix(dsn, "local") {
-		info, err := os.Stat(common.SQLitePath)
-		if err != nil || !info.Mode().IsRegular() {
-			return nil, ErrAgentWorkerDatabase
+		uri, parseErr := agentWorkerSQLiteURI(common.SQLitePath)
+		if parseErr != nil {
+			return nil, parseErr
 		}
-		path, err := filepath.Abs(common.SQLitePath)
-		if err != nil {
-			return nil, ErrAgentWorkerDatabase
-		}
-		// mode=rw also closes the stat/open race: deletion must never turn a
-		// worker startup into creation of a new SQLite database.
-		uri := (&url.URL{Scheme: "file", Path: "/" + strings.TrimPrefix(filepath.ToSlash(path), "/"), RawQuery: "mode=rw"}).String()
 		db, err = gorm.Open(sqlite.Open(uri), newGormConfig(true))
 	} else {
 		db, dialect, err = chooseDB("SQL_DSN", false)
@@ -87,6 +80,47 @@ func OpenAgentWorkerDB(ctx context.Context) (*gorm.DB, error) {
 	}
 	valid = true
 	return db, nil
+}
+
+func agentWorkerSQLiteURI(dsn string) (string, error) {
+	path, rawQuery, _ := strings.Cut(dsn, "?")
+	if strings.HasPrefix(dsn, "file:") {
+		uri, err := url.Parse(dsn)
+		if err != nil || (uri.Host != "" && !strings.EqualFold(uri.Host, "localhost")) || uri.User != nil || uri.Fragment != "" {
+			return "", ErrAgentWorkerDatabase
+		}
+		path, rawQuery = uri.Path, uri.RawQuery
+		if uri.Opaque != "" {
+			path, err = url.PathUnescape(uri.Opaque)
+			if err != nil {
+				return "", ErrAgentWorkerDatabase
+			}
+		}
+		// file:///C:/... has a URI path rooted at the Windows drive.
+		if strings.HasPrefix(path, "/") && filepath.VolumeName(filepath.FromSlash(path[1:])) != "" {
+			path = path[1:]
+		}
+	}
+	options, err := url.ParseQuery(rawQuery)
+	if err != nil || path == "" || path == ":memory:" {
+		return "", ErrAgentWorkerDatabase
+	}
+	for _, mode := range options["mode"] {
+		if mode != "rw" && mode != "rwc" {
+			return "", ErrAgentWorkerDatabase
+		}
+	}
+	path, err = filepath.Abs(filepath.FromSlash(path))
+	if err != nil {
+		return "", ErrAgentWorkerDatabase
+	}
+	if info, err := os.Stat(path); err != nil || !info.Mode().IsRegular() {
+		return "", ErrAgentWorkerDatabase
+	}
+	// Keep the API's SQLite connection options. mode=rw also closes the
+	// stat/open race without letting a worker create a new database.
+	options.Set("mode", "rw")
+	return (&url.URL{Scheme: "file", Path: "/" + strings.TrimPrefix(filepath.ToSlash(path), "/"), RawQuery: options.Encode()}).String(), nil
 }
 
 // ReloadAgentWorkerOptions reads only effective Agent switches, without running

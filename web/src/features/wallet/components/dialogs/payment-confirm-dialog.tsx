@@ -30,7 +30,10 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { Skeleton } from '@/components/ui/skeleton'
-import { formatLocalCurrencyAmount } from '@/lib/currency'
+import {
+  formatLocalCurrencyAmount,
+  formatQuotaWithCurrency,
+} from '@/lib/currency'
 
 import { DEFAULT_DISCOUNT_RATE } from '../../constants'
 import { formatCurrency, getPaymentIcon } from '../../lib'
@@ -42,6 +45,7 @@ interface PaymentConfirmDialogProps {
   onConfirm: () => void
   topupAmount: number
   paymentAmount: number
+  creditQuota?: number
   paymentMethod: PaymentMethod | undefined
   calculating: boolean
   processing: boolean
@@ -55,6 +59,7 @@ export function PaymentConfirmDialog({
   onConfirm,
   topupAmount,
   paymentAmount,
+  creditQuota,
   paymentMethod,
   calculating,
   processing,
@@ -66,6 +71,16 @@ export function PaymentConfirmDialog({
   const hasDiscount = discountRate > 0 && discountRate < 1 && paymentAmount > 0
   const originalAmount = hasDiscount ? paymentAmount / discountRate : 0
   const discountAmount = hasDiscount ? originalAmount - paymentAmount : 0
+  let description = t('Review your payment details')
+  if (paymentMethod?.local_verification) {
+    description = t(
+      'This test uses real money. Your wallet balance stays unchanged.'
+    )
+  } else if (paymentMethod?.manual_settlement) {
+    description = t(
+      'Your wallet will be credited after an administrator checks your Alipay payment.'
+    )
+  }
 
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
@@ -74,27 +89,29 @@ export function PaymentConfirmDialog({
           <AlertDialogTitle className='text-xl font-semibold'>
             {t('Confirm Payment')}
           </AlertDialogTitle>
-          <AlertDialogDescription>
-            {paymentMethod?.local_verification
-              ? t(
-                  'This test uses real money. Your wallet balance stays unchanged.'
-                )
-              : t('Review your payment details')}
-          </AlertDialogDescription>
+          <AlertDialogDescription>{description}</AlertDialogDescription>
         </AlertDialogHeader>
 
         <div className='space-y-3 py-3 sm:space-y-4 sm:py-4'>
           {!paymentMethod?.local_verification && (
             <div className='flex items-center justify-between'>
               <span className='text-muted-foreground text-sm'>
-                {t('Topup Amount')}
+                {creditQuota === undefined
+                  ? t('Topup Amount')
+                  : t('Estimated wallet credit')}
               </span>
               <span className='text-lg font-semibold'>
-                {formatLocalCurrencyAmount(topupAmount * usdExchangeRate, {
-                  digitsLarge: 2,
-                  digitsSmall: 2,
-                  abbreviate: false,
-                })}
+                {creditQuota === undefined
+                  ? formatLocalCurrencyAmount(topupAmount * usdExchangeRate, {
+                      digitsLarge: 2,
+                      digitsSmall: 2,
+                      abbreviate: false,
+                    })
+                  : formatQuotaWithCurrency(creditQuota, {
+                      digitsLarge: 2,
+                      digitsSmall: 6,
+                      abbreviate: false,
+                    })}
               </span>
             </div>
           )}

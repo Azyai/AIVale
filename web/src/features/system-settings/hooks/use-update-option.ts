@@ -20,6 +20,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import i18next from 'i18next'
 import { toast } from 'sonner'
 
+import { agentPlatformCapabilitiesQueryKey } from '@/features/agent-platform/queries'
 import { handleServerError } from '@/lib/handle-server-error'
 import { requireServerSuccess } from '@/lib/server-error-message'
 
@@ -62,10 +63,21 @@ export function useUpdateOption() {
   return useMutation({
     mutationFn: async (request: UpdateOptionRequest) =>
       requireServerSuccess(await updateSystemOption(request)),
-    onSuccess: (data, variables) => {
+    onSuccess: async (data, variables) => {
       if (data.success) {
         // Always refresh system-options
-        queryClient.invalidateQueries({ queryKey: ['system-options'] })
+        const refreshedOptions = queryClient.invalidateQueries({
+          queryKey: ['system-options'],
+        })
+
+        if (variables.key.startsWith('agent_setting.')) {
+          await Promise.all([
+            refreshedOptions,
+            queryClient.invalidateQueries({
+              queryKey: agentPlatformCapabilitiesQueryKey,
+            }),
+          ])
+        }
 
         // If updating frontend-display-related config, also refresh status
         if (STATUS_RELATED_KEYS.has(variables.key)) {

@@ -70,5 +70,6 @@ type KnowledgePreview struct {
 
 type KnowledgeSearchResult struct {
 	RetrievalMode string           `json:"retrieval_mode"`
+	Degraded      bool             `json:"retrieval_degraded,omitempty"`
 	Hits          []KnowledgeChunk `json:"hits"`
 }

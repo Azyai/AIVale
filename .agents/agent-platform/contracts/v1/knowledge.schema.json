@@ -567,7 +567,11 @@
       "type": "object",
       "properties": {
         "retrieval_mode": {
-          "const": "lexical"
+          "enum": ["lexical", "hybrid"]
+        },
+        "retrieval_degraded": {
+          "type": "boolean",
+          "description": "The configured vector search could not cover this request; results use keyword retrieval."
         },
         "hits": {
           "type": "array",

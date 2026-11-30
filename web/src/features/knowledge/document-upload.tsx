@@ -1,13 +1,16 @@
-import { randomUUID } from '@/lib/random-id'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { FileUp } from 'lucide-react'
+import { ChevronDown, FileUp } from 'lucide-react'
 import { useId, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
-import { EmptyState } from '@/components/empty-state'
 import { Button } from '@/components/ui/button'
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from '@/components/ui/collapsible'
 import {
   Field,
   FieldDescription,
@@ -15,9 +18,11 @@ import {
   FieldLabel,
 } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
+import { randomUUID } from '@/lib/random-id'
 
 import { previewKnowledgeDocument, uploadKnowledgeDocument } from './api'
 import { ChunkList } from './chunk-list'
+import { knowledgeErrorMessage } from './error-message'
 import { useKnowledgeAction, type KnowledgeScope } from './queries'
 import {
   defaultSplitOptions,
@@ -43,17 +48,18 @@ export function DocumentUpload(props: {
   })
   const [file, setFile] = useState<File>()
   const [problem, setProblem] = useState<string>()
+  const [advanced, setAdvanced] = useState(false)
   const [preview, setPreview] = useState<{
     data: KnowledgePreview
     options: string
     file: File
   }>()
-  const uploadKey = useRef(randomUUID())
+  const uploadKeys = useRef(new Map<string, string>())
   const previewMutation = useKnowledgeAction(
     props.scope,
-    (values: SplitOptions, signal) => {
+    async (values: SplitOptions, signal) => {
       if (!file) throw new Error('Choose a document')
-      return previewKnowledgeDocument(
+      const data = await previewKnowledgeDocument(
         props.scope.workspaceId,
         props.knowledgeId,
         file,
@@ -61,24 +67,23 @@ export function DocumentUpload(props: {
         props.scope.session,
         signal
       )
+      return { data, options: JSON.stringify(values), file }
     },
-    (data) => {
-      if (file) {
-        setPreview({ data, options: JSON.stringify(form.getValues()), file })
-        uploadKey.current = randomUUID()
-      }
-    }
+    setPreview
   )
   const uploadMutation = useKnowledgeAction(
     props.scope,
     (values: SplitOptions, signal) => {
       if (!file) throw new Error('Choose a document')
+      const options = JSON.stringify(values)
+      const key = uploadKeys.current.get(options) ?? randomUUID()
+      uploadKeys.current.set(options, key)
       return uploadKnowledgeDocument(
         props.scope.workspaceId,
         props.knowledgeId,
         file,
         values,
-        uploadKey.current,
+        key,
         props.scope.session,
         signal
       )
@@ -95,31 +100,31 @@ export function DocumentUpload(props: {
     preview.options === JSON.stringify(values)
   const busy = previewMutation.isPending || uploadMutation.isPending
   const disabled = !props.scope.enabled || !props.scope.canWrite || busy
+  const error = uploadMutation.error ?? previewMutation.error
   return (
     <section className='knowledge-upload' aria-labelledby={`${id}-title`}>
       <div className='knowledge-section-heading'>
         <div>
           <h2 id={`${id}-title`}>{t('Upload document')}</h2>
-          <p>
-            {t(
-              'Choose a strategy, inspect the chunks, then import your source.'
-            )}
-          </p>
+          <p>{t('Imported documents are indexed automatically.')}</p>
         </div>
         <Button variant='ghost' disabled={busy} onClick={props.onCancel}>
           {t('Back to documents')}
         </Button>
       </div>
-      <div className='knowledge-upload-layout'>
+      <div className={advanced ? 'knowledge-upload-layout' : undefined}>
         <form
-          className='grid content-start gap-6'
-          onSubmit={form.handleSubmit((input) => {
-            if (!file) {
-              setProblem('Choose a document to continue.')
-              return
-            }
-            previewMutation.mutate(input)
-          })}
+          className='grid max-w-xl content-start gap-5'
+          aria-busy={busy}
+          noValidate
+          onSubmit={form.handleSubmit(
+            (input) => {
+              if (disabled || !file) return
+              previewMutation.reset()
+              uploadMutation.mutate(input)
+            },
+            () => setAdvanced(true)
+          )}
         >
           <Field>
             <FieldLabel htmlFor={`${id}-file`}>
@@ -136,7 +141,9 @@ export function DocumentUpload(props: {
                 setProblem(error)
                 setFile(error ? undefined : next)
                 setPreview(undefined)
-                uploadKey.current = randomUUID()
+                uploadKeys.current.clear()
+                previewMutation.reset()
+                uploadMutation.reset()
               }}
               aria-invalid={Boolean(problem)}
               aria-describedby={`${id}-file-help`}
@@ -148,69 +155,83 @@ export function DocumentUpload(props: {
             </FieldDescription>
             {problem && <FieldError>{t(problem)}</FieldError>}
           </Field>
-          <SplitFields form={form} disabled={disabled} />
-          <p className='knowledge-hint'>
-            {t(
-              'Sizes are measured in characters. Each document supports up to 250 chunks; increase chunk size if the preview exceeds this limit.'
-            )}
-          </p>
-          <div className='flex flex-wrap gap-2'>
-            <Button
-              type='submit'
-              variant='outline'
-              disabled={disabled || !file}
-            >
-              {t(
-                previewMutation.isPending
-                  ? 'Preparing preview...'
-                  : 'Preview chunks'
-              )}
-            </Button>
-            <Button
+          <Collapsible open={advanced} onOpenChange={setAdvanced}>
+            <CollapsibleTrigger
+              render={<Button variant='ghost' className='-ms-2' />}
               type='button'
-              disabled={disabled || !previewCurrent}
-              onClick={() =>
-                void form.handleSubmit((input) =>
-                  uploadMutation.mutate(input)
-                )()
-              }
+              disabled={busy}
             >
+              <ChevronDown
+                className={advanced ? 'rotate-180' : undefined}
+                aria-hidden='true'
+              />
+              {t('Splitting settings and preview')}
+            </CollapsibleTrigger>
+            <CollapsibleContent className='mt-3 space-y-4' keepMounted>
+              <SplitFields form={form} disabled={disabled} />
+              <p className='knowledge-hint'>
+                {t(
+                  'Each document supports up to 250 chunks. Increase the chunk size for longer documents.'
+                )}
+              </p>
+              <Button
+                type='button'
+                variant='outline'
+                disabled={disabled || !file}
+                onClick={() =>
+                  void form.handleSubmit((input) => {
+                    uploadMutation.reset()
+                    previewMutation.mutate(input)
+                  })()
+                }
+              >
+                {t(
+                  previewMutation.isPending
+                    ? 'Preparing preview...'
+                    : 'Preview chunks'
+                )}
+              </Button>
+            </CollapsibleContent>
+          </Collapsible>
+          <div>
+            <Button type='submit' disabled={disabled || !file}>
               <FileUp size={16} aria-hidden='true' />
               {t(uploadMutation.isPending ? 'Importing...' : 'Import document')}
             </Button>
           </div>
-          {!previewCurrent && preview && (
-            <p role='status' className='knowledge-hint'>
-              {t('Splitting settings changed. Preview again before importing.')}
+          {error && (
+            <p role='alert' className='text-destructive text-sm'>
+              {t(knowledgeErrorMessage(error))}
             </p>
           )}
         </form>
-        <div
-          className='knowledge-preview'
-          aria-live='polite'
-          aria-busy={previewMutation.isPending}
-        >
-          {previewCurrent ? (
-            <>
-              <div className='knowledge-section-heading'>
-                <h3>{t('Chunk preview')}</h3>
-                <span>
-                  {t('{{count}} chunks', { count: preview.data.chunk_count })}
-                </span>
-              </div>
-              <ChunkList chunks={preview.data.chunks} />
-            </>
-          ) : (
-            <EmptyState
-              icon={FileUp}
-              className='min-h-64'
-              title={t('Preview before importing')}
-              description={t(
-                'Inspect how headings, questions and surrounding context will be kept in the knowledge base.'
-              )}
-            />
-          )}
-        </div>
+        {advanced && (
+          <div
+            className='knowledge-preview'
+            aria-live='polite'
+            aria-busy={previewMutation.isPending}
+          >
+            {previewCurrent && preview ? (
+              <>
+                <div className='knowledge-section-heading'>
+                  <h3>{t('Chunk preview')}</h3>
+                  <span>
+                    {t('{{count}} chunks', { count: preview.data.chunk_count })}
+                  </span>
+                </div>
+                <ChunkList chunks={preview.data.chunks} />
+              </>
+            ) : (
+              <p className='knowledge-hint'>
+                {t(
+                  preview
+                    ? 'Settings changed. Preview again to see the updated chunks.'
+                    : 'Preview chunks to see how the document will be split.'
+                )}
+              </p>
+            )}
+          </div>
+        )}
       </div>
     </section>
   )

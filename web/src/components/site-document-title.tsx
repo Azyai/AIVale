@@ -30,9 +30,12 @@ const PUBLIC_SITE_TITLE_KEYS: Readonly<Record<string, string>> = {
   '/compute-center': 'Compute Center',
   '/compute-market': 'Compute market',
   '/dataset-center': 'Dataset Center',
+  '/products/model-library/catalog': 'Model catalog',
+  '/products/model-library/guide': 'Model selection guide',
   '/knowledge-base': 'Knowledge Base',
   '/agent-demo': 'Agent workbench demo',
 }
+const MODEL_LIBRARY_DETAIL_ROUTE = '/products/model-library/models/$modelId'
 
 function resolveSiteTitleKey(
   pathname: string,
@@ -41,7 +44,7 @@ function resolveSiteTitleKey(
   const path = pathname.replace(/\/+$/, '') || '/'
   const routeIds = matchedRouteIds.map((id) => id.replace(/\/+$/, ''))
   if (path === '/resources' || path.startsWith('/resources/')) {
-    return 'Resource Hall'
+    return 'Resource library'
   }
 
   if (
@@ -79,6 +82,7 @@ function resolveSiteTitleKey(
   ) {
     return 'Agent workbench'
   }
+  if (routeIds.includes(MODEL_LIBRARY_DETAIL_ROUTE)) return 'Model library'
   if (routeIds.includes('/products/$productId')) {
     return (
       PRODUCTS.find((product) => product.overviewHref === path)?.titleKey ??
@@ -101,10 +105,32 @@ export function SiteDocumentTitle() {
         state.matches.map((match) => match.routeId)
       ),
   })
+  const modelName = useRouterState({
+    select: (state) =>
+      state.matches.find(
+        (match) => match.routeId === MODEL_LIBRARY_DETAIL_ROUTE
+      )?.loaderData?.model.name,
+  })
+  const isModelLibraryOverview = useRouterState({
+    select: (state) =>
+      state.location.pathname.replace(/\/+$/, '') ===
+        '/products/model-library' &&
+      state.matches.some(
+        (match) =>
+          match.routeId === '/products/$productId' && match.status === 'success'
+      ),
+  })
+  const modelLibraryDescription = isModelLibraryOverview
+    ? t(
+        'Find the right capability for real work, from reading a document to preparing a deployment.',
+        { ns: 'model-square' }
+      )
+    : null
   const brandName = systemName || DEFAULT_SYSTEM_NAME
   let title = brandName
   if (titleKey) {
     title = t(titleKey)
+    if (modelName) title = `${modelName} · ${title}`
     if (siteId) title = `${title} · ${brandName}`
   }
 
@@ -119,6 +145,41 @@ export function SiteDocumentTitle() {
         ?.setAttribute('content', homeDescription)
     }
   }, [title, siteId, homeDescription])
+
+  useEffect(() => {
+    if (!modelLibraryDescription) return
+
+    const description = document.querySelector<HTMLMetaElement>(
+      'meta[name="description"]'
+    )
+    const previousDescription = description?.content
+    if (description) description.content = modelLibraryDescription
+    const social = [
+      ['og:title', title],
+      ['og:description', modelLibraryDescription],
+      [
+        'og:image',
+        new URL(
+          '/visuals/model-library-instrument.webp',
+          window.location.origin
+        ).href,
+      ],
+      ['og:type', 'website'],
+    ].map(([property, content]) => {
+      const meta = document.createElement('meta')
+      meta.setAttribute('property', property)
+      meta.content = content
+      document.head.append(meta)
+      return meta
+    })
+
+    return () => {
+      if (description && previousDescription !== undefined) {
+        description.content = previousDescription
+      }
+      social.forEach((meta) => meta.remove())
+    }
+  }, [modelLibraryDescription, title, homeDescription])
 
   return null
 }

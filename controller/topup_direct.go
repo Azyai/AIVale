@@ -21,7 +21,11 @@ import (
 	"github.com/shopspring/decimal"
 )
 
-const directNotifyBodyLimit = 64 << 10
+const (
+	directNotifyBodyLimit = 64 << 10
+	directMinAmountCents  = 1
+	alipayMaxAmountCents  = 100_000_000 * 100
+)
 
 type directTopUpConfig struct {
 	provider   string
@@ -46,6 +50,8 @@ func loadDirectTopUpConfig(method string, requireEnabled bool) *directTopUpConfi
 			provider = model.PaymentProviderAlipaySandbox
 		} else if alipayLocalVerificationRequested() {
 			provider = model.PaymentProviderAlipayLocalVerification
+		} else if requireEnabled && alipayManualSettlementRequested() {
+			provider = model.PaymentProviderAlipayManualSettlement
 		}
 		return &directTopUpConfig{provider: provider, appID: config.AppID, merchantID: config.SellerID, alipay: &config}
 	case model.PaymentMethodWeChatNative:
@@ -73,6 +79,15 @@ func alipayLocalVerificationRequested() bool {
 	return enabled
 }
 
+func alipayManualSettlementRequested() bool {
+	enabled, _ := strconv.ParseBool(os.Getenv("ALIPAY_PAY_MANUAL_SETTLEMENT"))
+	return enabled
+}
+
+func alipayManualSettlementAvailable(config operation_setting.AlipayPayConfig) bool {
+	return alipayManualSettlementRequested() && !config.Sandbox && !alipayLocalVerificationRequested() && !alipaySandboxQueryOnlyRequested()
+}
+
 func isLoopbackAlipayVerification(c *gin.Context) bool {
 	peer, _, err := net.SplitHostPort(c.Request.RemoteAddr)
 	if err != nil || !net.ParseIP(peer).IsLoopback() {
@@ -89,6 +104,9 @@ func isLoopbackAlipayVerification(c *gin.Context) bool {
 func (config *directTopUpConfig) canStartCheckout(callbackBase string) bool {
 	if config == nil {
 		return false
+	}
+	if config.alipay != nil && alipayManualSettlementRequested() {
+		return config.provider == model.PaymentProviderAlipayManualSettlement && alipayManualSettlementAvailable(*config.alipay)
 	}
 	localVerification := alipayLocalVerificationRequested()
 	sandboxVerification := alipaySandboxQueryOnlyRequested()
@@ -114,69 +132,156 @@ func IsWeChatNativeTopUpEnabled() bool {
 	return isPaymentComplianceConfirmed() && loadDirectTopUpConfig(model.PaymentMethodWeChatNative, true).canStartCheckout(service.GetCallbackAddress())
 }
 
-func directTopUpQuote(c *gin.Context) (EpayRequest, *directTopUpConfig, int64, int, bool) {
-	var req EpayRequest
-	if c.ShouldBindJSON(&req) != nil {
+type directTopUpRequest struct {
+	Amount        *int64 `json:"amount"`
+	AmountCents   *int64 `json:"amount_cents"`
+	PaymentMethod string `json:"payment_method"`
+	TeamID        int    `json:"team_id"`
+}
+
+type directTopUpOrderQuote struct {
+	config        *directTopUpConfig
+	paymentMethod string
+	cashAmount    bool
+	storedAmount  int64
+	amountCents   int64
+	creditQuota   int
+}
+
+func directTopUpQuote(c *gin.Context) (directTopUpOrderQuote, bool) {
+	var quote directTopUpOrderQuote
+	var req directTopUpRequest
+	if c.ShouldBindJSON(&req) != nil || req.Amount != nil && req.AmountCents != nil {
 		c.JSON(http.StatusOK, gin.H{"message": "error", "data": "参数错误"})
-		return req, nil, 0, 0, false
+		return quote, false
 	}
 	userID := c.GetInt("id")
-	if _, targetErr := resolveTopUpTarget(userID, req.TeamId); rejectTopUpTargetError(c, targetErr) {
-		return req, nil, 0, 0, false
+	if _, targetErr := resolveTopUpTarget(userID, req.TeamID); rejectTopUpTargetError(c, targetErr) {
+		return quote, false
 	}
 	if !isDirectPaymentTestUser(c) {
 		c.JSON(http.StatusOK, gin.H{"message": "error", "data": "该支付方式未启用"})
-		return req, nil, 0, 0, false
+		return quote, false
 	}
 	config := loadDirectTopUpConfig(req.PaymentMethod, true)
 	if !isPaymentComplianceConfirmed() || !config.canStartCheckout(service.GetCallbackAddress()) ||
 		config.provider == model.PaymentProviderAlipayLocalVerification && !isLoopbackAlipayVerification(c) {
 		c.JSON(http.StatusOK, gin.H{"message": "error", "data": "该支付方式未启用"})
-		return req, nil, 0, 0, false
+		return quote, false
 	}
-	minimum := getMinTopup()
-	if req.Amount < minimum {
-		c.JSON(http.StatusOK, gin.H{"message": "error", "data": fmt.Sprintf("充值数量不能小于 %d", minimum)})
-		return req, nil, 0, 0, false
+	quote.config = config
+	quote.paymentMethod = req.PaymentMethod
+	quote.cashAmount = req.AmountCents != nil
+
+	var amount int64
+	if req.Amount != nil {
+		amount = *req.Amount
 	}
-	creditQuota, err := validateTopUpQuota(req.Amount)
-	if err == nil && !model.IsDirectTopUpVerificationProvider(config.provider) {
-		err = model.ValidateTopUpQuotaCapacity(userID, creditQuota)
-	}
-	if err != nil {
-		c.JSON(http.StatusOK, gin.H{"message": "error", "data": err.Error()})
-		return req, nil, 0, 0, false
+	const invalidCashAmount = "人民币充值金额超出支付范围"
+	var err error
+	if quote.cashAmount {
+		quote.amountCents = *req.AmountCents
+		if quote.amountCents < directMinAmountCents || config.alipay != nil && quote.amountCents > alipayMaxAmountCents {
+			c.JSON(http.StatusOK, gin.H{"message": "error", "data": invalidCashAmount})
+			return quote, false
+		}
+	} else {
+		minimum := getMinTopup()
+		if amount < minimum {
+			c.JSON(http.StatusOK, gin.H{"message": "error", "data": fmt.Sprintf("充值数量不能小于 %d", minimum)})
+			return quote, false
+		}
+		quote.creditQuota, err = validateTopUpQuota(amount)
+		if err != nil {
+			c.JSON(http.StatusOK, gin.H{"message": "error", "data": err.Error()})
+			return quote, false
+		}
 	}
 	group, err := model.GetUserGroup(userID, true)
 	if err != nil {
 		c.JSON(http.StatusOK, gin.H{"message": "error", "data": "获取用户分组失败"})
-		return req, nil, 0, 0, false
+		return quote, false
 	}
-	price := getPayMoney(req.Amount, group)
-	if math.IsNaN(price) || math.IsInf(price, 0) || price < 0.01 {
-		c.JSON(http.StatusOK, gin.H{"message": "error", "data": "人民币充值金额超出支付范围"})
-		return req, nil, 0, 0, false
+	if quote.cashAmount {
+		quote.creditQuota, quote.storedAmount, err = directCashTopUpCredit(quote.amountCents, group)
+	} else {
+		price := getPayMoney(amount, group)
+		if math.IsNaN(price) || math.IsInf(price, 0) || price < 0.01 {
+			c.JSON(http.StatusOK, gin.H{"message": "error", "data": invalidCashAmount})
+			return quote, false
+		}
+		cents := decimal.NewFromFloat(price).Shift(2).Round(0).BigInt()
+		if !cents.IsInt64() || config.alipay != nil && cents.Int64() > alipayMaxAmountCents {
+			c.JSON(http.StatusOK, gin.H{"message": "error", "data": invalidCashAmount})
+			return quote, false
+		}
+		quote.amountCents = cents.Int64()
+		quote.storedAmount = amount
+		if operation_setting.GetQuotaDisplayType() == operation_setting.QuotaDisplayTypeTokens {
+			quote.storedAmount = decimal.NewFromInt(amount).Div(decimal.NewFromFloat(common.QuotaPerUnit)).IntPart()
+		}
 	}
-	cents := decimal.NewFromFloat(price).Shift(2).Round(0).BigInt()
-	if !cents.IsInt64() || config.alipay != nil && cents.Int64() > 100_000_000*100 {
-		c.JSON(http.StatusOK, gin.H{"message": "error", "data": "人民币充值金额超出支付范围"})
-		return req, nil, 0, 0, false
+	if err == nil {
+		if model.IsDirectTopUpVerificationProvider(config.provider) {
+			quote.creditQuota = 0
+		} else {
+			err = model.ValidateTopUpQuotaCapacity(userID, quote.creditQuota)
+		}
 	}
-	return req, config, cents.Int64(), creditQuota, true
+	if err != nil {
+		c.JSON(http.StatusOK, gin.H{"message": "error", "data": err.Error()})
+		return quote, false
+	}
+	return quote, true
+}
+
+func directCashTopUpCredit(cents int64, group string) (int, int64, error) {
+	price, quotaPerUnit := operation_setting.Price, common.QuotaPerUnit
+	groupRatio := common.GetTopupGroupRatio(group)
+	if groupRatio == 0 {
+		groupRatio = 1
+	}
+	for _, value := range []float64{price, quotaPerUnit, groupRatio} {
+		if value <= 0 || math.IsNaN(value) || math.IsInf(value, 0) {
+			return 0, 0, fmt.Errorf("充值价格配置无效")
+		}
+	}
+	// Cash purchases use the standard group price. Preset discounts belong to
+	// the existing amount-based purchases, whose amount is in quota units.
+	unitPrice := decimal.NewFromFloat(price).Mul(decimal.NewFromFloat(groupRatio))
+	quotaUnit := decimal.NewFromFloat(quotaPerUnit)
+	credit, _ := decimal.NewFromInt(cents).Shift(-2).Mul(quotaUnit).QuoRem(unitPrice, 0)
+	creditedQuota, err := validateCreditedQuota(credit)
+	if err != nil {
+		return 0, 0, err
+	}
+	// Keep Amount as the legacy whole-unit projection. Settlement and current
+	// order history use the integer quota snapshot for fractional purchases.
+	storedAmount, _ := credit.QuoRem(quotaUnit, 0)
+	if !storedAmount.BigInt().IsInt64() {
+		return 0, 0, fmt.Errorf("充值额度超出系统可表示范围")
+	}
+	return creditedQuota, storedAmount.IntPart(), nil
 }
 
 func QuoteDirectTopUp(c *gin.Context) {
-	_, _, cents, _, ok := directTopUpQuote(c)
-	if ok {
-		c.JSON(http.StatusOK, gin.H{"message": "success", "data": fmt.Sprintf("%d.%02d", cents/100, cents%100)})
-	}
-}
-
-func RequestDirectTopUp(c *gin.Context) {
-	req, config, amountCents, creditQuota, ok := directTopUpQuote(c)
+	quote, ok := directTopUpQuote(c)
 	if !ok {
 		return
 	}
+	var data any = fmt.Sprintf("%d.%02d", quote.amountCents/100, quote.amountCents%100)
+	if quote.cashAmount {
+		data = gin.H{"amount_cents": quote.amountCents, "credit_quota": quote.creditQuota}
+	}
+	c.JSON(http.StatusOK, gin.H{"message": "success", "data": data})
+}
+
+func RequestDirectTopUp(c *gin.Context) {
+	quote, ok := directTopUpQuote(c)
+	if !ok {
+		return
+	}
+	config, amountCents := quote.config, quote.amountCents
 	callbackBase := strings.TrimRight(service.GetCallbackAddress(), "/")
 	if !config.canStartCheckout(callbackBase) {
 		c.JSON(http.StatusOK, gin.H{"message": "error", "data": "该支付方式未启用"})
@@ -188,25 +293,25 @@ func RequestDirectTopUp(c *gin.Context) {
 		return
 	}
 	tradeNo := "AVD" + randomID
-	storedAmount := req.Amount
-	if operation_setting.GetQuotaDisplayType() == operation_setting.QuotaDisplayTypeTokens {
-		storedAmount = decimal.NewFromInt(req.Amount).Div(decimal.NewFromFloat(common.QuotaPerUnit)).IntPart()
-	}
 	sandbox := config.provider == model.PaymentProviderAlipaySandbox
 	localVerification := config.provider == model.PaymentProviderAlipayLocalVerification
-	if model.IsDirectTopUpVerificationProvider(config.provider) {
-		creditQuota = 0
-	}
+	manualSettlement := config.provider == model.PaymentProviderAlipayManualSettlement
 	order := model.TopUp{
-		UserId: c.GetInt("id"), Amount: storedAmount, Money: float64(amountCents) / 100,
-		TradeNo: tradeNo, PaymentMethod: req.PaymentMethod, PaymentProvider: config.provider,
-		DirectAmountCents: amountCents, DirectCreditQuota: creditQuota,
+		UserId: c.GetInt("id"), Amount: quote.storedAmount, Money: float64(amountCents) / 100,
+		TradeNo: tradeNo, PaymentMethod: quote.paymentMethod, PaymentProvider: config.provider,
+		DirectAmountCents: amountCents, DirectCreditQuota: quote.creditQuota,
 		DirectAppID: config.appID, DirectMerchantID: config.merchantID,
 		CreateTime: time.Now().Unix(), Status: common.TopUpStatusPending,
 	}
 	data := gin.H{"trade_no": tradeNo, "sandbox": sandbox, "amount_cents": amountCents}
+	if quote.cashAmount || manualSettlement {
+		data["credit_quota"] = quote.creditQuota
+	}
 	if localVerification {
 		data["local_verification"] = true
+	}
+	if manualSettlement {
+		data["manual_settlement"] = true
 	}
 	if config.alipay != nil {
 		client, err := service.NewAlipayDirectClient(*config.alipay)
@@ -215,13 +320,20 @@ func RequestDirectTopUp(c *gin.Context) {
 			return
 		}
 		var checkoutURL string
-		if localVerification {
+		const returnPath = "/wallet?show_history=true"
+		switch {
+		case localVerification:
 			checkoutURL, err = client.CheckoutVerificationURL(tradeNo, amountCents)
-		} else {
+		case manualSettlement:
+			var returnURL string
+			if returnBase := paymentReturnPath("", c); isDirectPaymentHTTPSURL(returnBase) && validPaymentReturnURL(c, returnBase+returnPath) {
+				returnURL = returnBase + returnPath
+			}
+			checkoutURL, err = client.CheckoutManualSettlementURL(tradeNo, amountCents, returnURL)
+		default:
 			var notifyURL, returnURL string
 			if !sandbox || !alipaySandboxQueryOnlyRequested() {
 				notifyURL = callbackBase + "/api/user/alipay/notify"
-				const returnPath = "/wallet?show_history=true"
 				returnURL = paymentReturnPath(returnPath, c)
 				parsedReturn, err := url.Parse(returnURL)
 				if err != nil || parsedReturn.Scheme != "https" || !validPaymentReturnURL(c, returnURL) {
@@ -272,6 +384,11 @@ func GetDirectTopUpStatus(c *gin.Context) {
 	order := model.GetTopUpByTradeNo(tradeNo)
 	if order == nil || order.TradeNo != tradeNo || order.UserId != c.GetInt("id") || !model.IsDirectTopUpProvider(order.PaymentProvider) {
 		c.JSON(http.StatusNotFound, gin.H{"message": "error", "data": "充值订单不存在"})
+		return
+	}
+	if order.PaymentProvider == model.PaymentProviderAlipayManualSettlement {
+		c.Header("Cache-Control", "no-store")
+		c.JSON(http.StatusOK, gin.H{"message": "success", "data": gin.H{"status": order.Status, "manual_settlement": true}})
 		return
 	}
 	config := loadDirectTopUpConfig(order.PaymentMethod, false)

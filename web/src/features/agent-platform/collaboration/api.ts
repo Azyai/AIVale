@@ -161,9 +161,15 @@ export class WorkflowWriteError extends AgentWorkspaceWriteError<string> {}
 const makeError = (
   code: ConstructorParameters<typeof WorkflowWriteError>[0],
   status?: number,
-  _fields?: readonly unknown[],
+  fields: readonly unknown[] = [],
   retryable?: boolean
-) => new WorkflowWriteError(code, status, [], retryable)
+) =>
+  new WorkflowWriteError(
+    code,
+    status,
+    fields.filter((field): field is string => typeof field === 'string'),
+    retryable
+  )
 const base = (workspaceId: string) =>
   `/api/agent-platform/workspaces/${workspaceIdSchema.parse(workspaceId)}`
 async function read<T>(

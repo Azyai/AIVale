@@ -98,11 +98,13 @@ export interface PaymentMethod {
   color?: string
   /** Minimum topup amount for this payment method */
   min_topup?: number
+  min_amount_cents?: number
   /** Optional react-icons component name or safe icon URL */
   icon?: string
   currency?: 'CNY'
   sandbox?: boolean
   local_verification?: boolean
+  manual_settlement?: boolean
 }
 
 /**
@@ -193,13 +195,26 @@ export interface PaymentRequest {
   team_id?: number
 }
 
+export interface DirectPaymentInCentsRequest {
+  amount_cents: number
+  payment_method: string
+  team_id?: number
+}
+
+export interface DirectPaymentQuote {
+  amount_cents: number
+  credit_quota: number
+}
+
 export interface DirectPaymentCheckout {
   trade_no: string
   amount_cents?: number
+  credit_quota?: number
   checkout_url?: string
   code_url?: string
   sandbox?: boolean
   local_verification?: boolean
+  manual_settlement?: boolean
 }
 
 export type DirectPaymentStatus = 'pending' | 'success' | 'failed' | 'expired'
@@ -288,6 +303,7 @@ export interface TopupRecord {
   /** Payment method type */
   payment_method: string
   payment_provider?: string
+  direct_credit_quota?: number
   /** Creation timestamp */
   create_time: number
   /** Completion timestamp */
@@ -309,4 +325,15 @@ export interface BillingHistoryResponse {
  */
 export interface CompleteOrderRequest {
   trade_no: string
+}
+
+export interface ReviewAlipayOrderRequest extends CompleteOrderRequest {
+  provider_trade_no: string
+}
+
+export interface AlipayOrderInspection {
+  status: 'created' | 'unpaid' | 'paid' | 'closed' | 'settled'
+  amount_cents: number
+  credit_quota: number
+  provider_trade_no?: string
 }

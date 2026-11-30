@@ -40,6 +40,8 @@ export const PAYMENT_TYPES = {
   WAFFO_PANCAKE: 'waffo_pancake',
 } as const
 
+export const ALIPAY_MANUAL_SETTLEMENT_PROVIDER = 'alipay_manual_settlement'
+
 /**
  * Default payment type
  */

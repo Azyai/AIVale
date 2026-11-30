@@ -88,7 +88,7 @@ export function WorkflowKnowledgeField(props: {
       </Field>
       <p className='text-muted-foreground text-sm'>
         {t(
-          'Searches the latest documents by keyword and returns source excerpts for the next Agent. Each run preserves its retrieved sources. No model quota is used for retrieval.'
+          'Searches the latest documents and passes source excerpts to the next Agent. Each run preserves its retrieved sources.'
         )}
       </p>
     </div>

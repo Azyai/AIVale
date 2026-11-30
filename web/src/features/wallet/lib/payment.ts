@@ -82,6 +82,16 @@ export function isDirectPayment(paymentType: string): boolean {
   )
 }
 
+export function parseCnyAmountCents(value: string): number {
+  const displayed = value.trim()
+  if (!/^(?:[0-9]+(?:\.[0-9]{0,2})?|\.[0-9]{1,2})$/.test(displayed)) {
+    return 0
+  }
+  const [yuan, fen = ''] = displayed.split('.')
+  const cents = Number(yuan + fen.padEnd(2, '0'))
+  return Number.isSafeInteger(cents) ? cents : 0
+}
+
 /**
  * Check if payment method is Waffo
  */

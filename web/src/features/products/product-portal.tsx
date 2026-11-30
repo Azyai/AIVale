@@ -31,6 +31,7 @@ import { useTranslation } from 'react-i18next'
 
 import { PublicLayout } from '@/components/layout'
 import { Footer } from '@/components/layout/components/footer'
+import { SkipToMain } from '@/components/skip-to-main'
 import { Badge } from '@/components/ui/badge'
 import {
   RELEASE_STAGE_LABEL_KEYS,
@@ -39,6 +40,8 @@ import {
 import { cn } from '@/lib/utils'
 
 import { ProductSiteHeader } from './product-site-header'
+
+import '@/features/model-square/model-library-fonts.css'
 
 const productIcons = {
   aitoken: ApiIcon,
@@ -56,16 +59,23 @@ export function ProductPortal(props: {
   noWash?: boolean
   product?: ProductDefinition
 }) {
+  const showSkipToMain =
+    props.product?.id === 'model-library' || props.product?.id === 'compute'
   return (
     <PublicLayout
       showMainContainer={false}
       header={
         props.product ? (
-          <ProductSiteHeader product={props.product} />
+          <>
+            {showSkipToMain && <SkipToMain />}
+            <ProductSiteHeader product={props.product} />
+          </>
         ) : undefined
       }
     >
       <main
+        id={showSkipToMain ? 'content' : undefined}
+        tabIndex={showSkipToMain ? -1 : undefined}
         className={cn(
           'min-h-svh w-full [&_[id]]:scroll-mt-24 md:[&_[id]]:scroll-mt-32',
           !props.noWash &&

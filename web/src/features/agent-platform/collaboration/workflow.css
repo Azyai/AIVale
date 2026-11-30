@@ -21,6 +21,23 @@
   flex: 1 1 240px;
   min-width: 0;
 }
+.workflow-toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.workflow-next-step {
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding-inline: 12px;
+  color: var(--studio-muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
 .workflow-save-state {
   padding-inline: 12px;
   margin-top: 4px;

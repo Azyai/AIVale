@@ -42,6 +42,7 @@ import {
   getDiscountLabel,
   getPaymentIcon,
   getMinTopupAmount,
+  isDirectPayment,
   calculatePresetPricing,
 } from '../lib'
 import type {
@@ -60,6 +61,12 @@ interface RechargeFormCardProps {
   onSelectPreset: (preset: PresetAmount) => void
   topupAmount: number
   onTopupAmountChange: (amount: number) => void
+  cnyAmount?: {
+    text: string
+    cents: number
+    minimumCents: number
+    onChange: (value: string) => void
+  }
   paymentAmount: number
   quoteError?: string
   paymentCurrency?: 'CNY'
@@ -92,6 +99,7 @@ export function RechargeFormCard({
   onSelectPreset,
   topupAmount,
   onTopupAmountChange,
+  cnyAmount,
   paymentAmount,
   quoteError,
   paymentCurrency,
@@ -117,6 +125,8 @@ export function RechargeFormCard({
   enableWaffoPancakeTopup,
 }: RechargeFormCardProps) {
   const { t } = useTranslation()
+  const cnyMode = cnyAmount !== undefined
+  const amountHelpId = cnyMode ? 'topup-minimum' : undefined
   const [localAmount, setLocalAmount] = useState(topupAmount.toString())
 
   useEffect(() => {
@@ -141,10 +151,12 @@ export function RechargeFormCard({
     enableWaffoTopup ||
     enableWaffoPancakeTopup
   const hasAnyTopup = hasConfigurableTopup || enableCreemTopup
-  const hasStandardPaymentMethods =
-    Array.isArray(topupInfo?.pay_methods) && topupInfo.pay_methods.length > 0
+  const paymentMethods = (topupInfo?.pay_methods ?? []).filter(
+    (method) =>
+      !cnyMode || (isDirectPayment(method.type) && method.min_amount_cents)
+  )
   const hasWaffoPaymentMethods =
-    Array.isArray(waffoPayMethods) && waffoPayMethods.length > 0
+    !cnyMode && Array.isArray(waffoPayMethods) && waffoPayMethods.length > 0
   const minTopup = getMinTopupAmount(topupInfo)
   const redemptionEnabled = topupInfo?.enable_redemption !== false
 
@@ -226,7 +238,7 @@ export function RechargeFormCard({
         <div className='space-y-4 sm:space-y-6'>
           {hasConfigurableTopup && (
             <>
-              {presetAmounts.length > 0 && (
+              {!cnyMode && presetAmounts.length > 0 && (
                 <div className='space-y-2.5 sm:space-y-3'>
                   <Label className='text-muted-foreground text-xs font-medium tracking-wider uppercase'>
                     {t('Amount')}
@@ -259,6 +271,7 @@ export function RechargeFormCard({
                               : 'border-muted'
                           )}
                           onClick={() => onSelectPreset(preset)}
+                          disabled={!!paymentLoading}
                         >
                           <div className='flex w-full items-center justify-between'>
                             <div className='text-base font-semibold sm:text-lg'>
@@ -301,36 +314,67 @@ export function RechargeFormCard({
                   htmlFor='topup-amount'
                   className='text-muted-foreground text-xs font-medium tracking-wider uppercase'
                 >
-                  {t('Custom Amount')}
+                  {cnyMode ? t('Payment amount (CNY)') : t('Custom Amount')}
                 </Label>
-                <div className='grid grid-cols-[minmax(0,1fr)_minmax(110px,0.55fr)] gap-2 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center'>
+                <div
+                  className={cn(
+                    'grid gap-2 lg:items-center',
+                    cnyMode
+                      ? 'max-w-md'
+                      : 'grid-cols-[minmax(0,1fr)_minmax(110px,0.55fr)] lg:grid-cols-[minmax(0,1fr)_auto]'
+                  )}
+                >
                   <Input
                     id='topup-amount'
-                    type='number'
-                    value={localAmount}
-                    onChange={(e) => handleAmountChange(e.target.value)}
-                    min={minTopup}
-                    placeholder={t('Minimum {{amount}}', { amount: minTopup })}
+                    type={cnyMode ? 'text' : 'number'}
+                    inputMode={cnyMode ? 'decimal' : undefined}
+                    value={cnyMode ? cnyAmount.text : localAmount}
+                    onChange={(e) => {
+                      if (cnyMode) cnyAmount.onChange(e.target.value)
+                      else handleAmountChange(e.target.value)
+                    }}
+                    disabled={cnyMode && !!paymentLoading}
+                    min={cnyMode ? undefined : minTopup}
+                    placeholder={
+                      cnyMode
+                        ? '0.00'
+                        : t('Minimum {{amount}}', { amount: minTopup })
+                    }
                     aria-describedby={
-                      quoteError ? 'topup-quote-error' : undefined
+                      quoteError ? 'topup-quote-error' : amountHelpId
                     }
                     className='h-9 text-base sm:h-10 sm:text-lg'
                   />
-                  <div className='bg-muted/30 flex min-h-9 items-center justify-between gap-2 rounded-md border px-3 lg:min-w-52'>
-                    <span className='text-muted-foreground truncate text-xs'>
-                      {t('Amount to pay:')}
-                    </span>
-                    {calculating ? (
-                      <Skeleton className='h-5 w-16' />
-                    ) : (
-                      <span className='text-sm font-semibold'>
-                        {paymentAmount > 0
-                          ? formatCurrency(paymentAmount, paymentCurrency)
-                          : '–'}
+                  {!cnyMode && (
+                    <div className='bg-muted/30 flex min-h-9 items-center justify-between gap-2 rounded-md border px-3 lg:min-w-52'>
+                      <span className='text-muted-foreground truncate text-xs'>
+                        {t('Amount to pay:')}
                       </span>
-                    )}
-                  </div>
+                      {calculating ? (
+                        <Skeleton className='h-5 w-16' />
+                      ) : (
+                        <span className='text-sm font-semibold'>
+                          {paymentAmount > 0
+                            ? formatCurrency(paymentAmount, paymentCurrency)
+                            : '–'}
+                        </span>
+                      )}
+                    </div>
+                  )}
                 </div>
+                {cnyMode && (
+                  <p
+                    id='topup-minimum'
+                    className='text-muted-foreground text-xs'
+                  >
+                    {t('Minimum {{amount}}', {
+                      amount: formatCurrency(
+                        cnyAmount.minimumCents / 100,
+                        'CNY'
+                      ),
+                    })}
+                  </p>
+                )}
                 {quoteError && (
                   <p
                     id='topup-quote-error'
@@ -346,21 +390,27 @@ export function RechargeFormCard({
                 <Label className='text-muted-foreground text-xs font-medium tracking-wider uppercase'>
                   {t('Payment Method')}
                 </Label>
-                {hasStandardPaymentMethods ? (
+                {paymentMethods.length > 0 ? (
                   <div className='grid grid-cols-2 gap-1.5 sm:gap-3 lg:grid-cols-3'>
-                    {topupInfo?.pay_methods?.map((method) => {
-                      const minTopup = Math.max(
-                        method.min_topup || 0,
-                        getMinTopupAmount(topupInfo)
-                      )
-                      const disabled = minTopup > topupAmount
+                    {paymentMethods.map((method) => {
+                      const minTopup = cnyMode
+                        ? (method.min_amount_cents ?? cnyAmount.minimumCents)
+                        : Math.max(
+                            method.min_topup || 0,
+                            getMinTopupAmount(topupInfo)
+                          )
+                      const disabled =
+                        minTopup > (cnyMode ? cnyAmount.cents : topupAmount)
+                      const minimumLabel = cnyMode
+                        ? formatCurrency(minTopup / 100, 'CNY')
+                        : minTopup
                       const disabledReason = disabled
                         ? t('Minimum topup amount: {{amount}}', {
-                            amount: minTopup,
+                            amount: minimumLabel,
                           })
                         : undefined
                       const disabledLabel = disabled
-                        ? `${t('Minimum:')} ${minTopup}`
+                        ? `${t('Minimum:')} ${minimumLabel}`
                         : undefined
 
                       const button = (
@@ -396,6 +446,11 @@ export function RechargeFormCard({
                                 {t('Sandbox')}
                               </span>
                             )}
+                            {method.manual_settlement && (
+                              <span className='text-muted-foreground text-xs'>
+                                {t('Manual review')}
+                              </span>
+                            )}
                             {disabledLabel && (
                               <span className='text-muted-foreground max-w-full truncate text-[11px] leading-4 font-normal'>
                                 {disabledLabel}
@@ -418,7 +473,7 @@ export function RechargeFormCard({
                     })}
                   </div>
                 ) : null}
-                {!hasStandardPaymentMethods && !hasWaffoPaymentMethods && (
+                {paymentMethods.length === 0 && !hasWaffoPaymentMethods && (
                   <Alert>
                     <AlertDescription>
                       {t(

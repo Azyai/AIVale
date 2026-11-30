@@ -12,7 +12,7 @@ function ResourceLayout() {
   if (!product) return null
   return (
     <ProductPortal product={product} fullBleed>
-      <div className='pt-20'>
+      <div className='pt-[var(--app-header-height)]'>
         <Outlet />
       </div>
     </ProductPortal>

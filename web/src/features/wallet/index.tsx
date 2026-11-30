@@ -49,6 +49,7 @@ import {
   getDefaultPaymentType,
   getMinTopupAmount,
   isDirectPayment,
+  parseCnyAmountCents,
   dispatchSelectedPayment,
 } from './lib'
 import type {
@@ -57,10 +58,12 @@ import type {
   PresetAmount,
   CreemProduct,
   WaffoPayMethod,
+  DirectPaymentQuote,
 } from './types'
 
 interface WalletProps {
   initialShowHistory?: boolean
+  initialOrder?: string
 }
 
 export function Wallet(props: WalletProps) {
@@ -68,6 +71,8 @@ export function Wallet(props: WalletProps) {
   const [user, setUser] = useState<UserWalletData | null>(null)
   const [userLoading, setUserLoading] = useState(true)
   const [topupAmount, setTopupAmount] = useState(0)
+  const [cnyAmount, setCnyAmount] = useState('')
+  const [cnyQuote, setCnyQuote] = useState<DirectPaymentQuote | null>(null)
   const [selectedPreset, setSelectedPreset] = useState<number | null>(null)
   const [selectedPaymentMethod, setSelectedPaymentMethod] =
     useState<PaymentMethod>()
@@ -77,7 +82,7 @@ export function Wallet(props: WalletProps) {
   const [paymentLoading, setPaymentLoading] = useState<string | null>(null)
   const [confirmDialogOpen, setConfirmDialogOpen] = useState(false)
   const [transferDialogOpen, setTransferDialogOpen] = useState(false)
-  const [billingDialogOpen, setBillingDialogOpen] = useState(false)
+  const [historyOrder, setHistoryOrder] = useState<string | null>(null)
   const [redemptionCode, setRedemptionCode] = useState('')
   const [creemDialogOpen, setCreemDialogOpen] = useState(false)
   const [selectedCreemProduct, setSelectedCreemProduct] =
@@ -86,6 +91,16 @@ export function Wallet(props: WalletProps) {
   const { status } = useStatus()
   const { currency } = useSystemConfig()
   const { topupInfo, presetAmounts, loading: topupLoading } = useTopupInfo()
+  const minCnyCents = useMemo(() => {
+    const minimums = (topupInfo?.pay_methods ?? [])
+      .filter((method) => isDirectPayment(method.type))
+      .flatMap((method) =>
+        method.min_amount_cents ? [method.min_amount_cents] : []
+      )
+    return minimums.length > 0 ? Math.min(...minimums) : 0
+  }, [topupInfo])
+  const cnyAmountCents = parseCnyAmountCents(cnyAmount)
+  const usesCnyAmount = minCnyCents > 0
 
   // Calculate effective exchange rate - when display type is USD, use rate of 1
   const effectiveUsdExchangeRate = useMemo(() => {
@@ -99,6 +114,8 @@ export function Wallet(props: WalletProps) {
     calculating,
     processing,
     calculatePaymentAmount,
+    calculateDirectPaymentQuote,
+    clearQuote,
     processPayment,
     directCheckout,
     setDirectCheckout,
@@ -137,10 +154,10 @@ export function Wallet(props: WalletProps) {
 
   useEffect(() => {
     if (props.initialShowHistory) {
-      setBillingDialogOpen(true)
+      setHistoryOrder(props.initialOrder ?? '')
       window.history.replaceState({}, '', window.location.pathname)
     }
-  }, [props.initialShowHistory])
+  }, [props.initialOrder, props.initialShowHistory])
 
   // Initialize topup amount when topup info is loaded
   const topupAmountInitializedRef = useRef(false)
@@ -152,9 +169,13 @@ export function Wallet(props: WalletProps) {
 
       // Calculate initial payment amount with default payment type
       const defaultPaymentType = getDefaultPaymentType(topupInfo)
-      calculatePaymentAmount(minTopup, defaultPaymentType)
+      if (minCnyCents > 0) {
+        setCnyAmount((minCnyCents / 100).toFixed(2))
+      } else {
+        calculatePaymentAmount(minTopup, defaultPaymentType)
+      }
     }
-  }, [topupInfo, calculatePaymentAmount])
+  }, [topupInfo, minCnyCents, calculatePaymentAmount])
 
   // Get current payment type (selected or default)
   const getCurrentPaymentType = useCallback(() => {
@@ -175,6 +196,12 @@ export function Wallet(props: WalletProps) {
     calculatePaymentAmount(amount, getCurrentPaymentType())
   }
 
+  const handleCnyAmountChange = (input: string) => {
+    setCnyAmount(input)
+    setCnyQuote(null)
+    clearQuote()
+  }
+
   // Handle payment method selection
   const handlePaymentMethodSelect = async (method: PaymentMethod) => {
     setSelectedPaymentMethod(method)
@@ -182,6 +209,27 @@ export function Wallet(props: WalletProps) {
     setPaymentLoading(method.type)
 
     try {
+      setCnyQuote(null)
+      if (usesCnyAmount) {
+        const minCents = method.min_amount_cents
+        if (
+          !isDirectPayment(method.type) ||
+          !minCents ||
+          cnyAmountCents < minCents
+        ) {
+          return
+        }
+        const quote = await calculateDirectPaymentQuote(
+          cnyAmountCents,
+          method.type
+        )
+        if (quote) {
+          setCnyQuote(quote)
+          setConfirmDialogOpen(true)
+        }
+        return
+      }
+
       // Validate minimum topup
       const minTopup = method.min_topup || getMinTopupAmount(topupInfo)
       if (topupAmount < minTopup) {
@@ -204,16 +252,22 @@ export function Wallet(props: WalletProps) {
   const handlePaymentConfirm = async () => {
     if (!selectedPaymentMethod) return
 
-    const success = await dispatchSelectedPayment(
-      selectedPaymentMethod,
-      topupAmount,
-      selectedWaffoMethodIndex,
-      {
-        regular: processPayment,
-        waffo: processWaffoPayment,
-        waffoPancake: processWaffoPancakePayment,
-      }
-    )
+    const success = cnyQuote
+      ? await processPayment(
+          0,
+          selectedPaymentMethod.type,
+          cnyQuote.amount_cents
+        )
+      : await dispatchSelectedPayment(
+          selectedPaymentMethod,
+          topupAmount,
+          selectedWaffoMethodIndex,
+          {
+            regular: processPayment,
+            waffo: processWaffoPayment,
+            waffoPancake: processWaffoPancakePayment,
+          }
+        )
 
     if (success) {
       setConfirmDialogOpen(false)
@@ -263,6 +317,7 @@ export function Wallet(props: WalletProps) {
     method: WaffoPayMethod,
     index: number
   ) => {
+    setCnyQuote(null)
     const loadingKey = `waffo-${index}`
     setSelectedPaymentMethod({
       name: method.name,
@@ -302,12 +357,21 @@ export function Wallet(props: WalletProps) {
                   onSelectPreset={handleSelectPreset}
                   topupAmount={topupAmount}
                   onTopupAmountChange={handleTopupAmountChange}
+                  cnyAmount={
+                    usesCnyAmount
+                      ? {
+                          text: cnyAmount,
+                          cents: cnyAmountCents,
+                          minimumCents: minCnyCents,
+                          onChange: handleCnyAmountChange,
+                        }
+                      : undefined
+                  }
                   paymentAmount={paymentAmount}
                   quoteError={quoteError}
                   paymentCurrency={
-                    selectedPaymentMethod
-                      ? selectedPaymentMethod.currency
-                      : topupInfo?.pay_methods[0]?.currency
+                    (selectedPaymentMethod ?? topupInfo?.pay_methods[0])
+                      ?.currency
                   }
                   calculating={calculating}
                   onPaymentMethodSelect={handlePaymentMethodSelect}
@@ -320,7 +384,7 @@ export function Wallet(props: WalletProps) {
                   loading={topupLoading}
                   priceRatio={(status?.price as number) || 1}
                   usdExchangeRate={effectiveUsdExchangeRate}
-                  onOpenBilling={() => setBillingDialogOpen(true)}
+                  onOpenBilling={() => setHistoryOrder('')}
                   creemProducts={topupInfo?.creem_products}
                   enableCreemTopup={topupInfo?.enable_creem_topup}
                   onCreemProductSelect={handleCreemProductSelect}
@@ -357,11 +421,12 @@ export function Wallet(props: WalletProps) {
         onOpenChange={setConfirmDialogOpen}
         onConfirm={handlePaymentConfirm}
         topupAmount={topupAmount}
-        paymentAmount={paymentAmount}
+        paymentAmount={cnyQuote ? cnyQuote.amount_cents / 100 : paymentAmount}
+        creditQuota={cnyQuote?.credit_quota}
         paymentMethod={selectedPaymentMethod}
         calculating={calculating}
         processing={processing || waffoProcessing || pancakeProcessing}
-        discountRate={getDiscountRate()}
+        discountRate={cnyQuote ? DEFAULT_DISCOUNT_RATE : getDiscountRate()}
         usdExchangeRate={effectiveUsdExchangeRate}
       />
 
@@ -369,6 +434,10 @@ export function Wallet(props: WalletProps) {
         <DirectPaymentDialog
           checkout={directCheckout}
           onClose={() => setDirectCheckout(null)}
+          onViewOrder={(order) => {
+            setDirectCheckout(null)
+            setHistoryOrder(order)
+          }}
           onPaid={fetchUser}
         />
       )}
@@ -381,11 +450,17 @@ export function Wallet(props: WalletProps) {
         transferring={transferring}
       />
 
-      <BillingHistoryDialog
-        open={billingDialogOpen}
-        onOpenChange={setBillingDialogOpen}
-        onBalanceRefreshed={fetchUser}
-      />
+      {historyOrder !== null && (
+        <BillingHistoryDialog
+          key={historyOrder}
+          open
+          initialKeyword={historyOrder}
+          onOpenChange={(open) => {
+            if (!open) setHistoryOrder(null)
+          }}
+          onBalanceRefreshed={fetchUser}
+        />
+      )}
 
       <CreemConfirmDialog
         open={creemDialogOpen}

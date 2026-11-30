@@ -16,319 +16,383 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import {
-  ArrowRight,
-  Boxes,
-  Cpu,
-  Layers3,
-  Sparkles,
-} from 'lucide-react'
 import { Link } from '@tanstack/react-router'
+import { ArrowRight } from 'lucide-react'
+import { useEffect, useRef, type CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { Dialog } from '@/components/dialog'
-import { Badge } from '@/components/ui/badge'
-import { Button, buttonVariants } from '@/components/ui/button'
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from '@/components/ui/accordion'
+import { buttonVariants } from '@/components/ui/button'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import type { ProductDefinition } from '@/features/platform-catalog'
+import { toIntlLocale } from '@/i18n/languages'
 import { cn } from '@/lib/utils'
 
+import { COMPUTE_ACCELERATORS } from './compute-market-data'
+import {
+  COMPUTE_PROFILES,
+  type ComputeProfileId,
+} from './compute-market-performance'
+import {
+  COMPUTE_PORTAL_NS,
+  PORTAL_CRITERIA,
+  PORTAL_FAQS,
+  PORTAL_STEPS,
+  PORTAL_WORKLOADS,
+} from './compute-portal-content'
 import { ProductPortal } from './product-portal'
 
-const GPU_RESOURCES = [
-  {
-    name: '昇腾 Ascend 910B',
-    descriptionKey: 'Single GPU for experimentation',
-  },
-  {
-    name: '昇腾 Ascend 910C',
-    descriptionKey: 'Single GPU for development and creative workloads',
-  },
-  {
-    name: 'Ascend 910B × 8',
-    descriptionKey: 'High-memory GPU for training',
-  },
-]
-
-const PRODUCTS = [
-  {
-    icon: Cpu,
-    number: '01',
-    titleKey: 'Accelerator computing',
-    descriptionKey:
-      'Accelerator resources for model training, experimentation, and other compute-intensive work.',
-    detailKey: 'For individual projects and development',
-    resources: GPU_RESOURCES,
-  },
-  {
-    icon: Layers3,
-    number: '02',
-    titleKey: 'Accelerator clusters',
-    descriptionKey:
-      'A computing resource direction for workloads that need multiple GPUs.',
-    detailKey: 'For larger workloads and teams',
-    resources: [
-      {
-        name: 'Ascend 910B × 4',
-        descriptionKey: '4 GPUs for parallel training',
-      },
-      {
-        name: 'Ascend 910B × 8',
-        descriptionKey: '8 GPUs for distributed workloads',
-      },
-      {
-        name: 'Ascend 910C × 8',
-        descriptionKey: '8 GPUs for large-scale training',
-      },
-    ],
-  },
-  {
-    icon: Boxes,
-    number: '03',
-    titleKey: 'Compute scheduling',
-    descriptionKey:
-      'Bring computing resources and workload requirements together in one place.',
-    detailKey: 'For managing compute needs',
-    resources: [
-      {
-        nameKey: 'Single-GPU workload',
-        descriptionKey: 'One GPU allocated to a task',
-      },
-      {
-        nameKey: 'Multi-GPU workload',
-        descriptionKey: 'Multiple GPUs allocated to a task',
-      },
-      {
-        nameKey: 'Shared resource pool',
-        descriptionKey: 'Resources grouped for workload scheduling',
-      },
-    ],
-  },
-]
-
-const SCENARIOS = [
-  {
-    titleKey: 'Model training',
-    descriptionKey:
-      'Support experiments, fine-tuning, and iterative model development.',
-  },
-  {
-    titleKey: 'Model inference',
-    descriptionKey:
-      'Explore GPU resources for running AI models and applications.',
-  },
-  {
-    titleKey: 'Creative production',
-    descriptionKey:
-      'Meet compute needs for image, video, and other creative workflows.',
-  },
-  {
-    titleKey: 'Research and development',
-    descriptionKey:
-      'Give research and engineering projects room to experiment.',
-  },
-]
+import './market-layout.css'
+import './compute-portal.css'
 
 export function ComputeLanding(props: { product: ProductDefinition }) {
-  const { t } = useTranslation()
+  const { t } = useTranslation(COMPUTE_PORTAL_NS)
 
   return (
     <ProductPortal product={props.product} fullBleed noWash>
-      <header className='relative isolate overflow-hidden bg-slate-950 px-5 pt-28 pb-16 text-white sm:px-8 sm:pt-36 sm:pb-20 lg:px-12 2xl:px-16'>
-        <div
-          aria-hidden='true'
-          className='pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_75%_35%,rgba(37,99,235,0.3),transparent_48%)]'
-        />
-        <div className='mx-auto grid max-w-7xl items-center gap-12 lg:min-h-[30rem] lg:grid-cols-[1.1fr_0.9fr]'>
-          <div className='max-w-3xl'>
-            <div className='flex flex-wrap items-center gap-3'>
-              <span className='text-xs font-semibold tracking-[0.2em] text-cyan-300 uppercase'>
-                GPU COMPUTE
-              </span>
-              <Badge
-                variant='outline'
-                className='border-cyan-300/40 text-cyan-100'
-              >
-                {t('Offline rental available')}
-              </Badge>
-            </div>
-            <h1 className='mt-6 text-4xl leading-tight font-semibold tracking-tight sm:text-5xl xl:text-6xl'>
-              {t('Compute for what you want to build.')}
-            </h1>
-            <p className='mt-6 max-w-2xl text-base leading-relaxed text-slate-300 sm:text-lg'>
-              {t(
-                'Explore GPU rental and compute scheduling products for AI development, creative work, and research.'
-              )}
-            </p>
-            <p className='mt-4 text-sm leading-relaxed text-slate-400'>
-              {t(
-                'Contact us offline to discuss configurations, pricing and availability. Individuals and businesses are welcome. Online rental will be supported in the future.'
-              )}
-            </p>
-            <div className='mt-8 flex flex-wrap gap-3'>
-              <Link
-                to='/compute-market'
-                className={cn(
-                  buttonVariants({ size: 'lg' }),
-                  'h-12 gap-3 bg-cyan-300 px-5 text-slate-950 hover:bg-cyan-200'
+      <div className='compute-portal'>
+        <section
+          className='compute-portal-hero'
+          aria-labelledby='compute-portal-title'
+        >
+          <div className='product-market-width compute-portal-hero-grid'>
+            <div className='compute-portal-hero-copy'>
+              <h1 id='compute-portal-title' className='heading-1'>
+                {t('Compute market')}
+              </h1>
+              <p className='title-1'>
+                {t(
+                  'Choose GPU, NPU and MLU resources around your model, workload and runtime.'
                 )}
-              >
-                {t('Explore compute market')}{' '}
-                <ArrowRight aria-hidden='true' className='size-4' />
-              </Link>
-              <a
-                href='#product-path-heading'
-                className='inline-flex min-h-12 items-center gap-2 rounded-lg px-4 text-sm font-medium text-white transition-colors hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-cyan-300 focus-visible:outline-none'
-              >
-                {t('Explore use cases')}{' '}
-                <ArrowRight aria-hidden='true' className='size-4' />
-              </a>
-            </div>
-          </div>
-          <div
-            aria-hidden='true'
-            className='relative mx-auto flex aspect-square w-full max-w-md items-center justify-center'
-          >
-            <div className='absolute inset-[8%] rotate-45 rounded-[3rem] border border-cyan-300/15' />
-            <div className='absolute inset-[18%] rotate-45 rounded-[2.5rem] border border-cyan-300/25 bg-blue-500/5' />
-            <div className='relative flex size-40 items-center justify-center rounded-3xl border border-cyan-200/50 bg-slate-900 shadow-[0_0_100px_rgba(34,211,238,0.25)] sm:size-48'>
-              <div className='absolute inset-3 rounded-2xl border border-cyan-300/20' />
-              <Cpu
-                className='size-20 text-cyan-300 sm:size-24'
-                strokeWidth={1}
-              />
-            </div>
-            <span className='absolute top-[15%] right-[8%] rounded-full border border-cyan-300/30 bg-slate-900 px-3 py-1 text-xs tracking-widest text-cyan-200'>
-              GPU
-            </span>
-            <span className='absolute bottom-[17%] left-[5%] rounded-full border border-blue-300/30 bg-slate-900 px-3 py-1 text-xs tracking-widest text-blue-200'>
-              COMPUTE
-            </span>
-          </div>
-        </div>
-      </header>
-      <section
-        aria-labelledby='product-scope-heading'
-        className='mx-auto max-w-7xl px-5 py-16 sm:px-8 sm:py-24 lg:px-12 2xl:px-16'
-      >
-        <div className='grid gap-5 md:grid-cols-2 md:items-end'>
-          <div>
-            <p className='text-primary text-xs font-semibold tracking-[0.18em] uppercase'>
-              PRODUCTS / 01
-            </p>
-            <h2
-              id='product-scope-heading'
-              className='mt-3 text-3xl font-semibold tracking-tight sm:text-4xl'
-            >
-              {t('Compute products')}
-            </h2>
-          </div>
-          <p className='text-muted-foreground max-w-xl leading-relaxed'>
-            {t(
-              'From GPU resources to scheduling, explore products for different computing needs.'
-            )}
-          </p>
-        </div>
-        <div className='mt-10 grid gap-4 md:grid-cols-3'>
-          {PRODUCTS.map((item) => (
-            <article
-              key={item.number}
-              className='border-border bg-card flex min-h-64 flex-col rounded-2xl border p-6 sm:p-7'
-            >
-              <div className='flex items-start justify-between'>
-                <div className='bg-primary/10 text-primary flex size-12 items-center justify-center rounded-xl'>
-                  <item.icon aria-hidden='true' className='size-6' />
-                </div>
-                <span className='text-muted-foreground text-sm'>
-                  {item.number}
-                </span>
+              </p>
+              <ComputeCatalogLink />
+              <div className='compute-portal-proof'>
+                <p className='caption-2'>
+                  <span>
+                    {t('{{count}} resource configurations', {
+                      count: COMPUTE_ACCELERATORS.length,
+                    })}
+                  </span>
+                  <span
+                    aria-hidden='true'
+                    className='compute-portal-proof-dot'
+                  />
+                  <span>GPU / NPU / MLU</span>
+                </p>
+                <p className='caption-2'>
+                  {t('Final pricing and availability are confirmed offline.')}
+                </p>
               </div>
-              <h3 className='mt-8 text-xl font-semibold'>{t(item.titleKey)}</h3>
-              <p className='text-muted-foreground mt-3 flex-1 text-sm leading-relaxed'>
-                {t(item.descriptionKey)}
-              </p>
-              <p className='text-primary mt-6 text-sm font-medium'>
-                {t(item.detailKey)}
-              </p>
-              <Dialog
-                title={t(item.titleKey)}
-                description={t(
-                  'These configurations are examples only and do not represent actual availability or pricing.'
-                )}
-                trigger={
-                  <Button
-                    variant='outline'
-                    className='mt-5 w-full justify-between'
-                    aria-label={`${t('View resource details')} - ${t(item.titleKey)}`}
-                  >
-                    {t('View resource details')}
-                    <ArrowRight aria-hidden='true' className='size-4' />
-                  </Button>
-                }
-              >
-                <p className='text-muted-foreground mb-3 text-xs font-semibold tracking-wider uppercase'>
-                  {t('Example resources')}
-                </p>
-                <div className='grid gap-3'>
-                  {item.resources.map((resource) => (
-                    <div
-                      key={
-                        'name' in resource ? resource.name : resource.nameKey
-                      }
-                      className='border-border bg-muted/30 rounded-xl border p-4'
-                    >
-                      <p className='font-semibold'>
-                        {'name' in resource
-                          ? resource.name
-                          : t(resource.nameKey)}
-                      </p>
-                      <p className='text-muted-foreground mt-1 text-sm leading-relaxed'>
-                        {t(resource.descriptionKey)}
-                      </p>
-                    </div>
-                  ))}
+            </div>
+            <figure className='compute-portal-hero-media'>
+              <img
+                src='/visuals/compute-market-instrument.webp'
+                alt={t('Accelerator hardware illustration')}
+                width={1536}
+                height={1024}
+                fetchPriority='high'
+                decoding='async'
+              />
+            </figure>
+          </div>
+        </section>
+
+        <ComputeWorkloads />
+        <ComputeTagline />
+
+        <section
+          id='compute-selection-guide'
+          className='compute-portal-section compute-portal-selection'
+          aria-labelledby='compute-portal-selection-title'
+        >
+          <div className='product-market-width compute-portal-editorial'>
+            <h2 id='compute-portal-selection-title' className='heading-2'>
+              {t('What to check before choosing')}
+            </h2>
+            <dl className='compute-portal-criteria'>
+              {PORTAL_CRITERIA.map((criterion) => (
+                <div key={criterion.title}>
+                  <dt className='title-1'>{t(criterion.title)}</dt>
+                  <dd className='body-3'>{t(criterion.body)}</dd>
                 </div>
-              </Dialog>
-            </article>
-          ))}
-        </div>
-      </section>
-      <section
-        aria-labelledby='product-path-heading'
-        className='border-primary/10 bg-primary/5 border-y px-5 py-16 sm:px-8 sm:py-24 lg:px-12 2xl:px-16'
-      >
-        <div className='mx-auto max-w-7xl'>
-          <p className='text-primary text-xs font-semibold tracking-[0.18em] uppercase'>
-            USE CASES / 02
-          </p>
-          <h2
-            id='product-path-heading'
-            className='mt-3 text-3xl font-semibold tracking-tight sm:text-4xl'
-          >
-            {t('Built around your workloads')}
+              ))}
+            </dl>
+          </div>
+        </section>
+
+        <section
+          id='compute-portal-delivery'
+          className='product-market-width compute-portal-section'
+          aria-labelledby='compute-portal-delivery-title'
+        >
+          <h2 id='compute-portal-delivery-title' className='heading-2'>
+            {t('From specification to delivery')}
           </h2>
-          <p className='text-muted-foreground mt-4 max-w-2xl leading-relaxed'>
+          <ol className='compute-portal-steps'>
+            {PORTAL_STEPS.map((step, index) => (
+              <li key={step.title}>
+                <span
+                  className='caption-2 compute-portal-step-number'
+                  aria-hidden='true'
+                >
+                  {String(index + 1).padStart(2, '0')}
+                </span>
+                <h3 className='title-1'>{t(step.title)}</h3>
+                <p className='body-3'>{t(step.body)}</p>
+              </li>
+            ))}
+          </ol>
+        </section>
+
+        <section
+          id='compute-portal-questions'
+          className='compute-portal-section compute-portal-questions'
+          aria-labelledby='compute-portal-questions-title'
+        >
+          <div className='product-market-width compute-portal-editorial'>
+            <h2 id='compute-portal-questions-title' className='heading-2'>
+              {t('Common questions')}
+            </h2>
+            <Accordion className='compute-portal-faq'>
+              {PORTAL_FAQS.map((faq) => (
+                <AccordionItem
+                  key={faq.question}
+                  value={faq.question}
+                  className='compute-portal-faq-item'
+                >
+                  <AccordionTrigger className='title-1 compute-portal-faq-trigger'>
+                    {t(faq.question)}
+                  </AccordionTrigger>
+                  <AccordionContent className='compute-portal-faq-content body-3'>
+                    {t(faq.answer)}
+                  </AccordionContent>
+                </AccordionItem>
+              ))}
+            </Accordion>
+          </div>
+        </section>
+
+        <section
+          className='product-market-width compute-portal-section compute-portal-final'
+          aria-labelledby='compute-portal-final-title'
+        >
+          <h2 id='compute-portal-final-title' className='heading-2'>
+            {t('Find the configuration you need')}
+          </h2>
+          <p className='body-3'>
             {t(
-              'Find the right direction for your next compute-intensive project.'
+              'Open the directory to review individual boards, performance notes and deployment references.'
             )}
           </p>
-          <div className='border-primary/15 mt-10 grid border-t sm:grid-cols-2 lg:grid-cols-4'>
-            {SCENARIOS.map((item) => (
-              <article
-                key={item.titleKey}
-                className='border-primary/15 border-b py-7 pr-6 sm:pr-8 lg:border-b-0'
-              >
-                <Sparkles aria-hidden='true' className='text-primary size-5' />
-                <h3 className='mt-5 text-lg font-semibold'>
-                  {t(item.titleKey)}
-                </h3>
-                <p className='text-muted-foreground mt-3 text-sm leading-relaxed'>
-                  {t(item.descriptionKey)}
-                </p>
-              </article>
-            ))}
-          </div>
-        </div>
-      </section>
+          <ComputeCatalogLink />
+        </section>
+      </div>
     </ProductPortal>
+  )
+}
+
+function ComputeCatalogLink() {
+  const { t } = useTranslation(COMPUTE_PORTAL_NS)
+
+  return (
+    <Link
+      to='/compute-market'
+      className={cn(
+        buttonVariants({ size: 'lg' }),
+        'compute-portal-cta button-md'
+      )}
+    >
+      {t('Explore compute resources')}
+      <ArrowRight aria-hidden='true' className='size-4' />
+    </Link>
+  )
+}
+
+function ComputeWorkloads() {
+  const { t } = useTranslation(COMPUTE_PORTAL_NS)
+
+  return (
+    <section
+      id='compute-portal-workloads'
+      className='product-market-width compute-portal-section'
+      aria-labelledby='compute-portal-workloads-title'
+    >
+      <div className='compute-portal-lead'>
+        <h2 id='compute-portal-workloads-title' className='heading-2'>
+          {t('Choose by workload')}
+        </h2>
+        <p className='body-3'>
+          {t(
+            'Start with the result you need. Then check the resources and metrics that affect it.'
+          )}
+        </p>
+      </div>
+      <Tabs defaultValue='inference' className='compute-portal-workloads'>
+        <TabsList
+          variant='line'
+          className='compute-portal-tabs'
+          aria-label={t('Workload categories')}
+        >
+          {PORTAL_WORKLOADS.map((workload) => (
+            <TabsTrigger
+              key={workload.id}
+              value={workload.id}
+              className='title-3'
+            >
+              {t(workload.label)}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+        {PORTAL_WORKLOADS.map((workload) => (
+          <TabsContent
+            key={workload.id}
+            value={workload.id}
+            className='compute-portal-workload-panel'
+          >
+            <div className='compute-portal-workload-copy'>
+              <h3 className='heading-3'>{t(workload.title)}</h3>
+              <p className='body-3'>{t(workload.description)}</p>
+              <p className='body-1 compute-portal-workload-metric'>
+                {t(workload.metric)}
+              </p>
+            </div>
+            <div className='compute-portal-reference'>
+              <h4 className='title-3'>{t('Specifications to review')}</h4>
+              <ul>
+                {workload.resources.map((resource) => (
+                  <ComputeResourceLink key={resource} id={resource} />
+                ))}
+              </ul>
+            </div>
+          </TabsContent>
+        ))}
+      </Tabs>
+    </section>
+  )
+}
+
+function ComputeResourceLink(props: { id: ComputeProfileId }) {
+  const { t } = useTranslation(COMPUTE_PORTAL_NS)
+  const accelerator = COMPUTE_ACCELERATORS.find((item) => item.id === props.id)
+  if (!accelerator) return null
+  const profile = COMPUTE_PROFILES[props.id]
+
+  return (
+    <li>
+      <Link
+        to='/compute-market'
+        search={{ accelerator: accelerator.id }}
+        aria-label={t('View specifications for {{name}}', {
+          name: accelerator.name,
+        })}
+        className='compute-portal-resource'
+      >
+        <span className='compute-portal-resource-body'>
+          <span className='title-3'>{accelerator.name}</span>
+          {accelerator.memory && (
+            <span className='caption-2 compute-portal-resource-memory'>
+              {accelerator.memory} GB
+              {profile.memoryType ? ` · ${profile.memoryType}` : ''}
+            </span>
+          )}
+        </span>
+        <ArrowRight aria-hidden='true' className='size-4' />
+      </Link>
+    </li>
+  )
+}
+
+function ComputeTagline() {
+  const { t, i18n } = useTranslation(COMPUTE_PORTAL_NS)
+  const container = useRef<HTMLHeadingElement>(null)
+  const lines = [t('Start with the workload.'), t('Match the hardware to it.')]
+  const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
+  const segmenter =
+    typeof Intl.Segmenter === 'function'
+      ? new Intl.Segmenter(locale, { granularity: 'word' })
+      : undefined
+  let sequence = 0
+
+  useEffect(() => {
+    const heading = container.current
+    if (
+      !heading ||
+      !('IntersectionObserver' in window) ||
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+      return
+    }
+
+    heading.setAttribute('data-reveal', '')
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry?.isIntersecting) return
+        heading.setAttribute('data-visible', '')
+        observer.disconnect()
+      },
+      { rootMargin: '0px 0px -14% 0px', threshold: 0.25 }
+    )
+    observer.observe(heading)
+
+    return () => {
+      observer.disconnect()
+      heading.removeAttribute('data-reveal')
+      heading.removeAttribute('data-visible')
+    }
+  }, [])
+
+  return (
+    <section
+      className='compute-portal-tagline'
+      aria-labelledby='compute-portal-tagline-title'
+    >
+      <div className='product-market-width compute-portal-tagline-layout'>
+        <h2
+          ref={container}
+          id='compute-portal-tagline-title'
+          className='heading-1'
+          aria-label={lines.join(' ')}
+        >
+          {lines.map((line) => (
+            <span
+              key={line}
+              className='compute-portal-tagline-line'
+              aria-hidden='true'
+            >
+              {(segmenter
+                ? Array.from(segmenter.segment(line), ({ segment }) => segment)
+                : line.split(/(\s+)/)
+              ).map((word) => {
+                if (!word.trim()) return word
+                const index = sequence++
+                return (
+                  <span
+                    key={index}
+                    className='compute-portal-tagline-word'
+                    style={{ '--compute-word': index } as CSSProperties}
+                  >
+                    {word}
+                  </span>
+                )
+              })}
+            </span>
+          ))}
+        </h2>
+        <img
+          className='compute-portal-tagline-art'
+          src='/visuals/compute-workload-flow.webp'
+          alt=''
+          width={1200}
+          height={490}
+          loading='lazy'
+          decoding='async'
+        />
+      </div>
+    </section>
   )
 }

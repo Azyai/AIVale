@@ -35,7 +35,7 @@ const METRICS = [
 const SHIPPED = [
   { big: '支持多种第三方登录', small: '飞书扫码 · SSO' },
   { big: '额度用量管理', small: 'Account limits · Personal wallets' },
-  { big: '模型广场', small: '模型对比 · 千问式体验' },
+  { big: 'API model catalog', small: 'Model capabilities and pricing' },
   { big: '排行榜', small: '团队榜 · 模型榜' },
   { big: '账单对账', small: '流水级核对' },
   { big: '数据看板', small: '实时监控 · KPI 总览' },

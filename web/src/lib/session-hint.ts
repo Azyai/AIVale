@@ -17,14 +17,16 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 
+import { documentSiteId } from '@/lib/site-identity'
+
 /**
  * Detection of the server's login-session hint cookie.
  *
  * The Refresh Cookie is `HttpOnly` and scoped to `/api/user/auth`, so a page at
  * `/` cannot read it and cannot tell an anonymous visitor from a returning one.
- * The server therefore writes `new_api_has_session=1` alongside it — same
- * expiry, `Path=/`, not `HttpOnly` — purely so the frontend can skip a refresh
- * that is certain to fail.
+ * The server writes a script-readable `new_api_has_session_<siteId>=1` with
+ * the same expiry and `Path=/` so each site can skip a refresh that is certain
+ * to fail.
  *
  * This is an optimization, never an authorization signal. A present hint means
  * "a Refresh Cookie was issued at some point"; it can be stale after a
@@ -56,5 +58,10 @@ export function readCookie(cookieHeader: string, name: string): string | null {
  */
 export function hasSessionHint(): boolean {
   if (typeof document === 'undefined') return true
-  return readCookie(document.cookie, SESSION_HINT_COOKIE_NAME) !== null
+  const cookies = document.cookie
+  const siteId = documentSiteId() ?? 0
+  return (
+    readCookie(cookies, `${SESSION_HINT_COOKIE_NAME}_${siteId}`) === '1' ||
+    readCookie(cookies, SESSION_HINT_COOKIE_NAME) === '1'
+  )
 }

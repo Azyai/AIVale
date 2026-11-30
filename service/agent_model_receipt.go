@@ -338,7 +338,6 @@ func PrepareAgentModelRelay(c *gin.Context, info *relaycommon.RelayInfo) error {
 		return nil
 	}
 	if info == nil || common.BatchUpdateEnabled || common.RedisEnabled || common.MemoryCacheEnabled || common.DebugEnabled ||
-		guard.ModelName != "deepseek-flash" && model_setting.GetGrokSettings().ViolationDeductionEnabled ||
 		guard.ExpiresAt <= time.Now().UnixMilli() || c.Request.Context().Err() != nil ||
 		info.RequestId != guard.Identity.GatewayRequestID || int64(info.UserId) != guard.Identity.ExecutionUserID ||
 		info.IsAccountWallet != guard.Identity.WalletFunding || int64(info.TokenId) != guard.Identity.FundingTokenID || int64(info.TokenTeamId) != guard.Identity.FundingTeamID() ||

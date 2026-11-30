@@ -11,6 +11,7 @@ import (
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/i18n"
 	"github.com/QuantumNous/new-api/model"
+	"github.com/QuantumNous/new-api/service"
 	"github.com/QuantumNous/new-api/setting/operation_setting"
 	"github.com/gin-gonic/gin"
 )
@@ -25,6 +26,7 @@ func directPaymentPublicOptions() map[string]string {
 		"AlipayPayEnabled":                 strconv.FormatBool(alipay.Enabled),
 		"AlipayPaySandbox":                 strconv.FormatBool(alipay.Sandbox),
 		"AlipayPaySandboxAllowed":          strconv.FormatBool(operation_setting.AlipayPaySandboxAllowed()),
+		"AlipayPayManualSettlement":        strconv.FormatBool(alipayManualSettlementAvailable(alipay)),
 		"AlipayPayAppID":                   alipay.AppID,
 		"AlipayPaySellerID":                alipay.SellerID,
 		"AlipayPayPublicKey":               alipay.PublicKey,
@@ -99,4 +101,40 @@ func UpdateDirectPaymentOptions(c *gin.Context) {
 	}
 	recordManageAudit(c, "payment.credentials.update", map[string]any{"provider": request.Provider, "enabled": update.Enabled, "sandbox": update.Sandbox})
 	common.ApiSuccess(c, nil)
+}
+
+func VerifyAlipayPaymentOptions(c *gin.Context) {
+	data, err := io.ReadAll(http.MaxBytesReader(c.Writer, c.Request.Body, 1))
+	if err != nil || len(data) != 0 || c.Request.URL.RawQuery != "" {
+		common.ApiErrorI18n(c, i18n.MsgInvalidParams)
+		return
+	}
+	config := operation_setting.GetAlipayPayConfig()
+	environment := "production"
+	if config.Sandbox {
+		environment = "sandbox"
+	}
+	callback := "not_configured"
+	if isDirectPaymentHTTPSURL(service.GetCallbackAddress()) {
+		callback = "https_configured"
+	}
+	var status string
+	switch {
+	case config.Sandbox && !operation_setting.AlipayPaySandboxAllowed():
+		status = "sandbox_unavailable"
+	case config.AppID == "" || config.SellerID == "" || config.PrivateKey == "" || config.PublicKey == "":
+		status = "missing_configuration"
+	default:
+		client, err := service.NewAlipayDirectClient(config)
+		if err != nil {
+			status = "invalid_configuration"
+		} else {
+			status = client.VerifyConfiguration(c.Request.Context())
+		}
+	}
+	recordManageAudit(c, "payment.credentials.verify", map[string]any{"provider": "alipay", "environment": environment, "status": status})
+	common.ApiSuccess(c, gin.H{
+		"environment": environment, "status": status, "callback": callback, "checkout_product": "not_checked",
+		"manual_settlement": alipayManualSettlementAvailable(config),
+	})
 }

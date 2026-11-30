@@ -62,6 +62,9 @@ export function useAgentPageContext(workspaceId: string) {
     detail,
     denied,
     available,
+    workerEnabled: capability.isSuccess
+      ? capability.data.worker_enabled
+      : undefined,
     canWrite:
       verified &&
       detail?.status === 'active' &&

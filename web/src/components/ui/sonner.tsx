@@ -26,6 +26,7 @@ import {
   Loading03Icon,
 } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
+import { createPortal } from 'react-dom'
 import { Toaster as Sonner, type ToasterProps } from 'sonner'
 
 import { useTheme } from '@/context/theme-provider'
@@ -33,7 +34,10 @@ import { useTheme } from '@/context/theme-provider'
 const Toaster = (props: ToasterProps) => {
   const { resolvedTheme } = useTheme()
 
-  return (
+  if (typeof document === 'undefined') return null
+
+  // Share the document layer with dialogs and drawers so they cannot cover toasts.
+  return createPortal(
     <Sonner
       theme={resolvedTheme}
       className='toaster group'
@@ -99,10 +103,13 @@ const Toaster = (props: ToasterProps) => {
             'color-mix(in oklch, var(--destructive) 35%, var(--border))',
           '--error-text': 'var(--destructive)',
           '--border-radius': 'var(--radius)',
+          // Vaul disables pointer events on the body while a drawer is open.
+          pointerEvents: 'auto',
         } as React.CSSProperties
       }
       {...props}
-    />
+    />,
+    document.body
   )
 }
 

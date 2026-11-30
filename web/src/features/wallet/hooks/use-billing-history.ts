@@ -29,9 +29,10 @@ import {
   getUserBillingHistory,
   getAllBillingHistory,
   completeOrder,
+  reviewAlipayOrder,
   isApiSuccess,
 } from '../api'
-import type { TopupRecord } from '../types'
+import type { ReviewAlipayOrderRequest, TopupRecord } from '../types'
 
 // ============================================================================
 // Billing History Hook
@@ -44,10 +45,16 @@ interface UseBillingHistoryOptions {
   initialPage?: number
   /** Initial page size */
   initialPageSize?: number
+  initialKeyword?: string
 }
 
 export function useBillingHistory(options: UseBillingHistoryOptions = {}) {
-  const { enabled = true, initialPage = 1, initialPageSize = 10 } = options
+  const {
+    enabled = true,
+    initialPage = 1,
+    initialPageSize = 10,
+    initialKeyword = '',
+  } = options
   const userId = useAuthStore((state) => state.auth.user?.id)
   const isPlatformAdmin = useAuthStore(
     (state) => state.auth.user?.role === ROLE.SUPER_ADMIN
@@ -60,7 +67,7 @@ export function useBillingHistory(options: UseBillingHistoryOptions = {}) {
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(initialPage)
   const [pageSize, setPageSize] = useState(initialPageSize)
-  const [keyword, setKeyword] = useState('')
+  const [keyword, setKeyword] = useState(initialKeyword)
   const debouncedKeyword = useDebounce(keyword)
   const requestIdRef = useRef(0)
   const completionIdRef = useRef(0)
@@ -74,10 +81,10 @@ export function useBillingHistory(options: UseBillingHistoryOptions = {}) {
     setTotal(0)
     setPage(initialPage)
     setPageSize(initialPageSize)
-    setKeyword('')
+    setKeyword(initialKeyword)
     setLoading(false)
     setCompleting(false)
-  }, [accountScope, initialPage, initialPageSize])
+  }, [accountScope, initialKeyword, initialPage, initialPageSize])
 
   useEffect(() => {
     setCompleting(false)
@@ -144,7 +151,10 @@ export function useBillingHistory(options: UseBillingHistoryOptions = {}) {
    * Complete a pending order (platform administrator only).
    */
   const handleCompleteOrder = useCallback(
-    async (tradeNo: string) => {
+    async (
+      tradeNo: string,
+      review?: Omit<ReviewAlipayOrderRequest, 'trade_no'>
+    ) => {
       const currentUser = useAuthStore.getState().auth.user
       if (
         !enabled ||
@@ -168,7 +178,9 @@ export function useBillingHistory(options: UseBillingHistoryOptions = {}) {
       }
       setCompleting(true)
       try {
-        const response = await completeOrder({ trade_no: tradeNo })
+        const response = review
+          ? await reviewAlipayOrder({ trade_no: tradeNo, ...review })
+          : await completeOrder({ trade_no: tradeNo })
         if (!isCurrentCompletion()) return false
         if (isApiSuccess(response)) {
           toast.success(i18next.t('Order completed successfully'))

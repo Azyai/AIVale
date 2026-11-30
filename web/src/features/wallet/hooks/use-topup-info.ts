@@ -66,6 +66,7 @@ function parsePaymentMethods(
     )
     .map((item) => {
       const rawMinTopup = Number(item.min_topup)
+      const minAmountCents = Number(item.min_amount_cents)
       const normalizedMinTopup = Number.isFinite(rawMinTopup) ? rawMinTopup : 0
       const type = typeof item.type === 'string' ? item.type : ''
 
@@ -75,10 +76,16 @@ function parsePaymentMethods(
         color: typeof item.color === 'string' ? item.color : undefined,
         icon: typeof item.icon === 'string' ? item.icon : undefined,
         currency: item.currency === 'CNY' ? ('CNY' as const) : undefined,
+        min_amount_cents:
+          Number.isSafeInteger(minAmountCents) && minAmountCents > 0
+            ? minAmountCents
+            : undefined,
         sandbox: item.sandbox === true || item.sandbox === 'true',
         local_verification:
           item.local_verification === true ||
           item.local_verification === 'true',
+        manual_settlement:
+          item.manual_settlement === true || item.manual_settlement === 'true',
         min_topup:
           type === 'stripe' && normalizedMinTopup <= 0
             ? stripeMinTopup

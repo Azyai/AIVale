@@ -14,7 +14,7 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { searchKnowledge } from './api'
 import { ChunkList } from './chunk-list'
 import { useKnowledgeAction, type KnowledgeScope } from './queries'
-import type { KnowledgeChunk } from './schemas'
+import type { KnowledgeSearchResult } from './schemas'
 
 const searchSchema = z.object({
   query: z
@@ -31,10 +31,9 @@ export function SearchPanel(props: {
 }) {
   const { t } = useTranslation()
   const id = useId()
-  const [result, setResult] = useState<{
-    query: string
-    hits: KnowledgeChunk[]
-  }>()
+  const [result, setResult] = useState<
+    KnowledgeSearchResult & { query: string }
+  >()
   const form = useForm<SearchInput>({
     resolver: zodResolver(searchSchema),
     defaultValues: { query: '', top_k: 5 },
@@ -50,16 +49,24 @@ export function SearchPanel(props: {
         props.scope.session,
         signal
       ),
-    (data) => setResult({ query: form.getValues('query'), hits: data.hits })
+    (data) => setResult({ ...data, query: form.getValues('query') })
   )
   const disabled =
     !props.scope.enabled || !props.scope.canWrite || mutation.isPending
+  let retrievalLabel = t('Keyword retrieval')
+  if (result?.retrieval_degraded) {
+    retrievalLabel = t(
+      'Semantic retrieval is temporarily unavailable. Showing keyword results.'
+    )
+  } else if (result?.retrieval_mode === 'hybrid') {
+    retrievalLabel = t('Keyword and semantic retrieval')
+  }
   return (
     <section className='knowledge-search' aria-labelledby={`${id}-title`}>
       <h2 id={`${id}-title`}>{t('Test retrieval')}</h2>
       <p className='knowledge-description'>
         {t(
-          'Check which source passages an Agent can retrieve. Keyword retrieval uses text matches; semantic embeddings and reranking are not enabled.'
+          'Check which source passages the knowledge chat, Agents and workflows can retrieve.'
         )}
       </p>
       <form
@@ -112,6 +119,7 @@ export function SearchPanel(props: {
           <h3 className='mt-8 mb-4'>
             {t('Results for “{{query}}”', { query: result.query })}
           </h3>
+          <p className='knowledge-description'>{retrievalLabel}</p>
           {result.hits.length ? (
             <ChunkList chunks={result.hits} showSource />
           ) : (

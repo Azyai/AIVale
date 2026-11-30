@@ -1,10 +1,13 @@
 import {
   ArrowDown,
   ArrowRight,
+  Compass,
   Globe2,
   LockKeyhole,
+  Settings2,
   ShieldCheck,
   UserRound,
+  Workflow,
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
@@ -14,29 +17,49 @@ import { cn } from '@/lib/utils'
 import { ResourceCapabilities } from './overview-capabilities'
 import { ResourceOverviewStats } from './overview-stats'
 
+import './overview.css'
+
+const journey = [
+  {
+    icon: Compass,
+    title: 'Find the right resource',
+    text: 'Choose a category, compare official and personal contributions, then inspect the description, publisher and full content before use.',
+  },
+  {
+    icon: Settings2,
+    title: 'Configure it for your task',
+    text: 'Select Skills in Agent instructions, add tools to workflow nodes, or configure an MCP connection and its credentials in your workspace.',
+  },
+  {
+    icon: Workflow,
+    title: 'Use, refine and share',
+    text: 'Run the configured task or manually call a connected MCP tool. Improve your own resources and choose whether to publish them for everyone.',
+  },
+] as const
+
 export function ResourceHallOverview() {
   const { t } = useTranslation()
   return (
-    <div className='mx-auto w-full max-w-7xl px-5 pt-10 pb-16 sm:px-8 sm:pt-14 lg:px-12 lg:pb-24'>
-      <header className='grid items-center gap-10 pb-14 lg:grid-cols-[1.15fr_1fr] lg:gap-16 lg:pb-20'>
+    <div className='resource-overview mx-auto w-full max-w-[1320px] px-4 pt-8 pb-16 sm:px-8 sm:pt-12 lg:pb-24'>
+      <header className='resource-overview-hero'>
         <div>
-          <h1 className='max-w-2xl text-4xl leading-[1.2] font-semibold tracking-tight text-balance sm:text-5xl xl:text-[3.25rem]'>
+          <h1 className='resource-overview-title max-w-2xl font-semibold'>
             <span className='block'>{t('Give your Agents')}</span>{' '}
             <span className='block'>
               {t('methods, tools and connections.')}
             </span>
           </h1>
-          <p className='text-muted-foreground mt-6 max-w-xl text-base leading-loose sm:text-lg'>
+          <p className='text-muted-foreground mt-5 max-w-[54ch] text-base leading-relaxed sm:mt-6 sm:text-lg'>
             {t(
               'Turn useful instructions, repeatable operations and service connections into resources you can reuse. Discover, understand and create them here; choose how to use them in your Agent workspace.'
             )}
           </p>
-          <div className='mt-8 flex flex-wrap items-center gap-3'>
+          <div className='mt-5 flex flex-wrap items-center gap-2 sm:mt-8 sm:gap-3'>
             <a
               href='#resource-categories'
               className={cn(
                 buttonVariants({ size: 'lg' }),
-                'bg-foreground text-background hover:bg-foreground/90 min-h-11 rounded-full px-6'
+                'resource-overview-primary min-h-11 px-5'
               )}
             >
               {t('Explore resource capabilities')}
@@ -44,7 +67,11 @@ export function ResourceHallOverview() {
             </a>
             <a
               href='#resource-journey'
-              className='focus-visible:ring-ring inline-flex min-h-11 items-center gap-2 rounded-full px-4 text-sm font-medium underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:outline-none'
+              className={buttonVariants({
+                size: 'lg',
+                variant: 'ghost',
+                className: 'min-h-11 px-4',
+              })}
             >
               {t('How to use resources')}
               <ArrowRight className='size-4' aria-hidden='true' />
@@ -59,7 +86,7 @@ export function ResourceHallOverview() {
       <section
         id='resource-journey'
         aria-labelledby='resource-journey-heading'
-        className='scroll-mt-28 border-t py-12 sm:py-16'
+        className='resource-overview-journey scroll-mt-28'
       >
         <div className='grid gap-4 lg:grid-cols-[1fr_1.2fr] lg:gap-16'>
           <h2
@@ -74,42 +101,31 @@ export function ResourceHallOverview() {
             )}
           </p>
         </div>
-        <ol className='mt-9 grid gap-8 sm:grid-cols-3 sm:gap-6'>
-          {[
-            {
-              title: 'Find the right resource',
-              text: 'Choose a category, compare official and personal contributions, then inspect the description, publisher and full content before use.',
-            },
-            {
-              title: 'Configure it for your task',
-              text: 'Select Skills in Agent instructions, add tools to workflow nodes, or configure an MCP connection and its credentials in your workspace.',
-            },
-            {
-              title: 'Use, refine and share',
-              text: 'Run the configured task or manually call a connected MCP tool. Improve your own resources and choose whether to publish them for everyone.',
-            },
-          ].map((step, index) => (
-            <li key={step.title} className='border-t pt-5'>
-              <div className='flex items-center gap-3'>
-                <span
-                  className='text-muted-foreground text-sm tabular-nums'
+        <ol className='resource-overview-steps'>
+          {journey.map((step, index) => {
+            const Icon = step.icon
+            return (
+              <li key={step.title}>
+                <div
+                  className='resource-overview-step-marker'
                   aria-hidden='true'
                 >
-                  {index + 1}
-                </span>
-                <h3 className='text-lg font-semibold'>{t(step.title)}</h3>
-              </div>
-              <p className='text-muted-foreground mt-3 text-sm leading-loose'>
-                {t(step.text)}
-              </p>
-            </li>
-          ))}
+                  <Icon size={18} />
+                  <span className='tabular-nums'>{index + 1}</span>
+                </div>
+                <h3 className='mt-4 text-lg font-semibold'>{t(step.title)}</h3>
+                <p className='text-muted-foreground mt-2 text-sm leading-relaxed'>
+                  {t(step.text)}
+                </p>
+              </li>
+            )
+          })}
         </ol>
       </section>
 
       <section
         aria-labelledby='resource-sharing-heading'
-        className='border-t pt-12 sm:pt-16'
+        className='pt-12 sm:pt-16'
       >
         <h2
           id='resource-sharing-heading'
@@ -122,7 +138,7 @@ export function ResourceHallOverview() {
             'Official and personal describe who provides a resource. Public and private describe who can use it. These are two separate attributes.'
           )}
         </p>
-        <div className='mt-9 grid gap-10 lg:grid-cols-2 lg:gap-16'>
+        <div className='mt-8 grid gap-8 border-t pt-7 md:grid-cols-2 lg:gap-16'>
           <div>
             <h3 className='mb-5 text-lg font-semibold'>
               {t('Resource provenance')}

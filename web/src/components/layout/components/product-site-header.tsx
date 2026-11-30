@@ -54,6 +54,7 @@ import { BrandLockup, BrandOrb, HeaderLogo } from './header-logo'
 
 export type ProductSiteNavigationLink = CatalogLink & {
   search?: Record<string, string | undefined>
+  currentSection?: boolean
 }
 
 type ProductSiteIdentity =
@@ -62,6 +63,7 @@ type ProductSiteIdentity =
 
 type ProductSiteHeaderProps = {
   product: ProductSiteIdentity
+  className?: string
   navigationLinks?: readonly ProductSiteNavigationLink[]
   variant?: 'public' | 'console'
   showNavigation?: boolean
@@ -110,8 +112,11 @@ function ProductSiteLinks(props: {
           includeHash: link.hash !== undefined,
         }}
         onClick={props.onSelect}
+        aria-current={link.currentSection ? 'location' : undefined}
         className={cn(
           className,
+          link.currentSection &&
+            'text-foreground font-semibold underline underline-offset-4',
           'data-[status=active]:text-foreground data-[status=active]:font-semibold data-[status=active]:underline data-[status=active]:underline-offset-4'
         )}
       >
@@ -136,6 +141,10 @@ export function ProductSiteHeader(props: ProductSiteHeaderProps) {
     props.product.id === 'agent-scheduling'
       ? '/resources'
       : props.product.overviewHref
+  const coversDarkOverview =
+    !isConsole &&
+    location.pathname === homeHref &&
+    (props.product.id === 'model-library' || props.product.id === 'compute')
   const productName = t(props.product.titleKey)
   const usesBrandLockup =
     !siteId &&
@@ -189,16 +198,17 @@ export function ProductSiteHeader(props: ProductSiteHeaderProps) {
     if (props.product.id === 'model-library') {
       links.push(
         {
-          id: 'repositories',
-          href: homeHref,
-          hash: 'model-repositories',
+          id: 'model-catalog',
+          href: '/products/model-library/catalog',
           titleKey: 'Model catalog',
+          currentSection: location.pathname.startsWith(
+            '/products/model-library/models/'
+          ),
         },
         {
-          id: 'deployment',
-          href: homeHref,
-          hash: 'deployment-services',
-          titleKey: 'External models',
+          id: 'model-selection-guide',
+          href: '/products/model-library/guide',
+          titleKey: 'Model selection guide',
         }
       )
     } else if (
@@ -311,12 +321,15 @@ export function ProductSiteHeader(props: ProductSiteHeaderProps) {
       <header
         className={cn(
           'pointer-events-none top-0 h-[var(--app-header-height)]',
-          isConsole ? 'sticky z-50 w-full shrink-0' : 'fixed inset-x-0 z-50'
+          isConsole ? 'sticky z-50 w-full shrink-0' : 'fixed inset-x-0 z-50',
+          props.className
         )}
       >
         <div
+          data-slot='product-header-surface'
           className={cn(
             'pointer-events-auto bg-background/70 border-border/60 h-full backdrop-blur-xl transition-[background-color,border-color,box-shadow] duration-300 motion-reduce:transition-none dark:border-white/15 dark:bg-white/5',
+            coversDarkOverview && 'bg-background/95',
             scrolled &&
               'bg-background/90 border-b shadow-[0_1px_16px_-8px_rgba(0,0,0,0.15)] dark:bg-white/10'
           )}

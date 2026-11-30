@@ -170,7 +170,7 @@ func dependencyInputs(nodeID string, graph agenttypes.WorkflowGraph, states map[
 	return true, inputs
 }
 
-func advance(ctx context.Context, db *gorm.DB, id int64, failure string) ([]plannedChild, error) {
+func advanceWorkflow(ctx context.Context, db *gorm.DB, id int64, failure string, searches *workflowSearchPass) ([]plannedChild, error) {
 	planned := []plannedChild{}
 	err := withKnowledgeWorkflowRun(ctx, db, id, failure, func(tx *gorm.DB, root *model.AgentWorkflowRun) error {
 		if root.Status != "running" && root.Status != "cancelling" {
@@ -281,7 +281,11 @@ func advance(ctx context.Context, db *gorm.DB, id int64, failure string) ([]plan
 					var result string
 					var toolErr error
 					if node.Kind == "knowledge" {
-						result, toolErr = retrieveKnowledge(ctx, tx, root, node, resolved)
+						var deferred bool
+						result, deferred, toolErr = retrieveKnowledge(ctx, tx, root, node, resolved, searches)
+						if deferred {
+							continue
+						}
 					} else {
 						result, toolErr = executeWorkflowTool(node, resolved)
 					}

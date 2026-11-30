@@ -18,6 +18,7 @@ import (
 const (
 	alipayProductionGateway = "https://openapi.alipay.com/gateway.do"
 	alipaySandboxGateway    = "https://openapi-sandbox.dl.alipaydev.com/gateway.do"
+	alipayQueryResponseKey  = "alipay_trade_query_response"
 )
 
 var alipayLocalTime = time.FixedZone("UTC+8", 8*60*60)
@@ -123,6 +124,19 @@ func (client *AlipayDirectClient) CheckoutVerificationURL(tradeNo string, amount
 	return client.checkoutURL(make(url.Values), tradeNo, amountCents, "AIVale 收款联调")
 }
 
+// CheckoutManualSettlementURL leaves asynchronous notification unset. The
+// release of wallet credit is handled separately through verified trade query.
+func (client *AlipayDirectClient) CheckoutManualSettlementURL(tradeNo string, amountCents int64, returnURL string) (string, error) {
+	if client.config.Sandbox {
+		return "", errInvalidDirectPayment
+	}
+	values := make(url.Values)
+	if returnURL != "" {
+		values.Set("return_url", returnURL)
+	}
+	return client.checkoutURL(values, tradeNo, amountCents, "AIVale AI API 服务充值")
+}
+
 func (client *AlipayDirectClient) checkoutURL(values url.Values, tradeNo string, amountCents int64, subject string) (string, error) {
 	err := client.signRequest(values, "alipay.trade.page.pay", map[string]string{
 		"out_trade_no":    tradeNo,
@@ -171,29 +185,109 @@ func (client *AlipayDirectClient) VerifyNotification(form url.Values) (DirectPay
 	}, nil
 }
 
-func (client *AlipayDirectClient) Query(ctx context.Context, tradeNo string) (DirectPaymentTransaction, error) {
+func (client *AlipayDirectClient) queryResponse(ctx context.Context, tradeNo string) ([]byte, error) {
 	values := make(url.Values)
 	if err := client.signRequest(values, "alipay.trade.query", map[string]string{"out_trade_no": tradeNo}); err != nil {
-		return DirectPaymentTransaction{}, err
+		return nil, err
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, client.gateway, strings.NewReader(values.Encode()))
 	if err != nil {
-		return DirectPaymentTransaction{}, errInvalidDirectPayment
+		return nil, errInvalidDirectPayment
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded; charset=utf-8")
 	req.Header.Set("Accept", "application/json")
 	body, resp, err := directPaymentResponse(req)
 	if err != nil || resp.StatusCode != http.StatusOK {
-		return DirectPaymentTransaction{}, errInvalidDirectPayment
+		return nil, errInvalidDirectPayment
+	}
+	return body, nil
+}
+
+func (client *AlipayDirectClient) authenticatedResponse(envelope map[string]common.RawMessage, key string) common.RawMessage {
+	var signature string
+	data := envelope[key]
+	if len(data) == 0 || common.Unmarshal(envelope["sign"], &signature) != nil || directPaymentVerify(client.public, data, signature) != nil {
+		return nil
+	}
+	return data
+}
+
+// VerifyConfiguration asks only for an order that was never created. A signed
+// trade-not-found response confirms the query credentials, not checkout access.
+func (client *AlipayDirectClient) VerifyConfiguration(ctx context.Context) string {
+	const gatewayErrorKey = "error_response"
+	randomID, err := common.GenerateRandomCharsKey(24)
+	if err != nil {
+		return "gateway_unavailable"
+	}
+	tradeNo := "AVPROBE" + randomID
+	body, err := client.queryResponse(ctx, tradeNo)
+	if err != nil {
+		return "gateway_unavailable"
 	}
 	envelope, err := common.UnmarshalJSONObjectStrict(body)
 	if err != nil {
-		return DirectPaymentTransaction{}, errInvalidDirectPayment
+		return "response_unverified"
 	}
-	var signature string
-	data := envelope["alipay_trade_query_response"]
-	if len(data) == 0 || common.Unmarshal(envelope["sign"], &signature) != nil || directPaymentVerify(client.public, data, signature) != nil {
-		return DirectPaymentTransaction{}, errInvalidDirectPayment
+	_, hasQueryResponse := envelope[alipayQueryResponseKey]
+	_, hasErrorResponse := envelope[gatewayErrorKey]
+	if hasQueryResponse == hasErrorResponse {
+		return "response_unverified"
+	}
+	responseKey := alipayQueryResponseKey
+	if hasErrorResponse {
+		responseKey = gatewayErrorKey
+	}
+	data := client.authenticatedResponse(envelope, responseKey)
+	if data == nil {
+		return "response_unverified"
+	}
+	var result struct {
+		Code    string `json:"code"`
+		SubCode string `json:"sub_code"`
+		AppID   string `json:"app_id"`
+		OrderNo string `json:"out_trade_no"`
+	}
+	if _, err := common.UnmarshalJSONObjectStrict(data); err != nil || common.Unmarshal(data, &result) != nil || result.Code == "" {
+		return "response_unverified"
+	}
+	if result.AppID != "" && result.AppID != client.config.AppID || result.OrderNo != "" && result.OrderNo != tradeNo {
+		return "request_rejected"
+	}
+	if hasQueryResponse && result.Code == "40004" && result.SubCode == "ACQ.TRADE_NOT_EXIST" {
+		return "verified"
+	}
+	if result.Code == "40003" && result.SubCode == "isv.not-online-app" {
+		return "app_not_online"
+	}
+	return "request_rejected"
+}
+
+// AlipayTradeQueryResult preserves the signed Alipay state for administration.
+// The wallet's older query paths still use the normalized transaction status.
+type AlipayTradeQueryResult struct {
+	DirectPaymentTransaction
+	ProviderStatus string
+	TradeNotFound  bool
+}
+
+func (client *AlipayDirectClient) Query(ctx context.Context, tradeNo string) (DirectPaymentTransaction, error) {
+	result, err := client.QueryTrade(ctx, tradeNo)
+	return result.DirectPaymentTransaction, err
+}
+
+func (client *AlipayDirectClient) QueryTrade(ctx context.Context, tradeNo string) (AlipayTradeQueryResult, error) {
+	body, err := client.queryResponse(ctx, tradeNo)
+	if err != nil {
+		return AlipayTradeQueryResult{}, err
+	}
+	envelope, err := common.UnmarshalJSONObjectStrict(body)
+	if err != nil {
+		return AlipayTradeQueryResult{}, errInvalidDirectPayment
+	}
+	data := client.authenticatedResponse(envelope, alipayQueryResponseKey)
+	if data == nil {
+		return AlipayTradeQueryResult{}, errInvalidDirectPayment
 	}
 	var result struct {
 		Code     string            `json:"code"`
@@ -207,21 +301,30 @@ func (client *AlipayDirectClient) Query(ctx context.Context, tradeNo string) (Di
 		Total    common.RawMessage `json:"total_amount"`
 	}
 	if common.Unmarshal(data, &result) != nil {
-		return DirectPaymentTransaction{}, errInvalidDirectPayment
+		return AlipayTradeQueryResult{}, errInvalidDirectPayment
 	}
+	matchedIdentity := (result.AppID == "" || result.AppID == client.config.AppID) &&
+		(result.SellerID == "" || result.SellerID == client.config.SellerID) && (result.Currency == "" || result.Currency == "CNY")
 	if result.SubCode == "ACQ.TRADE_NOT_EXIST" {
-		return DirectPaymentTransaction{Status: common.TopUpStatusPending}, nil
+		query := AlipayTradeQueryResult{DirectPaymentTransaction: DirectPaymentTransaction{Status: common.TopUpStatusPending}}
+		if result.Code == "40004" && matchedIdentity && (result.OrderNo == "" || result.OrderNo == tradeNo) && result.TradeNo == "" {
+			query.TradeNotFound = true
+		}
+		return query, nil
 	}
-	if result.Code != "10000" || result.OrderNo != tradeNo || result.AppID != "" && result.AppID != client.config.AppID || result.SellerID != "" && result.SellerID != client.config.SellerID || result.Currency != "" && result.Currency != "CNY" {
-		return DirectPaymentTransaction{}, errInvalidDirectPayment
+	if result.Code != "10000" || result.OrderNo != tradeNo || !matchedIdentity {
+		return AlipayTradeQueryResult{}, errInvalidDirectPayment
 	}
 	amount, err := parseCNYAmount(common.JsonRawMessageToString(result.Total))
 	if err != nil {
-		return DirectPaymentTransaction{}, err
+		return AlipayTradeQueryResult{}, err
 	}
-	return DirectPaymentTransaction{
-		TradeNo: result.OrderNo, ProviderTradeNo: result.TradeNo,
-		AppID: client.config.AppID, MerchantID: client.config.SellerID,
-		AmountCents: amount, Status: alipayTradeStatus(result.Status),
+	return AlipayTradeQueryResult{
+		DirectPaymentTransaction: DirectPaymentTransaction{
+			TradeNo: result.OrderNo, ProviderTradeNo: result.TradeNo,
+			AppID: client.config.AppID, MerchantID: client.config.SellerID,
+			AmountCents: amount, Status: alipayTradeStatus(result.Status),
+		},
+		ProviderStatus: result.Status,
 	}, nil
 }

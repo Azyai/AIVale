@@ -1,4 +1,4 @@
-import { FileText, FileUp, Pencil, Trash2 } from 'lucide-react'
+import { FileText, FileUp, MessageSquare, Pencil, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -33,6 +33,7 @@ export function BaseDetail(props: {
   onChanged: () => void
   onDeleted: () => void
   onEdit: () => void
+  onAskQuestion?: () => void
 }) {
   const { t, i18n } = useTranslation()
   const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
@@ -52,6 +53,7 @@ export function BaseDetail(props: {
     ...props.scope,
     enabled: props.scope.enabled && documents.live,
   }
+  const hasDocuments = Boolean(documents.data?.items.length)
   const deletion = useKnowledgeAction(
     scope,
     (_input: void, signal) =>
@@ -128,6 +130,7 @@ export function BaseDetail(props: {
         documentId={documentId}
         onBack={() => setView('documents')}
         onChanged={refresh}
+        onAskQuestion={props.onAskQuestion}
       />
     )
   }
@@ -185,13 +188,29 @@ export function BaseDetail(props: {
         <TabsContent value='documents'>
           <div className='knowledge-section-heading'>
             <h3>{t('Source documents')}</h3>
-            <Button
-              disabled={!scope.enabled || !scope.canWrite}
-              onClick={() => setView('upload')}
-            >
-              <FileUp size={16} aria-hidden='true' />
-              {t('Upload document')}
-            </Button>
+            <div className='flex flex-wrap gap-2'>
+              {props.onAskQuestion &&
+                scope.canWrite &&
+                props.base.chunk_count > 0 && (
+                  <Button
+                    disabled={!scope.enabled}
+                    onClick={props.onAskQuestion}
+                  >
+                    <MessageSquare size={16} aria-hidden='true' />
+                    {t('Ask a question')}
+                  </Button>
+                )}
+              {hasDocuments && (
+                <Button
+                  variant='outline'
+                  disabled={!scope.enabled || !scope.canWrite}
+                  onClick={() => setView('upload')}
+                >
+                  <FileUp size={16} aria-hidden='true' />
+                  {t('Upload document')}
+                </Button>
+              )}
+            </div>
           </div>
           {documents.isError && (
             <ErrorState
@@ -212,12 +231,11 @@ export function BaseDetail(props: {
                   icon={FileText}
                   title={t('Add your first source')}
                   description={t(
-                    'Upload a document to inspect its chunks and make it available to Agents.'
+                    'Upload a document to start asking questions about it.'
                   )}
                   action={
                     scope.canWrite ? (
                       <Button
-                        variant='outline'
                         disabled={!scope.enabled}
                         onClick={() => setView('upload')}
                       >

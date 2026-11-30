@@ -11,7 +11,11 @@ import {
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 
-import type { SplitOptions } from './schemas'
+import {
+  childChunkSizeSchema,
+  defaultSplitOptions,
+  type SplitOptions,
+} from './schemas'
 import { useSplitModes } from './use-split-modes'
 
 export function SplitFields(props: {
@@ -33,7 +37,18 @@ export function SplitFields(props: {
           id={`${id}-mode`}
           className='w-full'
           disabled={props.disabled}
-          {...props.form.register('split_mode')}
+          {...props.form.register('split_mode', {
+            onChange: (event: React.ChangeEvent<HTMLSelectElement>) => {
+              if (event.target.value === 'parent_child') return
+              const childSize = props.form.getValues('child_chunk_size')
+              if (!childChunkSizeSchema.safeParse(childSize).success) {
+                props.form.setValue(
+                  'child_chunk_size',
+                  defaultSplitOptions.child_chunk_size
+                )
+              }
+            },
+          })}
         >
           {modes.map((item) => (
             <NativeSelectOption key={item.value} value={item.value}>

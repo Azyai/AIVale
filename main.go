@@ -29,9 +29,11 @@ import (
 	"github.com/QuantumNous/new-api/pkg/wsmanager"
 	"github.com/QuantumNous/new-api/relay"
 	kitutil "github.com/QuantumNous/new-api/relaykit/relayconvert/kitutil"
+	"github.com/QuantumNous/new-api/repository/agentknowledge"
 	"github.com/QuantumNous/new-api/router"
 	"github.com/QuantumNous/new-api/service"
 	credentialvault "github.com/QuantumNous/new-api/service/agentcredential/vault"
+	knowledgeretrieval "github.com/QuantumNous/new-api/service/agentknowledge/retrieval"
 	mcpconnector "github.com/QuantumNous/new-api/service/agentmcp/connector"
 	"github.com/QuantumNous/new-api/service/authz"
 	"github.com/QuantumNous/new-api/setting/agent_setting"
@@ -52,6 +54,13 @@ var buildFS embed.FS
 var indexPage []byte
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "rag-index" {
+		if err := runKnowledgeIndexCommand(os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, err.Error())
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "plugin" {
 		os.Exit(jsplugin.RunCLI(os.Args[2:], os.Stdout, os.Stderr))
 	}
@@ -234,6 +243,21 @@ func main() {
 	srv := &http.Server{
 		Addr:    net.JoinHostPort(os.Getenv("HTTP_LISTEN_HOST"), port),
 		Handler: server,
+	}
+
+	if knowledgeretrieval.Enabled() {
+		indexCtx, stopIndex := context.WithCancel(context.Background())
+		indexDone := make(chan struct{})
+		go func() {
+			defer close(indexDone)
+			if err := agentknowledge.RunIndexWorker(indexCtx, model.DB); err != nil && indexCtx.Err() == nil {
+				common.SysError("knowledge index worker stopped")
+			}
+		}()
+		defer func() {
+			stopIndex()
+			<-indexDone
+		}()
 	}
 
 	go func() {

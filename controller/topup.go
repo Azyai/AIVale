@@ -55,13 +55,15 @@ func GetTopUpInfo(c *gin.Context) {
 		payMethods = append(payMethods, map[string]string{
 			"name": "Alipay", "type": model.PaymentMethodAlipayDirect, "color": "#1677FF", "currency": "CNY",
 			"min_topup": minDirectTopUp, "sandbox": strconv.FormatBool(operation_setting.GetAlipayPayConfig().Sandbox),
+			"min_amount_cents":   strconv.Itoa(directMinAmountCents),
 			"local_verification": strconv.FormatBool(alipayLocalVerification),
+			"manual_settlement":  strconv.FormatBool(alipayManualSettlementAvailable(operation_setting.GetAlipayPayConfig())),
 		})
 	}
 	if wechatEnabled {
 		payMethods = append(payMethods, map[string]string{
 			"name": "WeChat Pay", "type": model.PaymentMethodWeChatNative, "color": "#07A45B", "currency": "CNY",
-			"min_topup": minDirectTopUp,
+			"min_topup": minDirectTopUp, "min_amount_cents": strconv.Itoa(directMinAmountCents),
 		})
 	}
 

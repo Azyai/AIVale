@@ -3,16 +3,12 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUpRight,
-  BookOpen,
-  Globe,
-  Lock,
   Plug,
   Plus,
   Search,
-  Wrench,
   X,
 } from 'lucide-react'
-import { useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { EmptyState } from '@/components/empty-state'
@@ -24,20 +20,14 @@ import { DatasetPagination } from '@/features/datasets/components/pagination'
 
 import type { UserResource } from './api'
 import { resourceLabels, type ResourceKind } from './catalog'
+import { resourceKinds, resourcePresentation } from './presentation'
 import { useResourcePage, useResourceSession } from './queries'
+import { ResourceCard } from './resource-card'
 import { ResourceDetail } from './resource-detail'
 import { ResourceEditor } from './resource-editor'
+import { ResourceIcon } from './resource-icon'
 
 import './library.css'
-
-const kinds = ['skill', 'tool', 'mcp'] as const
-const icons = { skill: BookOpen, tool: Wrench, mcp: Plug }
-const introductions = {
-  skill:
-    'Reusable instructions for research, writing and review. Add expertise to your Agents.',
-  tool: 'Predictable text operations and reusable pipelines. Try them here, then use them in a workflow.',
-  mcp: 'Discover connection templates for external services. Configure and authorize each connection in your workspace.',
-}
 
 export function ResourceLibrary(props: {
   kind?: ResourceKind
@@ -69,6 +59,8 @@ function ResourceLibraryContent(props: {
   const [pageSize, setPageSize] = useState(24)
   const [selectedId, setSelectedId] = useState<string>()
   const [editor, setEditor] = useState<{ original?: UserResource }>()
+  const detailId = useId()
+  const selectedCard = useRef<HTMLButtonElement>(null)
   const query = useResourcePage({
     scope,
     kind: props.kind,
@@ -81,6 +73,7 @@ function ResourceLibraryContent(props: {
     !query.isError && query.isFetchedAfterMount ? (query.data?.items ?? []) : []
   const selected = items.find((item) => item.id === selectedId)
   const canEdit = Boolean(session) && !query.isError
+  const Heading = props.publicView ? 'h1' : 'h2'
   const home = props.publicView ? (
     <Link to='/resources' />
   ) : (
@@ -95,9 +88,14 @@ function ResourceLibraryContent(props: {
     setSelectedId(undefined)
     setOrigin(undefined)
   }
+  function closeDetails() {
+    setSelectedId(undefined)
+    selectedCard.current?.focus()
+  }
   return (
     <section
       className={`resource-library ${props.publicView ? 'is-public' : ''}`}
+      data-kind={props.kind}
     >
       {props.kind && (
         <Button variant='ghost' className='resource-back' render={home}>
@@ -106,17 +104,22 @@ function ResourceLibraryContent(props: {
         </Button>
       )}
       <header className='resource-heading'>
-        <div>
-          <h2>
-            {t(props.kind ? resourceLabels[props.kind] : 'Resource Hall')}
-          </h2>
-          <p>
-            {t(
-              props.kind
-                ? introductions[props.kind]
-                : 'Explore official resources and community uploads. Keep your own resources private or share them with everyone.'
-            )}
-          </p>
+        <div className='resource-heading-intro'>
+          {props.publicView && props.kind && (
+            <ResourceIcon kind={props.kind} size='lg' />
+          )}
+          <div className='min-w-0'>
+            <Heading>
+              {t(props.kind ? resourceLabels[props.kind] : 'Resource Hall')}
+            </Heading>
+            <p>
+              {t(
+                props.kind
+                  ? resourcePresentation[props.kind].introduction
+                  : 'Explore official resources and community uploads. Keep your own resources private or share them with everyone.'
+              )}
+            </p>
+          </div>
         </div>
         <div className='resource-heading-actions'>
           {session ? (
@@ -168,29 +171,26 @@ function ResourceLibraryContent(props: {
               className='resource-directories'
               aria-label={t('Resource categories')}
             >
-              {kinds.map((kind) => {
-                const Icon = icons[kind]
-                return (
-                  <Link
-                    key={kind}
-                    to={
-                      props.publicView
-                        ? '/resources/$kind'
-                        : '/agent-platform/library'
-                    }
-                    params={props.publicView ? { kind } : undefined}
-                    search={props.publicView ? undefined : { kind, scope }}
-                    className='resource-directory'
-                  >
-                    <Icon size={26} aria-hidden='true' />
-                    <div>
-                      <h3>{t(resourceLabels[kind])}</h3>
-                      <p>{t(introductions[kind])}</p>
-                    </div>
-                    <ArrowRight size={20} aria-hidden='true' />
-                  </Link>
-                )
-              })}
+              {resourceKinds.map((kind) => (
+                <Link
+                  key={kind}
+                  to={
+                    props.publicView
+                      ? '/resources/$kind'
+                      : '/agent-platform/library'
+                  }
+                  params={props.publicView ? { kind } : undefined}
+                  search={props.publicView ? undefined : { kind, scope }}
+                  className='resource-directory'
+                >
+                  <ResourceIcon kind={kind} size='lg' />
+                  <div>
+                    <h3>{t(resourceLabels[kind])}</h3>
+                    <p>{t(resourcePresentation[kind].introduction)}</p>
+                  </div>
+                  <ArrowRight size={20} aria-hidden='true' />
+                </Link>
+              ))}
             </nav>
           )}
           <div className='resource-filter'>
@@ -217,7 +217,7 @@ function ResourceLibraryContent(props: {
               )}
             </div>
             <div className='resource-search'>
-              <Search size={18} />
+              <Search size={18} aria-hidden='true' />
               <Input
                 aria-label={t('Search resources')}
                 placeholder={t('Search resources')}
@@ -332,55 +332,25 @@ function ResourceLibraryContent(props: {
           )}
           <div className={`resource-content ${selected ? 'has-detail' : ''}`}>
             <div className='resource-list'>
-              {items.map((item) => {
-                const Icon = icons[item.kind]
-                const official = item.origin === 'official'
-                return (
-                  <Button
-                    key={item.id}
-                    variant='ghost'
-                    className='resource-row'
-                    aria-pressed={selected?.id === item.id}
-                    onClick={() => setSelectedId(item.id)}
-                  >
-                    <span className='resource-card-title'>
-                      <Icon size={22} aria-hidden='true' />
-                      <strong>{official ? t(item.name) : item.name}</strong>
-                    </span>
-                    <small className='resource-card-description'>
-                      {official ? t(item.description) : item.description}
-                    </small>
-                    <span className='resource-card-publisher'>
-                      {t(official ? 'Official resources' : 'Community uploads')}
-                      <span aria-hidden='true'> · </span>
-                      {item.publisher}
-                    </span>
-                    <span className='resource-card-footer'>
-                      <span className='resource-state'>
-                        {item.visibility === 'private' ? (
-                          <Lock size={14} />
-                        ) : (
-                          <Globe size={14} />
-                        )}
-                        {t(
-                          item.visibility === 'private' ? 'Private' : 'Public'
-                        )}
-                      </span>
-                      <span className='resource-card-action'>
-                        {t('View details')}
-                        <ArrowRight size={15} aria-hidden='true' />
-                      </span>
-                    </span>
-                  </Button>
-                )
-              })}
+              {items.map((item) => (
+                <ResourceCard
+                  key={item.id}
+                  item={item}
+                  panelId={selected?.id === item.id ? detailId : undefined}
+                  onOpen={(trigger) => {
+                    selectedCard.current = trigger
+                    setSelectedId(item.id)
+                  }}
+                />
+              ))}
             </div>
             {selected && (
               <ResourceDetail
                 key={`${selected.id}:${selected.revision}`}
+                id={detailId}
                 resource={selected}
                 session={session}
-                onClose={() => setSelectedId(undefined)}
+                onClose={closeDetails}
                 onEdit={() => setEditor({ original: selected })}
                 onDeleted={() => setSelectedId(undefined)}
               />

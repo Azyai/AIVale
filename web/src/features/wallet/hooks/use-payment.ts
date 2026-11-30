@@ -32,6 +32,7 @@ import {
   calculateStripeAmount,
   calculateWaffoAmount,
   calculateWaffoPancakeAmount,
+  quoteDirectPaymentInCents,
   requestPayment,
   requestDirectPayment,
   requestStripePayment,
@@ -48,6 +49,7 @@ import type {
   AmountRequest,
   AmountResponse,
   DirectPaymentCheckout,
+  DirectPaymentQuote,
 } from '../types'
 
 // ============================================================================
@@ -112,6 +114,12 @@ export function usePayment() {
   const [processing, setProcessing] = useState(false)
   const [directCheckout, setDirectCheckout] =
     useState<DirectPaymentCheckout | null>(null)
+  const clearQuote = useCallback(() => {
+    ++latestQuote.current
+    setAmount(0)
+    setQuoteError('')
+    setCalculating(false)
+  }, [])
 
   // Calculate payment amount
   const calculatePaymentAmount = useCallback(
@@ -147,9 +155,52 @@ export function usePayment() {
     []
   )
 
+  const calculateDirectPaymentQuote = useCallback(
+    async (
+      cents: number,
+      paymentType: string
+    ): Promise<DirectPaymentQuote | null> => {
+      const quote = ++latestQuote.current
+      setQuoteError('')
+      setCalculating(true)
+      try {
+        const response = await quoteDirectPaymentInCents({
+          amount_cents: cents,
+          payment_method: paymentType,
+        })
+        if (quote !== latestQuote.current) return null
+        const data = response.data
+        if (!isApiSuccess(response)) {
+          const message = typeof data === 'string' ? data : response.message
+          throw createServerError({ ...response, message })
+        }
+        if (
+          !data ||
+          typeof data !== 'object' ||
+          data.amount_cents !== cents ||
+          !Number.isSafeInteger(data.credit_quota) ||
+          data.credit_quota < 0
+        ) {
+          throw new Error(i18next.t('Payment request failed'))
+        }
+        return data
+      } catch (error) {
+        if (quote === latestQuote.current) {
+          setQuoteError(
+            getServerErrorMessage(error, i18next.t('Payment request failed'))
+          )
+        }
+        return null
+      } finally {
+        if (quote === latestQuote.current) setCalculating(false)
+      }
+    },
+    []
+  )
+
   // Process payment
   const processPayment = useCallback(
-    async (topupAmount: number, paymentType: string) => {
+    async (topupAmount: number, paymentType: string, cents?: number) => {
       try {
         setProcessing(true)
 
@@ -157,7 +208,7 @@ export function usePayment() {
         const amount = Math.floor(topupAmount)
         if (isDirectPayment(paymentType)) {
           const response = await requestDirectPayment({
-            amount,
+            ...(cents === undefined ? { amount } : { amount_cents: cents }),
             payment_method: paymentType,
           })
           if (!isApiSuccess(response) || !response.data?.trade_no) {
@@ -217,6 +268,8 @@ export function usePayment() {
     calculating,
     processing,
     calculatePaymentAmount,
+    calculateDirectPaymentQuote,
+    clearQuote,
     processPayment,
     directCheckout,
     setDirectCheckout,

@@ -16,12 +16,13 @@ const (
 	PaymentProviderAlipayDirect            = "alipay_direct"
 	PaymentProviderAlipaySandbox           = "alipay_sandbox"
 	PaymentProviderAlipayLocalVerification = "alipay_local_verification"
+	PaymentProviderAlipayManualSettlement  = "alipay_manual_settlement"
 	PaymentProviderWeChatNative            = "wechat_native"
 )
 
 func IsDirectTopUpProvider(provider string) bool {
 	switch provider {
-	case PaymentProviderAlipayDirect, PaymentProviderAlipaySandbox, PaymentProviderAlipayLocalVerification, PaymentProviderWeChatNative:
+	case PaymentProviderAlipayDirect, PaymentProviderAlipaySandbox, PaymentProviderAlipayLocalVerification, PaymentProviderAlipayManualSettlement, PaymentProviderWeChatNative:
 		return true
 	}
 	return false
@@ -53,12 +54,38 @@ type DirectTopUpReceipt struct {
 // RechargeDirect binds the provider's verified receipt to the immutable order
 // and credits its personal wallet atomically. Verification receipts stop at the order.
 func RechargeDirect(receipt DirectTopUpReceipt, callerIP string) error {
+	if receipt.Provider == PaymentProviderAlipayManualSettlement {
+		return ErrPaymentMethodMismatch
+	}
+	return rechargeDirect(receipt, callerIP, nil)
+}
+
+func ReconcileAlipayTopUp(actor AuthSessionIdentity, receipt DirectTopUpReceipt, callerIP string) error {
+	if _, isPAT := ParseAccessTokenSessionID(actor.SessionID); isPAT || actor.SiteID != 0 || receipt.Provider != PaymentProviderAlipayManualSettlement {
+		return ErrPaymentMethodMismatch
+	}
+	return rechargeDirect(receipt, callerIP, &actor)
+}
+
+func rechargeDirect(receipt DirectTopUpReceipt, callerIP string, actor *AuthSessionIdentity) error {
 	if !IsDirectTopUpProvider(receipt.Provider) || receipt.TradeNo == "" || receipt.ProviderTradeNo == "" || len(receipt.ProviderTradeNo) > 64 || receipt.AppID == "" || receipt.MerchantID == "" {
 		return ErrPaymentMethodMismatch
 	}
 	var order TopUp
 	var credited bool
 	err := DB.Transaction(func(tx *gorm.DB) error {
+		if actor != nil {
+			if err := ValidateAuthSessionWithTx(tx, *actor); err != nil {
+				return err
+			}
+			var operator User
+			if err := tx.Select("id", "role").First(&operator, actor.UserID).Error; err != nil {
+				return err
+			}
+			if operator.Role != common.RoleRootUser {
+				return ErrPaymentMethodMismatch
+			}
+		}
 		if err := lockForUpdate(tx).Where("trade_no = ?", receipt.TradeNo).First(&order).Error; err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				return ErrTopUpNotFound
@@ -72,7 +99,7 @@ func RechargeDirect(receipt DirectTopUpReceipt, callerIP string) error {
 			return ErrTopUpAmountMismatch
 		}
 		referenceProvider := receipt.Provider
-		if referenceProvider == PaymentProviderAlipayLocalVerification {
+		if referenceProvider == PaymentProviderAlipayLocalVerification || referenceProvider == PaymentProviderAlipayManualSettlement {
 			referenceProvider = PaymentProviderAlipayDirect
 		}
 		reference := referenceProvider + ":" + receipt.ProviderTradeNo

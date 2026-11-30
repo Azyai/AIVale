@@ -24,6 +24,7 @@ import { LogSettingsSection } from '../maintenance/log-settings-section'
 import { PerformanceSection } from '../maintenance/performance-section'
 import type { OperationsSettings } from '../types'
 import { createSectionRegistry } from '../utils/section-registry'
+import { AgentRuntimeSection } from './agent-runtime-section'
 
 const OPERATIONS_SECTIONS = [
   {
@@ -36,6 +37,16 @@ const OPERATIONS_SECTIONS = [
           DemoSiteEnabled: settings.DemoSiteEnabled,
           SelfUseModeEnabled: settings.SelfUseModeEnabled,
         }}
+      />
+    ),
+  },
+  {
+    id: 'agent-runtime',
+    titleKey: 'Agent runtime',
+    build: (settings: OperationsSettings) => (
+      <AgentRuntimeSection
+        enabled={settings['agent_setting.enabled']}
+        workerEnabled={settings['agent_setting.worker_enabled']}
       />
     ),
   },

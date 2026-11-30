@@ -16,21 +16,26 @@ import (
 
 func RefreshAuth(c *gin.Context) {
 	setAuthNoStore(c)
-	rawRefreshToken, err := c.Cookie(service.RefreshCookieName)
-	if err != nil || rawRefreshToken == "" {
-		service.ClearRefreshCookie(c)
+	siteID := middleware.GetRequestSiteID(c)
+	rawRefreshToken, clearLegacy, err := service.ReadRefreshCookie(c, siteID)
+	if err != nil && !errors.Is(err, service.ErrLoginSessionMismatch) {
+		writeAuthSessionError(c, err)
+		return
+	}
+	if rawRefreshToken == "" {
+		service.ClearRefreshCookie(c, siteID, clearLegacy)
 		writeAuthSessionError(c, service.ErrRefreshTokenInvalid)
 		return
 	}
-	bundle, user, err := service.RefreshLoginSession(rawRefreshToken, c.GetHeader("X-Auth-Session"), c.ClientIP(), c.Request.UserAgent(), middleware.GetRequestSiteID(c))
+	bundle, user, err := service.RefreshLoginSession(rawRefreshToken, c.GetHeader("X-Auth-Session"), c.ClientIP(), c.Request.UserAgent(), siteID)
 	if err != nil {
 		if errors.Is(err, service.ErrRefreshTokenInvalid) || errors.Is(err, service.ErrLoginSessionRevoked) {
-			service.ClearRefreshCookie(c)
+			service.ClearRefreshCookie(c, siteID, clearLegacy)
 		}
 		writeAuthSessionError(c, err)
 		return
 	}
-	service.WriteRefreshCookie(c, bundle.RefreshToken)
+	service.WriteRefreshCookie(c, bundle.RefreshToken, siteID, clearLegacy)
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"message": "",
@@ -46,17 +51,23 @@ func RefreshAuth(c *gin.Context) {
 
 func AuthLogout(c *gin.Context) {
 	setAuthNoStore(c)
+	siteID := middleware.GetRequestSiteID(c)
 	expectedSID := strings.TrimSpace(c.GetHeader("X-Auth-Session"))
-	rawRefreshToken, cookieErr := c.Cookie(service.RefreshCookieName)
+	rawRefreshToken, clearLegacy, err := service.ReadRefreshCookie(c, siteID)
+	foreignLegacy := errors.Is(err, service.ErrLoginSessionMismatch)
+	if err != nil && !foreignLegacy {
+		writeAuthSessionError(c, err)
+		return
+	}
 	cookieSID, hasCookieSID := service.RefreshTokenSID(rawRefreshToken)
-	if expectedSID != "" && cookieErr == nil && hasCookieSID && cookieSID != expectedSID {
+	if expectedSID != "" && hasCookieSID && cookieSID != expectedSID {
 		writeAuthSessionError(c, service.ErrLoginSessionMismatch)
 		return
 	}
 
 	if rawAccessToken, ok := dashboardBearer(c.GetHeader("Authorization")); ok {
 		if identity, err := service.ParseAccessToken(rawAccessToken); err == nil {
-			if identity.SiteID != middleware.GetRequestSiteID(c) {
+			if identity.SiteID != siteID {
 				writeAuthSessionError(c, service.ErrLoginSessionMismatch)
 				return
 			}
@@ -68,14 +79,11 @@ func AuthLogout(c *gin.Context) {
 				writeAuthSessionError(c, err)
 				return
 			}
-			cookieCleared := false
-			if cookieErr == nil && hasCookieSID && cookieSID == identity.SessionID {
-				if err := service.RevokeByRefreshToken(rawRefreshToken, identity.SessionID, "logout", middleware.GetRequestSiteID(c)); err != nil {
-					writeAuthSessionError(c, err)
-					return
-				}
-				service.ClearRefreshCookie(c)
-				cookieCleared = true
+			cookieCleared := !hasCookieSID || cookieSID == identity.SessionID
+			if cookieCleared {
+				// The bearer already revoked this session. Do not run it through
+				// refresh-token authentication again after revocation.
+				service.ClearRefreshCookie(c, siteID, clearLegacy)
 			}
 			c.JSON(http.StatusOK, gin.H{
 				"success": true,
@@ -85,17 +93,20 @@ func AuthLogout(c *gin.Context) {
 			return
 		}
 	}
-	if cookieErr != nil || rawRefreshToken == "" {
-		service.ClearRefreshCookie(c)
-		c.JSON(http.StatusOK, gin.H{"success": true, "message": ""})
+	if foreignLegacy {
+		writeAuthSessionError(c, service.ErrLoginSessionMismatch)
 		return
 	}
-	if err := service.RevokeByRefreshToken(rawRefreshToken, expectedSID, "logout", middleware.GetRequestSiteID(c)); err != nil {
+	if err := service.RevokeByRefreshToken(rawRefreshToken, expectedSID, "logout", siteID); err != nil {
 		writeAuthSessionError(c, err)
 		return
 	}
-	service.ClearRefreshCookie(c)
-	c.JSON(http.StatusOK, gin.H{"success": true, "message": ""})
+	service.ClearRefreshCookie(c, siteID, clearLegacy)
+	receipt := gin.H{"success": true, "message": ""}
+	if hasCookieSID {
+		receipt["data"] = gin.H{"revoked_sid": cookieSID, "cookie_cleared": true}
+	}
+	c.JSON(http.StatusOK, receipt)
 }
 
 func GetLoginSessions(c *gin.Context) {
@@ -130,10 +141,10 @@ func DeleteLoginSession(c *gin.Context) {
 		c.JSON(http.StatusNotFound, gin.H{"success": false, "code": "AUTH_SESSION_NOT_FOUND", "message": "session not found"})
 		return
 	}
-	if rawRefreshToken, cookieErr := c.Cookie(service.RefreshCookieName); cookieErr == nil {
+	if rawRefreshToken, clearLegacy, cookieErr := service.ReadRefreshCookie(c, identity.SiteID); cookieErr == nil {
 		cookieSID, ok := service.RefreshTokenSID(rawRefreshToken)
 		if ok && cookieSID == sid {
-			service.ClearRefreshCookie(c)
+			service.ClearRefreshCookie(c, identity.SiteID, clearLegacy)
 		}
 	}
 	c.JSON(http.StatusOK, gin.H{"success": true, "message": "", "data": gin.H{"revoked_sid": sid, "current": sid == identity.SessionID}})

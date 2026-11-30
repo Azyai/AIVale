@@ -17,7 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useId, useMemo, useState } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
@@ -35,8 +35,10 @@ import { api } from '@/lib/api'
 import { handleServerError } from '@/lib/handle-server-error'
 import { requireServerSuccess } from '@/lib/server-error-message'
 
+import { verifySavedAlipaySettings } from '../api'
 import { useSystemOptions } from '../hooks/use-system-options'
 import type { UpdateOptionResponse } from '../types'
+import { AlipayVerificationPanel } from './alipay-verification-panel'
 
 const profileSchema = z.object({
   enabled: z.boolean(),
@@ -61,10 +63,16 @@ export function DirectPaymentSettings(props: { provider: Provider }) {
     [options.data?.data]
   )
   const alipay = props.provider === 'alipay'
+  const verification = useMutation({
+    mutationFn: verifySavedAlipaySettings,
+    meta: { errorToast: false },
+    retry: false,
+  })
   const prefix = alipay ? 'AlipayPay' : 'WeChatPay'
   const get = (suffix: string) => values.get(prefix + suffix) ?? ''
   const enabled = get('Enabled') === 'true'
   const sandbox = alipay && get('Sandbox') === 'true'
+  const manualSettlement = alipay && get('ManualSettlement') === 'true'
   const privateKeyConfigured = get('PrivateKeyConfigured') === 'true'
   const apiV3KeyConfigured = get('APIv3KeyConfigured') === 'true'
   const defaults: ProfileValues = {
@@ -93,8 +101,27 @@ export function DirectPaymentSettings(props: { provider: Provider }) {
         values.get('PaymentCredentialEncryptionReady') === 'true'
       }
       sandboxAllowed={values.get('AlipayPaySandboxAllowed') === 'true'}
+      manualSettlement={manualSettlement}
       privateKeyConfigured={privateKeyConfigured}
       apiV3KeyConfigured={apiV3KeyConfigured}
+      alipayVerification={
+        alipay
+          ? {
+              checking: verification.isPending,
+              onVerify: () => verification.mutate(),
+              onClear: verification.reset,
+              panel: (
+                <AlipayVerificationPanel
+                  checking={verification.isPending}
+                  failed={verification.isError}
+                  result={verification.data}
+                  paymentEnabled={enabled}
+                  manualSettlement={manualSettlement}
+                />
+              ),
+            }
+          : undefined
+      }
     />
   )
 }
@@ -104,8 +131,15 @@ function DirectPaymentProfile(props: {
   defaults: ProfileValues
   encryptionReady: boolean
   sandboxAllowed: boolean
+  manualSettlement: boolean
   privateKeyConfigured: boolean
   apiV3KeyConfigured: boolean
+  alipayVerification?: {
+    checking: boolean
+    onVerify: () => void
+    onClear: () => void
+    panel: React.ReactNode
+  }
 }) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
@@ -154,6 +188,8 @@ function DirectPaymentProfile(props: {
         privateKey: '',
         apiV3Key: '',
       })
+      if (clearSecrets) props.alipayVerification?.onClear()
+      else props.alipayVerification?.onVerify()
       await queryClient.invalidateQueries({ queryKey: ['system-options'] })
       toast.success(t('Setting updated successfully'))
       setConfirmClear(false)
@@ -328,29 +364,65 @@ function DirectPaymentProfile(props: {
         )}
       </div>
 
-      <p className='text-muted-foreground text-sm'>
-        {t('HTTPS notification path')}{' '}
-        <code className='break-all'>/api/user/{props.provider}/notify</code>
-      </p>
+      {props.manualSettlement ? (
+        <Alert role='status'>
+          <AlertTitle>{t('Manual review')}</AlertTitle>
+          <AlertDescription>
+            {t(
+              'Customers pay through Alipay. Use Billing History to verify the Alipay transaction and credit the order.'
+            )}
+          </AlertDescription>
+        </Alert>
+      ) : (
+        <p className='text-muted-foreground text-sm'>
+          {t('HTTPS notification path')}{' '}
+          <code className='break-all'>/api/user/{props.provider}/notify</code>
+        </p>
+      )}
       <div className='flex flex-wrap gap-2'>
         <Button
           type='button'
-          disabled={isSubmitting || !isDirty || !props.encryptionReady}
+          disabled={
+            isSubmitting ||
+            !isDirty ||
+            !props.encryptionReady ||
+            props.alipayVerification?.checking
+          }
           onClick={form.handleSubmit((values) => save(values))}
         >
           {isSubmitting ? t('Saving...') : t('Save payment method')}
         </Button>
+        {props.alipayVerification && (
+          <Button
+            type='button'
+            variant='outline'
+            disabled={
+              isSubmitting || isDirty || props.alipayVerification.checking
+            }
+            onClick={props.alipayVerification.onVerify}
+          >
+            {t('Test saved settings')}
+          </Button>
+        )}
         {!props.defaults.enabled && hasStoredSecret && (
           <Button
             type='button'
             variant='outline'
-            disabled={isSubmitting || isDirty}
+            disabled={
+              isSubmitting || isDirty || props.alipayVerification?.checking
+            }
             onClick={() => setConfirmClear(true)}
           >
             {t('Remove saved payment secrets')}
           </Button>
         )}
       </div>
+      {props.alipayVerification && isDirty && (
+        <p className='text-muted-foreground text-sm'>
+          {t('Save your changes before testing.')}
+        </p>
+      )}
+      {props.alipayVerification?.panel}
       <ConfirmDialog
         open={confirmClear}
         onOpenChange={setConfirmClear}

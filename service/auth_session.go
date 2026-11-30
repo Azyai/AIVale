@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/QuantumNous/new-api/model"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 )
 
 const RefreshCookieName = "new_api_refresh"
@@ -320,7 +322,12 @@ func RevokeByRefreshToken(rawRefreshToken, expectedSID, reason string, requestSi
 		return ErrLoginSessionMismatch
 	}
 	if len(requestSiteIDs) > 0 {
-		session, err := model.GetUserSessionCached(sid)
+		// Logout can be repeated after expiry or revocation. Check the original
+		// owner without applying the active-session gate used for authorization.
+		session, err := model.GetUserSessionBySID(sid)
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil
+		}
 		if err != nil {
 			return err
 		}
@@ -349,7 +356,43 @@ func ListLoginSessions(userID int, currentSID string) ([]LoginSessionView, error
 	return views, nil
 }
 
-func WriteRefreshCookie(c *gin.Context, rawToken string) {
+func browserSessionCookieName(base string, siteID int) string {
+	return base + "_" + strconv.Itoa(siteID)
+}
+
+// ReadRefreshCookie prefers this site's cookie. An old unscoped cookie may
+// be used or removed only after checking its persisted owner. Invalid legacy
+// values with no session may also be removed.
+func ReadRefreshCookie(c *gin.Context, siteID int) (token string, clearLegacy bool, err error) {
+	token, _ = c.Cookie(browserSessionCookieName(RefreshCookieName, siteID))
+	legacy, err := c.Cookie(RefreshCookieName)
+	if err != nil || legacy == "" {
+		return token, false, nil
+	}
+	sid, ok := RefreshTokenSID(legacy)
+	if !ok {
+		return token, true, nil
+	}
+	session, err := model.GetUserSessionBySID(sid)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return token, true, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	if session.SiteID != siteID {
+		if token == "" {
+			return "", false, ErrLoginSessionMismatch
+		}
+		return token, false, nil
+	}
+	if token == "" {
+		token = legacy
+	}
+	return token, true, nil
+}
+
+func WriteRefreshCookie(c *gin.Context, rawToken string, siteID int, clearLegacy bool) {
 	expiresAt := time.Now().Add(LoginSessionTTL)
 	if sid, _, ok := splitRefreshToken(rawToken); ok {
 		if session, err := model.GetUserSessionCached(sid); err == nil && session.ExpiresAt > time.Now().Unix() {
@@ -358,7 +401,7 @@ func WriteRefreshCookie(c *gin.Context, rawToken string) {
 	}
 	maxAge := max(int(time.Until(expiresAt)/time.Second), 1)
 	http.SetCookie(c.Writer, &http.Cookie{
-		Name:     RefreshCookieName,
+		Name:     browserSessionCookieName(RefreshCookieName, siteID),
 		Value:    rawToken,
 		Path:     "/api/user/auth",
 		MaxAge:   maxAge,
@@ -367,12 +410,22 @@ func WriteRefreshCookie(c *gin.Context, rawToken string) {
 		Secure:   common.SessionCookieSecure,
 		SameSite: http.SameSiteStrictMode,
 	})
-	writeSessionHintCookie(c, maxAge, expiresAt)
+	writeSessionHintCookie(c, browserSessionCookieName(SessionHintCookieName, siteID), maxAge, expiresAt)
+	if clearLegacy {
+		clearSessionCookies(c, RefreshCookieName, SessionHintCookieName)
+	}
 }
 
-func ClearRefreshCookie(c *gin.Context) {
+func ClearRefreshCookie(c *gin.Context, siteID int, clearLegacy bool) {
+	clearSessionCookies(c, browserSessionCookieName(RefreshCookieName, siteID), browserSessionCookieName(SessionHintCookieName, siteID))
+	if clearLegacy {
+		clearSessionCookies(c, RefreshCookieName, SessionHintCookieName)
+	}
+}
+
+func clearSessionCookies(c *gin.Context, refreshName, hintName string) {
 	http.SetCookie(c.Writer, &http.Cookie{
-		Name:     RefreshCookieName,
+		Name:     refreshName,
 		Value:    "",
 		Path:     "/api/user/auth",
 		MaxAge:   -1,
@@ -381,7 +434,7 @@ func ClearRefreshCookie(c *gin.Context) {
 		Secure:   common.SessionCookieSecure,
 		SameSite: http.SameSiteStrictMode,
 	})
-	clearSessionHintCookie(c)
+	clearSessionHintCookie(c, hintName)
 }
 
 // writeSessionHintCookie mirrors the Refresh Cookie's lifetime with a
@@ -401,9 +454,9 @@ func ClearRefreshCookie(c *gin.Context) {
 // why it lives inside these two helpers rather than at their call sites: both
 // cookies then ride the same response with the same expiry, and no login path
 // can set one without the other.
-func writeSessionHintCookie(c *gin.Context, maxAge int, expiresAt time.Time) {
+func writeSessionHintCookie(c *gin.Context, name string, maxAge int, expiresAt time.Time) {
 	http.SetCookie(c.Writer, &http.Cookie{
-		Name:     SessionHintCookieName,
+		Name:     name,
 		Value:    SessionHintCookieValue,
 		Path:     "/",
 		MaxAge:   maxAge,
@@ -414,9 +467,9 @@ func writeSessionHintCookie(c *gin.Context, maxAge int, expiresAt time.Time) {
 	})
 }
 
-func clearSessionHintCookie(c *gin.Context) {
+func clearSessionHintCookie(c *gin.Context, name string) {
 	http.SetCookie(c.Writer, &http.Cookie{
-		Name:     SessionHintCookieName,
+		Name:     name,
 		Value:    "",
 		Path:     "/",
 		MaxAge:   -1,

@@ -16,6 +16,8 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { z } from 'zod'
+
 import { api } from '@/lib/api'
 
 import type {
@@ -43,6 +45,35 @@ export async function getSystemOptions() {
 export async function updateSystemOption(request: UpdateOptionRequest) {
   const res = await api.put<UpdateOptionResponse>('/api/option/', request)
   return res.data
+}
+
+const alipayVerificationSchema = z.object({
+  environment: z.enum(['production', 'sandbox']),
+  status: z.enum([
+    'verified',
+    'missing_configuration',
+    'invalid_configuration',
+    'sandbox_unavailable',
+    'gateway_unavailable',
+    'response_unverified',
+    'app_not_online',
+    'request_rejected',
+  ]),
+  checkout_product: z.literal('not_checked'),
+  callback: z.enum(['https_configured', 'not_configured']),
+  manual_settlement: z.boolean().optional(),
+})
+
+export type AlipayPaymentVerification = z.infer<typeof alipayVerificationSchema>
+
+export async function verifySavedAlipaySettings(): Promise<AlipayPaymentVerification> {
+  const { data } = await api.post('/api/option/direct-payment/alipay/verify')
+  return z
+    .object({
+      success: z.literal(true),
+      data: alipayVerificationSchema,
+    })
+    .parse(data).data
 }
 
 export async function uploadLoginMedia(file: File) {

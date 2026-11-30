@@ -140,7 +140,7 @@ export function StudioWorkspacePicker() {
     <>
       <Button
         variant='ghost'
-        className='studio-workspace-trigger'
+        className='studio-workspace-trigger min-w-0 shrink'
         onClick={() => setOpen(true)}
         aria-label={t('Switch workspace')}
       >

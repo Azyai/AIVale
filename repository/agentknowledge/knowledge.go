@@ -185,6 +185,9 @@ func (r *Repository) Delete(ctx context.Context, workspaceID, id, revision int64
 		if e := scoped(tx, facts).Where("id = ?", id).Delete(&model.AgentKnowledgeBase{}).Error; e != nil {
 			return e
 		}
+		if e := model.EnqueueKnowledgeIndex(tx, workspaceID, facts.TeamID, id, 0, row.Revision, model.KnowledgeIndexDeleteBase, nil); e != nil {
+			return e
+		}
 		return audit(tx, facts, id, 0, "delete", revision)
 	})
 }
@@ -286,6 +289,9 @@ func (r *Repository) Upload(ctx context.Context, workspaceID, id int64, prepared
 		if e := saveChunks(tx, facts, doc, prepared.Chunks); e != nil {
 			return e
 		}
+		if e := model.EnqueueKnowledgeIndex(tx, workspaceID, facts.TeamID, id, doc.ID, doc.Revision, model.KnowledgeIndexUpsert, nil); e != nil {
+			return e
+		}
 		if e := audit(tx, facts, id, doc.ID, "upload", doc.Revision); e != nil {
 			return e
 		}
@@ -314,6 +320,10 @@ func (r *Repository) Reprocess(ctx context.Context, workspaceID, id, documentID,
 		if e := updateCounts(tx, facts, base, 0, len(chunks)-doc.ChunkCount, 0); e != nil {
 			return e
 		}
+		var oldChunks []int64
+		if e := scoped(tx, facts).Model(&model.AgentKnowledgeChunk{}).Where("knowledge_base_id = ? AND document_id = ?", id, documentID).Order("id").Pluck("id", &oldChunks).Error; e != nil {
+			return e
+		}
 		if e := scoped(tx, facts).Where("knowledge_base_id = ? AND document_id = ?", id, documentID).Delete(&model.AgentKnowledgeChunk{}).Error; e != nil {
 			return e
 		}
@@ -322,6 +332,14 @@ func (r *Repository) Reprocess(ctx context.Context, workspaceID, id, documentID,
 			return e
 		}
 		if e := saveChunks(tx, facts, doc, chunks); e != nil {
+			return e
+		}
+		if len(oldChunks) > 0 {
+			if e := model.EnqueueKnowledgeIndex(tx, workspaceID, facts.TeamID, id, documentID, doc.Revision, model.KnowledgeIndexDeleteChunks, oldChunks); e != nil {
+				return e
+			}
+		}
+		if e := model.EnqueueKnowledgeIndex(tx, workspaceID, facts.TeamID, id, documentID, doc.Revision, model.KnowledgeIndexUpsert, nil); e != nil {
 			return e
 		}
 		if e := audit(tx, facts, id, documentID, "reprocess", doc.Revision); e != nil {
@@ -349,6 +367,9 @@ func (r *Repository) DeleteDocument(ctx context.Context, workspaceID, id, docume
 			return e
 		}
 		if e := updateCounts(tx, facts, base, -1, -doc.ChunkCount, -doc.CharacterCount); e != nil {
+			return e
+		}
+		if e := model.EnqueueKnowledgeIndex(tx, workspaceID, facts.TeamID, id, documentID, doc.Revision, model.KnowledgeIndexDeleteDocument, nil); e != nil {
 			return e
 		}
 		return audit(tx, facts, id, documentID, "delete_document", doc.Revision)

@@ -427,6 +427,8 @@ func migrateDB() error {
 		&AgentKnowledgeDocument{},
 		&AgentKnowledgeChunk{},
 		&AgentKnowledgeAudit{},
+		&AgentKnowledgeIndexJob{},
+		&AgentKnowledgeGenerationState{},
 		&BusinessTask{},
 		&BusinessTaskApplication{},
 		&BusinessTaskDelivery{},

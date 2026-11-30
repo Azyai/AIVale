@@ -1,6 +1,6 @@
 import { Link, useNavigate } from '@tanstack/react-router'
 import { BookOpen, Files, MessageSquare, Plus } from 'lucide-react'
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { EmptyState } from '@/components/empty-state'
@@ -17,6 +17,7 @@ import {
 } from '@/components/ui/sidebar'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useAgentPageContext } from '@/features/agent-platform/agents/queries'
+import { AgentRuntimeSettingsLink } from '@/features/agent-platform/components/agent-runtime-settings-link'
 import {
   isAgentPlatformAvailable,
   useAgentPlatformCapabilities,
@@ -111,6 +112,7 @@ export function KnowledgePage(props: {
         description={t(
           'Ask your administrator to enable the Agent platform to use workspace knowledge.'
         )}
+        action={<AgentRuntimeSettingsLink />}
       />
     )
   }
@@ -314,6 +316,16 @@ export function KnowledgeWorkspace(props: {
   const [view, setView] = useState('chat')
   const [conversation, setConversation] = useState(0)
   const [busy, setBusy] = useState(false)
+  const chatTab = useRef<HTMLButtonElement>(null)
+  const sourcesTab = useRef<HTMLButtonElement>(null)
+  const showChat = () => {
+    setView('chat')
+    chatTab.current?.focus()
+  }
+  const showSources = () => {
+    setView('sources')
+    sourcesTab.current?.focus()
+  }
   const bases = useKnowledgeQuery(props.scope, ['bases'], (signal) =>
     listKnowledgeBases(props.scope.workspaceId, signal)
   )
@@ -322,10 +334,10 @@ export function KnowledgeWorkspace(props: {
     ? bases.data?.items.find((base) => base.id === props.knowledgeId)
     : bases.data?.items[0]
   const refresh = () => void bases.refetch()
-  const select = (id?: string) => {
+  const select = (id?: string, nextView = 'chat') => {
     if (busy) return
     setEditor(undefined)
-    setView('chat')
+    setView(nextView)
     void navigate({
       to: '/knowledge',
       search: { workspace_id: props.scope.workspaceId, knowledge_id: id },
@@ -429,7 +441,7 @@ export function KnowledgeWorkspace(props: {
             original={editor.original}
             onCancel={() => setEditor(undefined)}
             onSaved={(base) => {
-              select(base.id)
+              select(base.id, editor.original ? view : 'sources')
               refresh()
             }}
           />
@@ -479,11 +491,11 @@ export function KnowledgeWorkspace(props: {
               variant='line'
               aria-label={t('Knowledge workspace views')}
             >
-              <TabsTrigger value='chat'>
+              <TabsTrigger ref={chatTab} value='chat'>
                 <MessageSquare aria-hidden='true' />
                 {t('Knowledge chat')}
               </TabsTrigger>
-              <TabsTrigger value='sources'>
+              <TabsTrigger ref={sourcesTab} value='sources'>
                 <Files aria-hidden='true' />
                 {t('Manage sources')}
               </TabsTrigger>
@@ -495,7 +507,7 @@ export function KnowledgeWorkspace(props: {
                 key={`${selected.id}:${conversation}`}
                 scope={scope}
                 base={selected}
-                onManageSources={() => setView('sources')}
+                onManageSources={showSources}
                 onBusyChange={setBusy}
               />
             ) : (
@@ -505,7 +517,7 @@ export function KnowledgeWorkspace(props: {
                   'An administrator or developer can ask questions using this workspace’s documents. You can still browse document metadata.'
                 )}
                 action={
-                  <Button variant='outline' onClick={() => setView('sources')}>
+                  <Button variant='outline' onClick={showSources}>
                     {t('Manage sources')}
                   </Button>
                 }
@@ -527,6 +539,7 @@ export function KnowledgeWorkspace(props: {
                   refresh()
                 }}
                 onEdit={() => setEditor({ original: selected })}
+                onAskQuestion={showChat}
               />
             </div>
           </TabsContent>

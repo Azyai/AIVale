@@ -30,6 +30,7 @@ import {
 import { buttonVariants } from '@/components/ui/button'
 import { ResourceHallOverview } from '@/features/agent-platform/library/overview'
 import { KnowledgeOverview } from '@/features/knowledge/overview'
+import { ModelLibraryShowcase } from '@/features/model-square/showcase'
 import {
   usePlatformCatalog,
   type ProductDefinition,
@@ -38,7 +39,6 @@ import { cn } from '@/lib/utils'
 
 import { AITokenLanding } from './aitoken-landing'
 import { ComputeLanding } from './compute-landing'
-import { ModelLibraryLanding } from './model-library-landing'
 import {
   ProductCapabilityVisual,
   type CapabilityProductId,
@@ -142,7 +142,7 @@ const PRODUCT_PRESENTATION = {
 
 export function ProductDetailPage(props: { product: ProductDefinition }) {
   const { t } = useTranslation()
-  const { products } = usePlatformCatalog()
+  const { products, apiModelsLink } = usePlatformCatalog()
   const product = props.product
   const access = products.find((item) => item.id === product.id)
   const productId = product.id
@@ -156,11 +156,21 @@ export function ProductDetailPage(props: { product: ProductDefinition }) {
   }
 
   if (productId === 'aitoken') {
-    return <AITokenLanding product={product} access={access} />
+    return (
+      <AITokenLanding
+        product={product}
+        access={access}
+        apiModelsLink={apiModelsLink}
+      />
+    )
   }
 
   if (productId === 'model-library') {
-    return <ModelLibraryLanding product={product} />
+    return (
+      <ProductPortal product={product} fullBleed noWash>
+        <ModelLibraryShowcase />
+      </ProductPortal>
+    )
   }
 
   if (productId === 'workbench') {
@@ -170,7 +180,7 @@ export function ProductDetailPage(props: { product: ProductDefinition }) {
   if (productId === 'agent-scheduling') {
     return (
       <ProductPortal product={product} fullBleed>
-        <div className='pt-20'>
+        <div className='pt-[var(--app-header-height)]'>
           <ResourceHallOverview />
         </div>
       </ProductPortal>

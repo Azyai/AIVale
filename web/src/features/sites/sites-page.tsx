@@ -223,6 +223,7 @@ export function SitesPage() {
               site={editing}
               editName
               editDomain
+              editPageVisibility
               onDirtyChange={setEditingDirty}
               onBusyChange={setEditingBusy}
               onReload={async () => {
@@ -233,10 +234,14 @@ export function SitesPage() {
                 return latest
               }}
               onSave={(values, revision, files) =>
-                updateSite(editing.id, {
-                  expected_revision: revision,
-                  ...values,
-                }, files)
+                updateSite(
+                  editing.id,
+                  {
+                    expected_revision: revision,
+                    ...values,
+                  },
+                  files
+                )
               }
               onSaved={(saved) => {
                 setEditing(saved)

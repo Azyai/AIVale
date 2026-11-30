@@ -21,6 +21,7 @@ import { QRCodeSVG } from 'qrcode.react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { CopyButton } from '@/components/copy-button'
 import { Dialog } from '@/components/dialog'
 import { Button, buttonVariants } from '@/components/ui/button'
 
@@ -34,6 +35,7 @@ interface DirectPaymentDialogProps {
   checkout: DirectPaymentCheckout
   onClose: () => void
   onPaid: () => void
+  onViewOrder?: (tradeNo: string) => void
 }
 
 export function DirectPaymentDialog(props: DirectPaymentDialogProps) {
@@ -62,12 +64,15 @@ export function DirectPaymentDialog(props: DirectPaymentDialogProps) {
   const paid = status.data === 'success'
   const finished = paid || status.data === 'failed' || status.data === 'expired'
   const creditsWallet = !checkout.sandbox && !checkout.local_verification
+  const manual = checkout.manual_settlement === true
   const onPaid = props.onPaid
   useEffect(() => {
     if (paid && creditsWallet) onPaid()
   }, [paid, onPaid, creditsWallet])
 
-  let statusLabel = t('Waiting for payment confirmation')
+  let statusLabel = manual
+    ? t('Awaiting administrator review')
+    : t('Waiting for payment confirmation')
   if (paid) {
     if (checkout.local_verification) {
       statusLabel = t(
@@ -95,6 +100,10 @@ export function DirectPaymentDialog(props: DirectPaymentDialogProps) {
     )
   } else if (checkout.sandbox) {
     description = t('Sandbox payments do not add wallet balance.')
+  } else if (manual) {
+    description = t(
+      'Pay through Alipay, then keep your AIVale order number. An administrator checks the payment before crediting your wallet.'
+    )
   }
 
   return (
@@ -110,13 +119,21 @@ export function DirectPaymentDialog(props: DirectPaymentDialogProps) {
       footerClassName='grid grid-cols-2 gap-2 sm:flex'
       footer={
         <>
+          {props.onViewOrder && (
+            <Button
+              variant='outline'
+              onClick={() => props.onViewOrder?.(checkout.trade_no)}
+            >
+              {t('View order in history')}
+            </Button>
+          )}
           {!finished && (
             <Button
               variant='outline'
               onClick={() => status.refetch()}
               disabled={status.isFetching}
             >
-              {t('Check payment status')}
+              {manual ? t('Refresh order status') : t('Check payment status')}
             </Button>
           )}
           <Button
@@ -165,9 +182,14 @@ export function DirectPaymentDialog(props: DirectPaymentDialogProps) {
         <p role='status' className='text-sm'>
           {statusLabel}
         </p>
-        <p className='text-muted-foreground text-xs break-all'>
-          {t('Order Number')} {checkout.trade_no}
-        </p>
+        <div className='flex min-w-0 items-center gap-2'>
+          <p className='text-muted-foreground text-xs break-all'>
+            {t('Order Number')} {checkout.trade_no}
+          </p>
+          {manual && (
+            <CopyButton value={checkout.trade_no} variant='ghost' size='icon' />
+          )}
+        </div>
       </div>
     </Dialog>
   )

@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Link } from '@tanstack/react-router'
-import { ArrowLeft, RefreshCw, Trash2 } from 'lucide-react'
+import { ArrowLeft, MessageSquare, RefreshCw, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
@@ -39,6 +39,7 @@ export function DocumentDetail(props: {
   documentId: string
   onBack: () => void
   onChanged: () => void
+  onAskQuestion?: () => void
 }) {
   const { t } = useTranslation()
   const detail = useKnowledgeQuery(
@@ -136,14 +137,29 @@ export function DocumentDetail(props: {
                 </Button>
               )}
             </div>
-            <Button
-              variant='outline'
-              disabled={!scope.enabled || !scope.canWrite || deletion.isPending}
-              onClick={() => setDeleting(true)}
-            >
-              <Trash2 size={16} aria-hidden='true' />
-              {t('Delete document')}
-            </Button>
+            <div className='flex flex-wrap gap-2'>
+              {props.onAskQuestion &&
+                detail.data.document.status === 'ready' &&
+                detail.data.document.chunk_count > 0 && (
+                  <Button
+                    disabled={!scope.enabled}
+                    onClick={props.onAskQuestion}
+                  >
+                    <MessageSquare size={16} aria-hidden='true' />
+                    {t('Ask a question')}
+                  </Button>
+                )}
+              <Button
+                variant='outline'
+                disabled={
+                  !scope.enabled || !scope.canWrite || deletion.isPending
+                }
+                onClick={() => setDeleting(true)}
+              >
+                <Trash2 size={16} aria-hidden='true' />
+                {t('Delete document')}
+              </Button>
+            </div>
           </div>
           <Tabs defaultValue='chunks'>
             <TabsList variant='line'>

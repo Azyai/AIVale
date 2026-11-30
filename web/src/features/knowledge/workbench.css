@@ -519,32 +519,6 @@
   width: 12px;
   height: 12px;
 }
-.knowledge-chat-suggestions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 10px;
-  margin-top: 22px;
-}
-.knowledge-chat-suggestions button {
-  min-height: 46px;
-  border-radius: 10px;
-  gap: 10px;
-  font-size: 12px;
-  font-weight: 500;
-  padding-inline: 14px;
-  box-shadow: none;
-}
-.knowledge-chat-suggestions button > svg:first-child {
-  color: var(--primary);
-  width: 16px;
-  height: 16px;
-}
-.knowledge-chat-suggestions button > svg:last-child {
-  width: 12px;
-  height: 12px;
-  color: var(--knowledge-muted);
-}
 .knowledge-chat-turn {
   min-width: 0;
   display: flex;
@@ -784,9 +758,6 @@
   .knowledge-context-name > span {
     display: none;
   }
-  .knowledge-chat-suggestions {
-    gap: 8px;
-  }
 }
 @media (max-width: 767px) {
   .knowledge-topbar {
@@ -849,19 +820,6 @@
   }
   .knowledge-chat-document-preview li:nth-child(n + 3) {
     display: none;
-  }
-  .knowledge-chat-suggestions {
-    width: 100%;
-    margin-top: 16px;
-    gap: 6px;
-  }
-  .knowledge-chat-suggestions button {
-    flex: 1 1 100%;
-    min-height: 40px;
-    justify-content: flex-start;
-  }
-  .knowledge-chat-suggestions button > svg:last-child {
-    margin-left: auto;
   }
   .knowledge-chat-turn {
     gap: 22px;

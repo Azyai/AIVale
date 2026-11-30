@@ -1,0 +1,382 @@
+import type { ModelCardContent } from './model-card-types'
+
+export const ADDITIONAL_MODEL_CARDS: Record<string, ModelCardContent> = {
+  'mistralai/Mistral-7B-Instruct-v0.3': {
+    overview: {
+      en: 'Mistral’s 7B instruction-tuned text checkpoint is suited to concise replies and transformations. The v0.3 release introduces the v3 tokenizer and supports function calling.',
+      zhCN: 'Mistral 的 7B 指令微调文本模型适合简洁回复与文本转换。v0.3 版本采用 v3 分词器，并支持函数调用。',
+      zhTW: 'Mistral 的 7B 指令微調文字模型適合簡潔回覆與文字轉換。v0.3 版採用 v3 斷詞器，並支援函式呼叫。',
+    },
+    strengths: {
+      en: 'Use it to turn brief notes into procedures, rewrite internal material, or prepare arguments for a small set of well-defined tools.',
+      zhCN: '可把简短记录转为操作步骤、改写内部材料，或为少量定义明确的工具生成参数。',
+      zhTW: '可將簡短記錄轉成操作步驟、改寫內部資料，或為少量定義明確的工具產生參數。',
+    },
+    limitations: {
+      en: 'Plan application-level moderation for public chat. Put required actions, allowed values, and the response format in the request so they can be verified explicitly.',
+      zhCN: '面向公众的对话服务需在应用侧配置内容审核。把必做动作、允许值和响应格式写进请求，便于逐项校验。',
+      zhTW: '公開對話服務需在應用層配置內容審核。將必要動作、允許值及回應格式寫入請求，便於逐項驗證。',
+    },
+    preparation: {
+      en: 'Apply the v0.3 instruction template with the publisher’s tokenizer. In tool-enabled calls, provide the expected tool schema and validate the returned arguments against it.',
+      zhCN: '使用发布方适配 v0.3 的指令模板与分词器。涉及工具时，提供参数结构并核验返回的实参。',
+      zhTW: '使用發布方適配 v0.3 的指令範本與斷詞器。涉及工具時，提供參數結構並驗證回傳的實際參數。',
+    },
+    runtime: {
+      en: 'The publisher documents local inference with mistral-inference and Transformers. Pin the checkpoint revision and validate tool behavior again after changing the tokenizer or runtime.',
+      zhCN: '发布方提供 mistral-inference 和 Transformers 的本地推理说明。固定权重版本，更换分词器或框架后重新核验工具调用行为。',
+      zhTW: '發布方提供 mistral-inference 和 Transformers 的本機推理指引。固定權重版本，更換斷詞器或框架後重新驗證工具呼叫行為。',
+    },
+    evaluation: {
+      en: 'For rewrite workflows, check that the response retains required facts and actions. Evaluate tool selection, argument validity, and how replies handle ambiguous instructions.',
+      zhCN: '评估改写时核对必要事实与动作是否保留。评估工具调用时检查工具选择、参数有效性及对模糊指令的处理。',
+      zhTW: '評估改寫時核對必要事實與動作是否保留。評估工具呼叫時檢查工具選擇、參數有效性及模糊指令的處理。',
+    },
+    references: [
+      {
+        label: {
+          en: 'Mistral inference library',
+          zhCN: 'Mistral 推理库',
+          zhTW: 'Mistral 推理函式庫',
+        },
+        href: 'https://github.com/mistralai/mistral-inference',
+      },
+    ],
+  },
+  'Qwen/Qwen3-32B': {
+    overview: {
+      en: 'Qwen3-32B is the dense 32.8B text model in the original Qwen3 family. It combines thinking and non-thinking modes within one checkpoint.',
+      zhCN: 'Qwen3-32B 是首批 Qwen3 系列中采用稠密架构的 32.8B 文本模型。该权重支持思考与非思考模式。',
+      zhTW: 'Qwen3-32B 是首批 Qwen3 系列中採用稠密架構的 32.8B 文字模型。該權重支援思考與非思考模式。',
+    },
+    strengths: {
+      en: 'Use thinking mode for multi-step quantitative work or constrained decisions. Choose non-thinking mode for brief summaries and simple classification when shorter responses are useful.',
+      zhCN: '多步计算或约束决策适合思考模式。简短摘要和简单分类可用非思考模式，便于控制响应长度。',
+      zhTW: '多步運算或限制條件下的決策適合思考模式。簡短摘要和簡單分類可用非思考模式，便於控制回應長度。',
+    },
+    limitations: {
+      en: 'Extended context depends on the serving framework’s YaRN configuration. A fixed extension factor can affect short-context behavior, and thinking mode needs additional generation budget.',
+      zhCN: '扩展上下文取决于服务框架的 YaRN 配置。固定扩展倍率可能影响短请求表现，思考模式也需预留更多生成额度。',
+      zhTW: '延伸上下文取決於服務框架的 YaRN 設定。固定的延伸倍率可能影響短請求表現，思考模式也需預留更多生成額度。',
+    },
+    preparation: {
+      en: 'Apply the checkpoint’s chat template and choose the thinking setting explicitly. The official context starts at 32,768 tokens natively and extends to 131,072 with YaRN.',
+      zhCN: '使用权重随附的聊天模板，显式选择思考模式。模型原生上下文为 32,768 token，可通过 YaRN 扩展到 131,072。',
+      zhTW: '使用權重隨附的聊天範本，明確選擇思考模式。模型原生上下文為 32,768 token，可透過 YaRN 延伸至 131,072。',
+    },
+    runtime: {
+      en: 'The publisher’s Transformers example requires a version that recognizes Qwen3 and notes errors below 4.51.0. Serving frameworks need separate configuration for thinking output and long context.',
+      zhCN: '发布方的 Transformers 示例需使用可识别 Qwen3 的版本，并标注 4.51.0 以下会报错。部署服务时需分别配置思考输出解析与长上下文。',
+      zhTW: '發布方的 Transformers 範例需使用可識別 Qwen3 的版本，並註明 4.51.0 以下會出錯。部署服務時需分別設定思考輸出解析與長上下文。',
+    },
+    evaluation: {
+      en: 'The Qwen3 report describes both modes. Compare constraint satisfaction and final-answer accuracy on the same tasks, and record output length and latency alongside quality.',
+      zhCN: 'Qwen3 技术报告介绍了两种模式。用相同任务对比限制条件满足率与最终答案准确率，同时记录输出长度与耗时。',
+      zhTW: 'Qwen3 技術報告介紹了兩種模式。用相同任務比較限制條件符合率與最終答案準確率，同時記錄輸出長度與耗時。',
+    },
+    references: [
+      {
+        label: {
+          en: 'Qwen3 technical report',
+          zhCN: 'Qwen3 技术报告',
+          zhTW: 'Qwen3 技術報告',
+        },
+        href: 'https://arxiv.org/abs/2505.09388',
+      },
+    ],
+  },
+  'deepseek-ai/DeepSeek-R1-Distill-Qwen-32B': {
+    overview: {
+      en: 'This DeepSeek release adapts Qwen2.5-32B using examples generated by DeepSeek-R1. It retains a dense Qwen architecture and the checkpoint’s own tokenizer and configuration.',
+      zhCN: 'DeepSeek 使用 DeepSeek-R1 生成的样本微调 Qwen2.5-32B，得到该蒸馏版本。它采用稠密 Qwen 架构，并提供配套分词器与配置。',
+      zhTW: 'DeepSeek 使用 DeepSeek-R1 產生的樣本微調 Qwen2.5-32B，得到此蒸餾版本。它採用稠密 Qwen 架構，並提供配套斷詞器與設定。',
+    },
+    strengths: {
+      en: 'Use it for bounded math problems, operations planning with explicit constraints, or other text tasks with an independently checkable final answer.',
+      zhCN: '适合有明确范围的数学题、约束清晰的运营排期，以及可独立验算最终答案的文本任务。',
+      zhTW: '適合範圍明確的數學題、限制清楚的營運排程，以及可獨立驗算最終答案的文字任務。',
+    },
+    limitations: {
+      en: 'Distillation changes the capability and resource profile of the full R1 system. Account for long reasoning responses and verify the final answer separately.',
+      zhCN: '蒸馏模型与完整 R1 的能力和资源需求各有差异。部署时考虑较长推理输出，并单独核实最终答案。',
+      zhTW: '蒸餾模型與完整 R1 的能力和資源需求各有差異。部署時考量較長推理輸出，並單獨核實最終答案。',
+    },
+    preparation: {
+      en: 'Put the facts, constraints, and expected answer format together in the user message. Use the tokenizer and chat template shipped with this distilled variant.',
+      zhCN: '把已知条件、约束和所需答案格式一起写进用户消息。使用该蒸馏版本随附的分词器与聊天模板。',
+      zhTW: '將已知條件、限制和所需答案格式一併寫入使用者訊息。使用此蒸餾版本隨附的斷詞器與聊天範本。',
+    },
+    runtime: {
+      en: 'The publisher provides examples for vLLM and SGLang. The vLLM example sets a 32,768-token serving limit, so confirm the deployed limit independently of checkpoint position settings.',
+      zhCN: '发布方提供 vLLM 与 SGLang 示例。vLLM 示例将服务上限设为 32,768 token，实际部署需单独确认可用长度。',
+      zhTW: '發布方提供 vLLM 與 SGLang 範例。vLLM 範例將服務上限設為 32,768 token，實際部署需另行確認可用長度。',
+    },
+    evaluation: {
+      en: 'The model card reports distilled variants separately for math and coding benchmarks. Confirm the result with answer checks and include realistic output budgets when measuring completion.',
+      zhCN: '模型卡分别报告各蒸馏版本在数学与编程基准上的成绩。评估时校验最终答案，并采用符合实际的输出额度。',
+      zhTW: '模型卡分別報告各蒸餾版本在數學與程式設計基準上的成績。評估時驗證最終答案，並採用符合實際的輸出額度。',
+    },
+    references: [
+      {
+        label: {
+          en: 'DeepSeek-R1 technical report',
+          zhCN: 'DeepSeek-R1 技术报告',
+          zhTW: 'DeepSeek-R1 技術報告',
+        },
+        href: 'https://arxiv.org/abs/2501.12948',
+      },
+    ],
+  },
+  'Qwen/Qwen3-Coder-30B-A3B-Instruct': {
+    overview: {
+      en: 'This mixture-of-experts model is an instruction release designed for coding and software-tool workflows. It reports 30.5B total parameters, 3.3B activated parameters, and a native 262,144-token context.',
+      zhCN: '这是面向编程和开发工具工作流的混合专家指令模型。发布方公布总参数 30.5B、激活参数 3.3B，原生上下文为 262,144 token。',
+      zhTW: '這是面向程式設計與開發工具工作流程的混合專家指令模型。發布方公布總參數 30.5B、啟用參數 3.3B，原生上下文為 262,144 token。',
+    },
+    strengths: {
+      en: 'Use it to navigate repository conventions, explain code across modules, draft refactors, or propose tool actions for a controlled coding workflow.',
+      zhCN: '适合阅读仓库约定、解释跨模块代码、编写重构草案，或为受控开发流程建议工具操作。',
+      zhTW: '適合閱讀儲存庫慣例、解釋跨模組程式碼、撰寫重構草稿，或為受控開發流程建議工具操作。',
+    },
+    limitations: {
+      en: 'This release generates in non-thinking mode. Longer requests increase memory use, while edits and tool calls still need local validation and external permissions.',
+      zhCN: '该版本采用非思考模式。长请求会增加内存占用，代码改动和工具调用仍需本地验证与外部权限控制。',
+      zhTW: '此版本採用非思考模式。長請求會增加記憶體用量，程式碼變更與工具呼叫仍需本機驗證及外部權限控管。',
+    },
+    preparation: {
+      en: 'Include relevant paths and interfaces, expected behavior, and the format of the change. Attach only the modules needed for the task and define the intended tool schema.',
+      zhCN: '提供相关路径、接口、预期行为与修改格式。附上完成任务所需的模块，明确工具参数结构。',
+      zhTW: '提供相關路徑、介面、預期行為與修改格式。附上完成任務所需的模組，明確定義工具參數結構。',
+    },
+    runtime: {
+      en: 'The release includes Transformers and tool-calling examples. For hosted inference, confirm parser compatibility and lower the context limit when the target machine has less memory.',
+      zhCN: '发布方提供 Transformers 与工具调用示例。服务化部署时核对解析器兼容性，机器内存有限时缩短上下文。',
+      zhTW: '發布方提供 Transformers 與工具呼叫範例。服務化部署時核對解析器相容性，機器記憶體有限時縮短上下文。',
+    },
+    evaluation: {
+      en: 'Measure whether the proposed change builds, preserves existing behavior, and resolves the stated task on a pinned repository revision. Track tool-call validity and memory use for longer prompts.',
+      zhCN: '在固定的仓库版本上验证建议改动能否构建、保持原有行为并解决指定任务。记录长请求的工具调用有效性与内存占用。',
+      zhTW: '在固定的儲存庫版本上驗證建議變更能否建置、保留原有行為並解決指定任務。記錄長請求的工具呼叫有效性與記憶體用量。',
+    },
+    references: [
+      {
+        label: {
+          en: 'Qwen3-Coder release repository',
+          zhCN: 'Qwen3-Coder 发布仓库',
+          zhTW: 'Qwen3-Coder 發布儲存庫',
+        },
+        href: 'https://github.com/QwenLM/Qwen3-Coder',
+      },
+    ],
+  },
+  'deepseek-ai/DeepSeek-Coder-V2-Lite-Instruct': {
+    overview: {
+      en: 'The Lite Instruct variant is the 16B checkpoint in DeepSeek’s second code-focused model family, with 2.4B active parameters and instruction-style input.',
+      zhCN: 'Lite Instruct 是 DeepSeek 第二代代码模型系列中的 16B 权重，激活参数为 2.4B，面向指令式输入。',
+      zhTW: 'Lite Instruct 是 DeepSeek 第二代程式碼模型系列中的 16B 權重，啟用參數為 2.4B，面向指令式輸入。',
+    },
+    strengths: {
+      en: 'Use it to explain a function, propose a bounded fix, or draft code changes with clear input and output contracts.',
+      zhCN: '适合解释单个函数、提出范围明确的修复，或按输入输出约定起草代码变更。',
+      zhTW: '適合解釋單一函式、提出範圍明確的修正，或按輸入輸出約定起草程式碼變更。',
+    },
+    limitations: {
+      en: 'Pair code suggestions with behavioral verification. Keep Lite and full-model results separate, and check the weights agreement for the intended distribution.',
+      zhCN: '代码建议需结合行为验证。评估时分别记录 Lite 版与完整版结果，并查阅权重条款确认分发方式。',
+      zhTW: '程式碼建議需結合行為驗證。評估時分別記錄 Lite 版與完整版結果，並查閱權重條款確認散布方式。',
+    },
+    preparation: {
+      en: 'Use the checkpoint’s chat template and provide the affected code, expected behavior, and a concrete example. Preserve the original function signature explicitly if required.',
+      zhCN: '使用配套聊天模板，提供相关代码、预期行为和具体示例。如需保留现有签名，在指令中明确说明。',
+      zhTW: '使用配套聊天範本，提供相關程式碼、預期行為和具體範例。如需保留既有簽章，請在指令中明確說明。',
+    },
+    runtime: {
+      en: 'The model card includes local Transformers and vLLM setups. Its listed context guides planning, while the deployment framework sets the effective request limit.',
+      zhCN: '模型卡提供 Transformers 与 vLLM 的本地部署说明。公开上下文可作规划参考，实际请求上限由部署框架配置。',
+      zhTW: '模型卡提供 Transformers 與 vLLM 的本機部署說明。公開上下文可作規劃參考，實際請求上限由部署框架設定。',
+    },
+    evaluation: {
+      en: 'Use the Lite Instruct rows in the publisher’s evaluation when comparing checkpoints. On your codebase, check compile success, representative edge cases, and whether changes stay within the requested scope.',
+      zhCN: '比较权重时查阅发布方评估中 Lite Instruct 对应的结果。针对自己的代码，检查构建、代表性边界情况和改动范围。',
+      zhTW: '比較權重時查閱發布方評估中 Lite Instruct 對應的結果。針對自己的程式碼，檢查建置、代表性邊界情況及變更範圍。',
+    },
+    references: [
+      {
+        label: {
+          en: 'DeepSeek-Coder-V2 paper',
+          zhCN: 'DeepSeek-Coder-V2 论文',
+          zhTW: 'DeepSeek-Coder-V2 論文',
+        },
+        href: 'https://arxiv.org/abs/2406.11931',
+      },
+    ],
+  },
+  'google/gemma-3-27b-it': {
+    overview: {
+      en: 'Gemma 3 27B IT is Google’s instruction-tuned image-and-text model. This checkpoint generates text from a prompt and visible image evidence.',
+      zhCN: 'Gemma 3 27B IT 是 Google 的图文指令微调模型。它根据问题及图像中的可见信息生成文本。',
+      zhTW: 'Gemma 3 27B IT 是 Google 的圖文指令微調模型。它根據問題及影像中的可見資訊產生文字。',
+    },
+    strengths: {
+      en: 'Use it to answer questions about screenshots, describe visible photo evidence, or extract a few named fields from a readable form.',
+      zhCN: '适合回答截图相关问题、描述照片中的可见信息，或从清晰表单中提取指定字段。',
+      zhTW: '適合回答截圖相關問題、描述照片中的可見資訊，或從清楚的表單擷取指定欄位。',
+    },
+    limitations: {
+      en: 'Check cropped text and small print against the original image. Google’s published checkpoint has license acceptance requirements and model-specific input and output budgets.',
+      zhCN: '对裁剪内容和小字应回查原图。获取 Google 发布的权重需接受相关条款，并遵循该模型的输入与输出上限。',
+      zhTW: '對裁切內容與小字應回查原圖。取得 Google 發布的權重需接受相關條款，並遵循此模型的輸入與輸出上限。',
+    },
+    preparation: {
+      en: 'Use the publisher’s processor for image normalization and message preparation. Ask for specific fields and ensure relevant text is legible at the encoded image resolution.',
+      zhCN: '使用发布方处理器完成图像归一化与消息准备。在问题中明确字段，并检查相关文字在编码分辨率下可读。',
+      zhTW: '使用發布方處理器進行影像正規化與訊息準備。在問題中明確欄位，並確認相關文字在編碼解析度下可讀。',
+    },
+    runtime: {
+      en: 'Choose a serving stack that supports this multimodal Gemma checkpoint. The official card includes Transformers and an OpenAI-compatible vLLM example with an image URL.',
+      zhCN: '选择支持该多模态 Gemma 权重的服务框架。官方卡包含 Transformers 说明和带图片地址的 vLLM 兼容请求示例。',
+      zhTW: '選擇支援此多模態 Gemma 權重的服務框架。官方卡包含 Transformers 說明與帶影像網址的 vLLM 相容請求範例。',
+    },
+    evaluation: {
+      en: 'The Gemma 3 paper separates language and multimodal evaluations. For documents, measure exact field extraction at different image qualities and check how the response handles unreadable values.',
+      zhCN: 'Gemma 3 论文分别呈现语言与多模态评估。文档场景可在不同清晰度下统计字段准确率，并核对模糊值的处理方式。',
+      zhTW: 'Gemma 3 論文分別呈現語言與多模態評估。文件情境可在不同畫質下統計欄位準確率，並核對模糊值的處理方式。',
+    },
+    references: [
+      {
+        label: {
+          en: 'Gemma 3 technical report',
+          zhCN: 'Gemma 3 技术报告',
+          zhTW: 'Gemma 3 技術報告',
+        },
+        href: 'https://arxiv.org/abs/2503.19786',
+      },
+    ],
+  },
+  'mistralai/Mistral-Small-3.1-24B-Instruct-2503': {
+    overview: {
+      en: 'Mistral Small 3.1 is an instruction-tuned 24B checkpoint with vision understanding, text generation, and a published 128K-token context window.',
+      zhCN: 'Mistral Small 3.1 是支持图像理解与文本生成的 24B 指令微调模型，公开上下文为 128K token。',
+      zhTW: 'Mistral Small 3.1 是支援影像理解與文字生成的 24B 指令微調模型，公開上下文為 128K token。',
+    },
+    strengths: {
+      en: 'Use it to answer questions over a mix of text and images, summarize a chart, or return structured fields from a visual report.',
+      zhCN: '适合在图文材料上问答、概括图表，或从可视化报告中提取结构化字段。',
+      zhTW: '適合針對圖文資料問答、概括圖表，或從視覺化報告擷取結構化欄位。',
+    },
+    limitations: {
+      en: 'Verify tiny labels, chart units, and exact numbers against the source. Account for visual inputs and text history when planning memory and concurrent requests.',
+      zhCN: '图表小字、单位和精确数值需回查来源。规划内存与并发时，将视觉输入和文本历史一并纳入。',
+      zhTW: '圖表小字、單位與精確數值需回查來源。規劃記憶體與並行請求時，將視覺輸入與文字歷史一併納入。',
+    },
+    preparation: {
+      en: 'Use the published V7-Tekken message format and pair each image with a clear question. For extraction, define the expected field names and units.',
+      zhCN: '使用发布方的 V7-Tekken 消息格式，为每张图附上具体问题。做信息提取时写明字段名和单位。',
+      zhTW: '使用發布方的 V7-Tekken 訊息格式，為每張圖附上具體問題。進行資訊擷取時寫明欄位名稱與單位。',
+    },
+    runtime: {
+      en: 'Select a runtime compatible with this multimodal checkpoint and its processor. Check the published vLLM serving guidance before setting model length or batching options.',
+      zhCN: '选择与本多模态权重及处理器匹配的框架。设置模型长度与批处理前，查阅发布方的 vLLM 推理说明。',
+      zhTW: '選擇與本多模態權重及處理器相容的框架。設定模型長度與批次處理前，查閱發布方的 vLLM 推理說明。',
+    },
+    evaluation: {
+      en: 'The publisher reports visual, multilingual, and long-context evaluations. For chart reading, verify the category, numeric value, and unit together on the chart types your users supply.',
+      zhCN: '发布方给出视觉、多语言及长上下文评估。图表阅读应覆盖用户实际使用的图表类型，同时核验类别、数值与单位。',
+      zhTW: '發布方提供視覺、多語與長上下文評估。圖表閱讀應涵蓋使用者實際使用的圖表類型，並一併驗證類別、數值與單位。',
+    },
+    references: [
+      {
+        label: {
+          en: 'Mistral Small 3.1 release notes',
+          zhCN: 'Mistral Small 3.1 发布说明',
+          zhTW: 'Mistral Small 3.1 發布說明',
+        },
+        href: 'https://mistral.ai/news/mistral-small-3-1/',
+      },
+    ],
+  },
+  'Qwen/Qwen3-Embedding-4B': {
+    overview: {
+      en: 'Qwen3-Embedding-4B is an instruction-aware multilingual text encoder. Its published sequence budget is 32K tokens, with adjustable output size from 32 to 2,560 dimensions.',
+      zhCN: 'Qwen3-Embedding-4B 是可接收任务指令的多语言文本编码器。公开输入上限为 32K token，向量维度可在 32 至 2,560 之间调整。',
+      zhTW: 'Qwen3-Embedding-4B 是可接收任務指令的多語文字編碼器。公開輸入上限為 32K token，向量維度可在 32 至 2,560 之間調整。',
+    },
+    strengths: {
+      en: 'Use the vectors for semantic document retrieval, clustering, or multilingual search. Task instructions can describe whether a query is looking for an answer, document, or code example.',
+      zhCN: '向量适用于语义文档检索、聚类和跨语言搜索。任务指令可明确查询需要答案、文档还是代码示例。',
+      zhTW: '向量適用於語意文件檢索、分群與跨語言搜尋。任務指令可明確說明查詢需要答案、文件還是程式碼範例。',
+    },
+    limitations: {
+      en: 'Use the same model revision, output dimensions, and normalization for indexing and querying. Rebuild affected vectors when changing these settings.',
+      zhCN: '索引与查询需采用同一权重版本、向量维度与归一化设置。修改设置后重建受影响的向量。',
+      zhTW: '索引與查詢需採用同一權重版本、向量維度與正規化設定。修改設定後重建受影響的向量。',
+    },
+    preparation: {
+      en: 'Prepare search queries with a short retrieval instruction and leave indexed passages in the published input format. The publisher favors English query instructions for multilingual tasks.',
+      zhCN: '为查询附上一条简短的检索指令，索引文本按官方输入格式准备。跨语言任务中，发布方建议优先使用英文检索指令。',
+      zhTW: '為查詢加上一條簡短的檢索指令，索引文字依官方輸入格式準備。跨語言任務中，發布方建議優先使用英文檢索指令。',
+    },
+    runtime: {
+      en: 'The model card documents Sentence Transformers, vLLM, and Text Embeddings Inference examples. Check whether your serving stack exposes the expected vector dimension.',
+      zhCN: '官方卡提供 Sentence Transformers、vLLM 与 Text Embeddings Inference 示例。部署时确认服务能输出指定的向量维度。',
+      zhTW: '官方卡提供 Sentence Transformers、vLLM 與 Text Embeddings Inference 範例。部署時確認服務能輸出指定的向量維度。',
+    },
+    evaluation: {
+      en: 'Compare dimensions and chunk lengths on the same retrieval corpus. Use a metric such as Recall@K or nDCG@K and record the query format, language, and vector dimension.',
+      zhCN: '在同一检索语料上对比向量维度与切分长度。可使用 Recall@K 或 nDCG@K，并记录查询格式、语言与向量维度。',
+      zhTW: '在同一檢索語料上比較向量維度與切分長度。可使用 Recall@K 或 nDCG@K，並記錄查詢格式、語言與向量維度。',
+    },
+    references: [
+      {
+        label: {
+          en: 'Qwen3 Embedding technical report',
+          zhCN: 'Qwen3 Embedding 技术报告',
+          zhTW: 'Qwen3 Embedding 技術報告',
+        },
+        href: 'https://arxiv.org/abs/2506.05176',
+      },
+    ],
+  },
+  'intfloat/multilingual-e5-large': {
+    overview: {
+      en: 'Multilingual E5 Large is a 24-layer multilingual encoder with 1,024-dimensional dense embeddings. The publisher’s input guidance limits the sequence to 512 tokens.',
+      zhCN: 'Multilingual E5 Large 是一款 24 层多语言编码器，输出 1,024 维稠密向量。发布方的输入说明将序列限制在 512 token。',
+      zhTW: 'Multilingual E5 Large 是一款 24 層多語編碼器，輸出 1,024 維稠密向量。發布方的輸入說明將序列限制在 512 token。',
+    },
+    strengths: {
+      en: 'Use it for cross-language passage retrieval, clustering short text, or finding similar messages in multilingual corpora.',
+      zhCN: '适合跨语言段落检索、短文本聚类，以及在多语言语料中查找相似消息。',
+      zhTW: '適合跨語言段落檢索、短文字分群，以及在多語語料中尋找相似訊息。',
+    },
+    limitations: {
+      en: 'Long input is truncated by the published example, so chunk long documents before indexing. Scores depend on the corpus and should be calibrated for each application.',
+      zhCN: '官方示例会截断超长输入，因此长文档应先切分再索引。相似度分数随语料变化，阈值应按实际应用校准。',
+      zhTW: '官方範例會截斷過長輸入，因此長文件應先切分再建立索引。相似度分數隨語料變化，門檻應按實際應用校準。',
+    },
+    preparation: {
+      en: 'Prefix search queries with query: and indexed passages with passage:, including non-English inputs. Use the checkpoint’s matching tokenizer and confirm chunk lengths after adding the prefix.',
+      zhCN: '查询使用 query: 前缀，索引段落使用 passage: 前缀，非英语输入也使用同一规则。采用配套分词器，添加前缀后复核长度。',
+      zhTW: '查詢使用 query: 前綴，索引段落使用 passage: 前綴，非英語輸入也使用同一規則。採用配套斷詞器，加入前綴後複核長度。',
+    },
+    runtime: {
+      en: 'The publisher supplies a Transformers example with masked average pooling and L2 normalization, along with a Sentence Transformers example. Keep vector processing consistent between indexing and search.',
+      zhCN: '发布方提供带掩码平均池化与 L2 归一化的 Transformers 示例，以及 Sentence Transformers 示例。建索引和查询时保持向量处理一致。',
+      zhTW: '發布方提供含遮罩平均池化與 L2 正規化的 Transformers 範例，以及 Sentence Transformers 範例。建立索引與查詢時保持向量處理一致。',
+    },
+    evaluation: {
+      en: 'The E5 technical report covers multilingual retrieval evaluations. Check separate language pairs and query types on your own corpus before selecting a production matching threshold.',
+      zhCN: 'E5 技术报告包含多语言检索评估。确定线上相似度门槛前，在业务语料中分别核验不同语言组合与查询类型。',
+      zhTW: 'E5 技術報告包含多語檢索評估。確定線上相似度門檻前，在業務語料中分別驗證不同語言組合與查詢類型。',
+    },
+    references: [
+      {
+        label: {
+          en: 'Multilingual E5 technical report',
+          zhCN: 'Multilingual E5 技术报告',
+          zhTW: 'Multilingual E5 技術報告',
+        },
+        href: 'https://arxiv.org/abs/2402.05672',
+      },
+    ],
+  },
+}

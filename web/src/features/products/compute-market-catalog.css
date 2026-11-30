@@ -1,0 +1,96 @@
+.product-market-grid.compute-market-grid {
+  grid-template-columns: repeat(
+    var(--compute-market-columns, 1),
+    minmax(0, 1fr)
+  );
+}
+
+@media (min-width: 640px) {
+  .compute-market-grid {
+    --compute-market-columns: 2;
+  }
+}
+
+@media (min-width: 960px) {
+  .compute-market-grid {
+    --compute-market-columns: 3;
+  }
+}
+
+@media (min-width: 1280px) {
+  .compute-market-grid {
+    --compute-market-columns: 4;
+  }
+}
+
+@media (min-width: 1920px) {
+  .compute-market-grid {
+    --compute-market-columns: 6;
+  }
+}
+
+.compute-market-card {
+  --accelerator-hue: 154;
+  --accelerator-ink: oklch(0.35 0.095 var(--accelerator-hue));
+  --accelerator-soft: oklch(0.94 0.045 var(--accelerator-hue));
+  --accelerator-surface: color-mix(in srgb, var(--card) 95%, #a0a9bb);
+  border-radius: 1.45rem;
+  background:
+    radial-gradient(
+      ellipse at top right,
+      color-mix(in srgb, var(--accelerator-soft) 82%, transparent),
+      transparent 64%
+    ),
+    var(--accelerator-surface);
+  box-shadow: 0 4px 14px -8px
+    color-mix(in srgb, var(--foreground) 22%, transparent);
+}
+
+.compute-market-card[data-platform='ascend'] {
+  --accelerator-hue: 25;
+}
+
+.compute-market-card[data-platform='cambricon'] {
+  --accelerator-hue: 253;
+}
+
+.dark .compute-market-card {
+  --accelerator-ink: oklch(0.88 0.075 var(--accelerator-hue));
+  --accelerator-soft: oklch(0.36 0.055 var(--accelerator-hue));
+  --accelerator-surface: color-mix(in srgb, var(--card) 40%, #1a2133);
+  box-shadow: 0 4px 14px -8px #05071395;
+}
+
+.compute-market-card-icon,
+.compute-market-card-category {
+  color: var(--accelerator-ink);
+  background: var(--accelerator-soft);
+}
+
+.compute-market-card .compute-market-card-workload {
+  color: var(--muted-foreground);
+  background: color-mix(in srgb, var(--foreground) 7%, transparent);
+}
+
+.compute-market-card-metrics {
+  background: color-mix(in srgb, var(--foreground) 5%, transparent);
+}
+
+.compute-market-card .compute-market-card-action {
+  color: var(--accelerator-ink);
+  background: var(--accelerator-soft);
+}
+
+.compute-market-card .compute-market-card-action:hover {
+  color: var(--accelerator-ink);
+  background: color-mix(
+    in srgb,
+    var(--accelerator-soft) 88%,
+    var(--accelerator-ink)
+  );
+}
+
+.compute-market-card .compute-market-card-action:focus-visible {
+  outline: 2px solid var(--accelerator-ink);
+  outline-offset: 0.13rem;
+}

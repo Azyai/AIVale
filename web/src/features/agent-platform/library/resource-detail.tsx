@@ -1,5 +1,5 @@
-import { Link } from '@tanstack/react-router'
-import { ArrowUpRight, Globe, Lock, Pencil, Trash2 } from 'lucide-react'
+import { Link, useLocation } from '@tanstack/react-router'
+import { ArrowUpRight, Globe, Lock, Pencil, Trash2, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -13,6 +13,7 @@ import { useResourceAction } from './queries'
 import { ToolPreview } from './tool-preview'
 
 export function ResourceDetail(props: {
+  id: string
   resource: UserResource
   session?: WorkspaceWriteSession
   onClose: () => void
@@ -21,6 +22,7 @@ export function ResourceDetail(props: {
 }) {
   const { t } = useTranslation()
   const resource = props.resource
+  const returnTo = useLocation({ select: (location) => location.href })
   const panel = useRef<HTMLElement>(null)
   useEffect(() => {
     panel.current?.focus({ preventScroll: true })
@@ -29,14 +31,24 @@ export function ResourceDetail(props: {
   const official = resource.origin === 'official'
   return (
     <aside
+      id={props.id}
       ref={panel}
       tabIndex={-1}
       aria-label={official ? t(resource.name) : resource.name}
       className='resource-detail'
     >
-      <Button variant='ghost' className='mb-4' onClick={props.onClose}>
-        {t('Close panel')}
-      </Button>
+      <div className='resource-detail-header'>
+        <h3>{official ? t(resource.name) : resource.name}</h3>
+        <Button
+          variant='ghost'
+          size='icon'
+          className='size-11 shrink-0'
+          aria-label={t('Close panel')}
+          onClick={props.onClose}
+        >
+          <X aria-hidden='true' />
+        </Button>
+      </div>
       <div className='resource-provenance'>
         <span>{t(official ? 'Official resources' : 'Community uploads')}</span>
         <span>
@@ -48,7 +60,6 @@ export function ResourceDetail(props: {
           {t(resource.visibility === 'private' ? 'Private' : 'Public')}
         </span>
       </div>
-      <h3>{official ? t(resource.name) : resource.name}</h3>
       <p>{official ? t(resource.description) : resource.description}</p>
       <dl>
         <dt>{t('Publisher')}</dt>
@@ -107,7 +118,10 @@ export function ResourceDetail(props: {
               sessionId={props.session.sessionId}
             />
           ) : (
-            <Button variant='outline' render={<Link to='/sign-in' />}>
+            <Button
+              variant='outline'
+              render={<Link to='/sign-in' search={{ redirect: returnTo }} />}
+            >
               {t('Sign in to try this tool')}
             </Button>
           )}

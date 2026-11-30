@@ -1,4 +1,3 @@
-import { randomUUID } from '@/lib/random-id'
 import { Link } from '@tanstack/react-router'
 import {
   Bot,
@@ -17,7 +16,14 @@ import {
   Redo2,
   UserRoundCheck,
 } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { ConfirmDialog } from '@/components/confirm-dialog'
@@ -29,7 +35,9 @@ import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Textarea } from '@/components/ui/textarea'
+import { AgentRuntimeSettingsLink } from '@/features/agent-platform/components/agent-runtime-settings-link'
 import { WalletBillingNote } from '@/features/agent-platform/components/wallet-billing-note'
+import { randomUUID } from '@/lib/random-id'
 import { ROLE } from '@/lib/roles'
 import { useAuthStore } from '@/stores/auth-store'
 
@@ -72,6 +80,7 @@ export function WorkflowEditor(props: {
   initial?: Workflow
   canWrite: boolean
   canPublish: boolean
+  workerEnabled?: boolean
   onDirty: (dirty: boolean) => void
   onSaved: (id: string) => void
 }) {
@@ -100,6 +109,14 @@ export function WorkflowEditor(props: {
   const [notice, setNotice] = useState('')
   const [task, setTask] = useState('')
   const taskTooLarge = new TextEncoder().encode(task).length > 12000
+  const taskField = useRef<HTMLTextAreaElement>(null)
+  const taskFieldId = useId()
+  const [focusTask, setFocusTask] = useState(false)
+  useEffect(() => {
+    if (!focusTask) return
+    taskField.current?.focus()
+    setFocusTask(false)
+  }, [focusTask])
   const [agentSearch, setAgentSearch] = useState('')
   const [view, setView] = useState<'edit' | 'run'>('edit')
   useEffect(() => {
@@ -145,6 +162,33 @@ export function WorkflowEditor(props: {
     !models.isError &&
     models.data?.kind === 'ready' &&
     models.data.data.items.some((item) => item.available)
+  const modelLoadFailed =
+    models.isError ||
+    models.data?.kind === 'unavailable' ||
+    models.fetchStatus === 'paused'
+  let modelBlocker: string | undefined
+  let modelRecovery: ReactNode
+  if (modelLoadFailed) {
+    modelBlocker = t('Unable to load models.')
+    modelRecovery = (
+      <Button variant='outline' size='sm' onClick={() => void models.refetch()}>
+        {t('Retry')}
+      </Button>
+    )
+  } else if (models.data?.kind !== 'ready') {
+    modelBlocker = t('Checking available models…')
+  } else if (!modelAvailable) {
+    modelBlocker = isPlatformAdministrator
+      ? t('Connect a model to run your Agents')
+      : t('Ask your administrator to connect a model channel.')
+    if (isPlatformAdministrator) {
+      modelRecovery = (
+        <Button variant='outline' size='sm' render={<Link to='/channels' />}>
+          {t('Configure models')}
+        </Button>
+      )
+    }
+  }
   const directory = usePrivateAgentQuery(
     ['workflow-agents', props.workspaceId, agentSearch],
     props.session,
@@ -173,7 +217,7 @@ export function WorkflowEditor(props: {
   const history = usePrivateAgentQuery(
     ['workflow-runs', props.workspaceId],
     props.session,
-    true,
+    Boolean(saved && view === 'run'),
     (signal) => listWorkflowRuns(props.workspaceId, signal),
     5000
   )
@@ -220,6 +264,46 @@ export function WorkflowEditor(props: {
   )
   const locked =
     busy || planningActive || uncertain !== null || !props.canWrite || lost
+  const needsModels = graph.nodes.some((node) =>
+    ['agent', 'router'].includes(node.kind)
+  )
+  const saveNeeded = dirty || !saved
+  const version = saved?.published_version_id
+  const published = !saveNeeded && Boolean(version)
+  const workerBlocker =
+    props.workerEnabled === false
+      ? t('Ask an administrator to enable workflow execution.')
+      : undefined
+  const planningBlocker = workerBlocker ?? modelBlocker
+  const graphModelBlocker = needsModels ? modelBlocker : undefined
+  const runReady = published && !workerBlocker && !graphModelBlocker
+  const canPublish =
+    !locked &&
+    !saveNeeded &&
+    !published &&
+    props.canPublish &&
+    graphIssues.length === 0 &&
+    !graphModelBlocker
+
+  let lifecycleNote: string | undefined
+  if (saveNeeded) {
+    lifecycleNote = t('Save and publish your changes before running.')
+  } else if (!published && !props.canPublish) {
+    lifecycleNote = t('Ask a workspace administrator to publish this workflow.')
+  } else if (!published && graphIssues.length > 0) {
+    lifecycleNote = t(
+      'Resolve the workflow check items on the canvas before publishing.'
+    )
+  } else if (!published) {
+    lifecycleNote =
+      graphModelBlocker ?? t('Publish a version to run this workflow.')
+  } else {
+    lifecycleNote = workerBlocker ?? graphModelBlocker
+  }
+
+  const planningAgent = planner
+    ? agents.find((item) => item.id === planner)
+    : agents[0]
   const onDirty = props.onDirty
   useEffect(() => {
     onDirty(dirty || proposal !== null)
@@ -303,6 +387,58 @@ export function WorkflowEditor(props: {
             'The combined node budgets exceed the workspace limit. Reduce the node budgets.'
           )
         )
+      } else if (
+        (error instanceof WorkflowWriteError ||
+          error instanceof AgentRunApiError) &&
+        error.code === 'AG_FUNDING_UNAVAILABLE'
+      ) {
+        setNotice(
+          t(
+            'Your wallet balance is insufficient. Top up your wallet and try again.'
+          )
+        )
+      } else if (
+        (error instanceof WorkflowWriteError ||
+          error instanceof AgentRunApiError) &&
+        error.code === 'AG_RUNTIME_UNAVAILABLE'
+      ) {
+        setNotice(t('Agent execution is unavailable'))
+      } else if (
+        error instanceof WorkflowWriteError &&
+        error.code === 'AG_INVALID_ARGUMENT'
+      ) {
+        const field = error.fields.find(
+          (path) => path.startsWith('graph.nodes.') && path.endsWith('.model')
+        )
+        const node =
+          field &&
+          graph.nodes.find((item) => field === `graph.nodes.${item.id}.model`)
+        if (node) {
+          setView('edit')
+          setSelected(node.id)
+          setNotice(
+            t('Choose an available model for {{node}}.', { node: node.name })
+          )
+        } else if (
+          error.fields.some(
+            (path) => path === 'graph' || path.startsWith('graph.')
+          )
+        ) {
+          setView('edit')
+          setNotice(
+            t(
+              'Check the selected Agent versions, node budgets, and canvas connections.'
+            )
+          )
+        } else if (error.fields.includes('input')) {
+          setNotice(t('Enter a question within the input limit.'))
+        } else {
+          setNotice(
+            t(
+              'Check the workflow name and canvas configuration, then try again.'
+            )
+          )
+        }
       } else {
         setNotice(
           t(
@@ -366,7 +502,7 @@ export function WorkflowEditor(props: {
   }
   async function generate(signal: AbortSignal) {
     if (!planIntent.current) {
-      const agent = agents.find((item) => item.id === planner) ?? agents[0]
+      const agent = planningAgent
       if (!agent?.current_version_id) return
       planningAgents.current = [...agents]
       const example = teamTemplate(agents, [
@@ -443,11 +579,75 @@ export function WorkflowEditor(props: {
   let saveState = saved ? 'Draft saved' : 'Not saved yet'
   if (dirty) saveState = 'Unsaved changes'
   const historyItems =
-    !history.isError && history.data?.kind === 'ready'
-      ? history.data.data.filter(
-          (item) => !saved || item.workflow_id === saved.id
-        )
+    saved && !history.isError && history.data?.kind === 'ready'
+      ? history.data.data.filter((item) => item.workflow_id === saved.id)
       : []
+  const executionPlaceholder = historyItems.length
+    ? t('Choose an execution')
+    : t('No executions yet')
+  let executionHint: string | undefined
+  if (historyItems.length) {
+    executionHint = t('Select an execution to see its progress and results.')
+  } else if (runReady) {
+    executionHint = t(
+      'Send a task to see each step’s progress and results here.'
+    )
+  }
+
+  let executionCanvas: ReactNode
+  if (runID && (observation.isError || observation.fetchStatus === 'paused')) {
+    executionCanvas = (
+      <ErrorState
+        title={t('Unable to load execution')}
+        onRetry={() => void observation.refetch()}
+      />
+    )
+  } else if (run) {
+    executionCanvas = (
+      <WorkflowCanvas
+        key={run.id}
+        graph={run.graph}
+        run={run}
+        selected={selected}
+        onSelect={setSelected}
+      />
+    )
+  } else if (runID) {
+    executionCanvas = <LoadingState />
+  } else {
+    executionCanvas = (
+      <EmptyState
+        icon={Play}
+        title={executionPlaceholder}
+        description={executionHint}
+      />
+    )
+  }
+
+  let plannerDirectoryStatus: ReactNode
+  if (directory.isError || directory.data?.kind === 'unavailable') {
+    plannerDirectoryStatus = (
+      <ErrorState
+        title={t('Unable to load Agents')}
+        onRetry={() => void directory.refetch()}
+      />
+    )
+  } else if (directory.isFetching) {
+    plannerDirectoryStatus = <LoadingState />
+  } else if (!agents.length) {
+    plannerDirectoryStatus = (
+      <p className='text-muted-foreground text-sm'>
+        {t('Create and publish an Agent before adding it to a workflow.')}{' '}
+        <Link
+          to='/agent-platform/w/$workspace_id/agents'
+          params={{ workspace_id: props.workspaceId }}
+          className='underline underline-offset-4'
+        >
+          {t('My Agents')}
+        </Link>
+      </p>
+    )
+  }
   if (lost) {
     return (
       <EmptyState
@@ -509,17 +709,20 @@ export function WorkflowEditor(props: {
             )}
           </p>
         </div>
-        <div className='flex flex-wrap items-center gap-2'>
+        <div className='workflow-toolbar-actions'>
           <Button
             variant={view === 'edit' ? 'secondary' : 'ghost'}
+            aria-pressed={view === 'edit'}
             onClick={() => setView('edit')}
           >
             {t('Canvas')}
           </Button>
           <Button
             variant={view === 'run' ? 'secondary' : 'ghost'}
+            aria-pressed={view === 'run'}
             onClick={() => {
               setView('run')
+              setSelected('')
               setSettingsOpen(true)
             }}
           >
@@ -527,17 +730,20 @@ export function WorkflowEditor(props: {
           </Button>
           <Button
             variant='outline'
+            aria-expanded={view === 'edit' && !selected && settingsOpen}
             onClick={() => {
+              const close = view === 'edit' && !selected && settingsOpen
+              setView('edit')
               setSelected('')
-              setSettingsOpen(!settingsOpen)
+              setSettingsOpen(!close)
             }}
           >
             <Settings2 size={18} />
             {t('Task settings')}
           </Button>
           <Button
-            variant='outline'
-            disabled={locked || (!dirty && Boolean(saved))}
+            variant={saveNeeded ? 'default' : 'outline'}
+            disabled={locked || !saveNeeded}
             onClick={() => void operate(save)}
           >
             <Save size={15} />
@@ -552,38 +758,56 @@ export function WorkflowEditor(props: {
               {t('Discard changes')}
             </Button>
           )}
-          <Button
-            disabled={
-              locked ||
-              dirty ||
-              !saved ||
-              graphIssues.length > 0 ||
-              !props.canPublish ||
-              (graph.nodes.some((node) =>
-                ['agent', 'router'].includes(node.kind)
-              ) &&
-                !modelAvailable)
-            }
-            onClick={() =>
-              void operate(async (signal) => {
-                if (!saved) return
-                const result = await publishWorkflow(
-                  props.workspaceId,
-                  saved.id,
-                  saved.revision,
-                  props.session,
-                  signal
-                )
-                setSaved(result)
-                props.onSaved(result.id)
-                setNotice(t('Workflow published. You can run it now.'))
-              })
-            }
-          >
-            <Send size={15} />
-            {t('Publish')}
-          </Button>
+          {!published ? (
+            <Button
+              variant={saveNeeded ? 'outline' : 'default'}
+              disabled={!canPublish}
+              onClick={() =>
+                void operate(async (signal) => {
+                  if (!saved) return
+                  const result = await publishWorkflow(
+                    props.workspaceId,
+                    saved.id,
+                    saved.revision,
+                    props.session,
+                    signal
+                  )
+                  setSaved(result)
+                  props.onSaved(result.id)
+                  setNotice(t('Workflow published.'))
+                })
+              }
+            >
+              <Send size={15} />
+              {t('Publish')}
+            </Button>
+          ) : (
+            <Button
+              disabled={
+                busy ||
+                !props.canWrite ||
+                (uncertain !== 'run' && (locked || !runReady))
+              }
+              onClick={() => {
+                setRunID('')
+                setSelected('')
+                setView('run')
+                setSettingsOpen(true)
+                setFocusTask(uncertain !== 'run')
+              }}
+            >
+              <Play size={15} />
+              {t('Run a task')}
+            </Button>
+          )}
         </div>
+        {lifecycleNote && (
+          <div className='workflow-next-step' role='status'>
+            <span>{lifecycleNote}</span>
+            {lifecycleNote === modelBlocker && modelRecovery}
+            {lifecycleNote === workerBlocker && <AgentRuntimeSettingsLink />}
+          </div>
+        )}
       </div>
       {proposal && (
         <div className='workflow-proposal-banner'>
@@ -609,7 +833,7 @@ export function WorkflowEditor(props: {
         </p>
       )}
       <div
-        className={`workflow-content ${selected || settingsOpen || view === 'run' ? 'has-inspector' : ''}`}
+        className={`workflow-content ${selected || settingsOpen ? 'has-inspector' : ''}`}
       >
         <div className='workflow-graph-area'>
           {view === 'edit' && (
@@ -647,9 +871,7 @@ export function WorkflowEditor(props: {
                 <Button
                   variant='ghost'
                   size='sm'
-                  disabled={
-                    locked || graph.nodes.length >= 12 || !agents.length
-                  }
+                  disabled={locked || graph.nodes.length >= 12}
                   onClick={() => add('agent')}
                 >
                   <Bot size={16} />
@@ -658,9 +880,7 @@ export function WorkflowEditor(props: {
                 <Button
                   variant='ghost'
                   size='sm'
-                  disabled={
-                    locked || graph.nodes.length >= 12 || !agents.length
-                  }
+                  disabled={locked || graph.nodes.length >= 12}
                   onClick={() => add('router')}
                 >
                   <GitBranch size={16} />
@@ -769,6 +989,7 @@ export function WorkflowEditor(props: {
                   className='w-full'
                   aria-label={t('Run history')}
                   value={runID}
+                  disabled={!historyItems.length && !runID}
                   onChange={(event) => {
                     setRunID(event.target.value)
                     setSelected('')
@@ -776,7 +997,9 @@ export function WorkflowEditor(props: {
                   }}
                 >
                   <NativeSelectOption value=''>
-                    {t('Choose an execution')}
+                    {history.isFetching
+                      ? t('Loading...')
+                      : executionPlaceholder}
                   </NativeSelectOption>
                   {historyItems.map((item) => (
                     <NativeSelectOption
@@ -786,30 +1009,14 @@ export function WorkflowEditor(props: {
                   ))}
                 </NativeSelect>
               </div>
-              {observation.isError && (
-                <ErrorState
-                  title={t('Unable to load execution')}
-                  onRetry={() => void observation.refetch()}
-                />
-              )}
-              {!observation.isError &&
-                (run ? (
-                  <WorkflowCanvas
-                    key={run.id}
-                    graph={run.graph}
-                    run={run}
-                    selected={selected}
-                    onSelect={setSelected}
+              {saved &&
+                (history.isError || history.fetchStatus === 'paused') && (
+                  <ErrorState
+                    title={t('Unable to load run history')}
+                    onRetry={() => void history.refetch()}
                   />
-                ) : (
-                  <EmptyState
-                    icon={Play}
-                    title={t('Your workflow is ready for a task')}
-                    description={t(
-                      'Publish your canvas and send a task. Model usage is charged to your wallet, and node results appear here as they arrive.'
-                    )}
-                  />
-                ))}
+                )}
+              {executionCanvas}
             </>
           )}
           <p className='workflow-canvas-help'>
@@ -867,7 +1074,7 @@ export function WorkflowEditor(props: {
             />
           ) : (
             <>
-              {selectedNode && view === 'edit' ? (
+              {selectedNode && view === 'edit' && (
                 <WorkflowNodeEditor
                   key={selectedNode.id}
                   workspaceId={props.workspaceId}
@@ -882,7 +1089,8 @@ export function WorkflowEditor(props: {
                   onChange={change}
                   disabled={locked}
                 />
-              ) : (
+              )}
+              {!selectedNode && view === 'edit' && (
                 <div className='workflow-editor-intro'>
                   <h3>{t('Build a team around your task')}</h3>
                   <p>
@@ -894,84 +1102,27 @@ export function WorkflowEditor(props: {
               )}
               <div
                 className='workflow-task-form'
-                hidden={Boolean(selectedNode) && view === 'edit'}
+                hidden={
+                  view === 'edit' ? Boolean(selectedNode) : Boolean(runID)
+                }
               >
-                {models.data?.kind === 'ready' &&
-                  !modelAvailable &&
-                  graph.nodes.some((node) =>
-                    ['agent', 'router'].includes(node.kind)
-                  ) && (
-                    <div className='space-y-2 text-sm'>
-                      <h4 className='font-semibold'>
-                        {t('Connect a model to run your Agents')}
-                      </h4>
-                      <p className='text-muted-foreground'>
-                        {t(
-                          'Configure an available model channel in AIToken, then select that model in your Agent and publish it.'
-                        )}
-                      </p>
-                      {isPlatformAdministrator ? (
-                        <Button
-                          variant='outline'
-                          size='sm'
-                          render={<Link to='/channels' />}
-                        >
-                          {t('Configure models')}
-                        </Button>
-                      ) : (
-                        <p className='text-muted-foreground'>
-                          {t(
-                            'Ask your administrator to connect a model channel.'
-                          )}
-                        </p>
-                      )}
-                    </div>
-                  )}
-
-                <Input
-                  aria-label={t('Search published Agents')}
-                  placeholder={t('Search published Agents')}
-                  value={agentSearch}
-                  disabled={locked}
-                  onChange={(event) => setAgentSearch(event.target.value)}
-                />
-                {directory.isFetching && <LoadingState />}
-                {directory.isError && (
-                  <ErrorState
-                    title={t('Unable to load Agents')}
-                    onRetry={() => void directory.refetch()}
-                  />
-                )}
-                {!directory.isFetching && !agents.length && (
-                  <p className='text-muted-foreground text-sm'>
-                    {t(
-                      'Create and publish an Agent before adding it to a workflow.'
-                    )}{' '}
-                    <Link
-                      to='/agent-platform/w/$workspace_id/agents'
-                      params={{ workspace_id: props.workspaceId }}
-                      className='underline underline-offset-4'
-                    >
-                      {t('My Agents')}
-                    </Link>
-                  </p>
-                )}
                 <Field>
-                  <FieldLabel htmlFor='workflow-task'>
+                  <FieldLabel htmlFor={taskFieldId}>
                     {t('Your question or task')}
                   </FieldLabel>
                   <Textarea
-                    id='workflow-task'
+                    id={taskFieldId}
+                    ref={taskField}
                     rows={4}
                     value={task}
                     disabled={locked}
                     aria-invalid={taskTooLarge}
-                    aria-describedby='workflow-input-limit'
+                    aria-describedby={`${taskFieldId}-limit`}
                     placeholder={t('What should this team deliver?')}
                     onChange={(event) => setTask(event.target.value)}
                   />
                   <p
-                    id='workflow-input-limit'
+                    id={`${taskFieldId}-limit`}
                     className={
                       taskTooLarge
                         ? 'text-destructive text-xs'
@@ -980,99 +1131,112 @@ export function WorkflowEditor(props: {
                   >
                     {t('Task input supports up to 12,000 UTF-8 bytes.')}
                   </p>
-                  {graph.nodes.some((node) => node.kind === 'tool') && (
-                    <p className='text-muted-foreground text-xs'>
-                      {t(
-                        'Tool results share a 12,000-byte storage limit, including node status. Shorten the input for long pipelines.'
-                      )}
-                    </p>
-                  )}
+                  {view === 'run' &&
+                    graph.nodes.some((node) => node.kind === 'tool') && (
+                      <p className='text-muted-foreground text-xs'>
+                        {t(
+                          'Tool results share a 12,000-byte storage limit, including node status. Shorten the input for long pipelines.'
+                        )}
+                      </p>
+                    )}
                 </Field>
                 <WalletBillingNote />
-                <Button
-                  className='w-full'
-                  disabled={
-                    busy ||
-                    planningActive ||
-                    (uncertain !== 'run' &&
-                      (locked ||
-                        dirty ||
-                        !saved?.published_version_id ||
-                        (graph.nodes.some((node) =>
-                          ['agent', 'router'].includes(node.kind)
-                        ) &&
-                          !modelAvailable) ||
-                        !task.trim() ||
-                        taskTooLarge))
-                  }
-                  onClick={() => void operate(start)}
-                >
-                  <Play size={16} />
-                  {uncertain === 'run'
-                    ? t('Confirm task submission')
-                    : t('Run workflow')}
-                </Button>
-                {dirty && (
-                  <p className='text-muted-foreground text-xs'>
-                    {t('Save and publish your changes before running.')}
-                  </p>
-                )}
-                <div className='workflow-generator'>
-                  <h4>{t('Let an Agent design the workflow')}</h4>
-                  <NativeSelect
-                    aria-label={t('Planning Agent')}
-                    className='w-full'
-                    value={planner}
-                    disabled={locked}
-                    onChange={(event) => setPlanner(event.target.value)}
-                  >
-                    <NativeSelectOption value=''>
-                      {t('Use the first available Agent')}
-                    </NativeSelectOption>
-                    {agents.map((agent) => (
-                      <NativeSelectOption key={agent.id} value={agent.id}>
-                        {agent.name}
-                      </NativeSelectOption>
-                    ))}
-                  </NativeSelect>
-                  <p>
-                    {t(
-                      'Generation uses the selected Key. The resulting canvas stays editable and is published only when you choose.'
-                    )}
-                  </p>
+                {view === 'run' ? (
                   <Button
-                    variant='outline'
                     className='w-full'
                     disabled={
+                      !props.canWrite ||
                       busy ||
                       planningActive ||
-                      proposal !== null ||
-                      (uncertain !== 'plan' &&
-                        (locked ||
-                          !agents.length ||
-                          !modelAvailable ||
-                          !task.trim() ||
-                          taskTooLarge))
+                      (uncertain !== 'run' &&
+                        (locked || !runReady || !task.trim() || taskTooLarge))
                     }
-                    onClick={() => void operate(generate)}
+                    onClick={() => void operate(start)}
                   >
-                    <Sparkles size={16} />
-                    {uncertain === 'plan'
-                      ? t('Confirm generation submission')
-                      : t('Generate workflow')}
+                    <Play size={16} />
+                    {uncertain === 'run'
+                      ? t('Confirm task submission')
+                      : t('Run workflow')}
                   </Button>
-                  {planningActive && (
-                    <p role='status'>
-                      {t('The Agent is designing your workflow…')}
-                    </p>
-                  )}
-                  {planning.isError && (
-                    <ErrorState
-                      title={t('Unable to load execution')}
-                      onRetry={() => void planning.refetch()}
+                ) : (
+                  <div className='workflow-generator'>
+                    <h4>{t('Let an Agent design the workflow')}</h4>
+                    <Input
+                      aria-label={t('Search published Agents')}
+                      placeholder={t('Search published Agents')}
+                      value={agentSearch}
+                      disabled={locked}
+                      onChange={(event) => {
+                        setAgentSearch(event.target.value)
+                        setPlanner('')
+                      }}
                     />
-                  )}
-                </div>
+                    {plannerDirectoryStatus}
+                    <NativeSelect
+                      aria-label={t('Planning Agent')}
+                      className='w-full'
+                      value={planner}
+                      disabled={locked}
+                      onChange={(event) => setPlanner(event.target.value)}
+                    >
+                      <NativeSelectOption value=''>
+                        {t('Use the first available Agent')}
+                      </NativeSelectOption>
+                      {agents.map((agent) => (
+                        <NativeSelectOption key={agent.id} value={agent.id}>
+                          {agent.name}
+                        </NativeSelectOption>
+                      ))}
+                    </NativeSelect>
+                    {planningBlocker && planningBlocker !== lifecycleNote && (
+                      <div className='space-y-2'>
+                        <p>{planningBlocker}</p>
+                        {workerBlocker && <AgentRuntimeSettingsLink />}
+                        {!workerBlocker && modelRecovery}
+                      </div>
+                    )}
+                    {!planningBlocker && (
+                      <p>
+                        {t(
+                          'Review and apply the proposal before saving and publishing.'
+                        )}
+                      </p>
+                    )}
+                    <Button
+                      variant='outline'
+                      className='w-full'
+                      disabled={
+                        !props.canWrite ||
+                        busy ||
+                        planningActive ||
+                        proposal !== null ||
+                        (uncertain !== 'plan' &&
+                          (locked ||
+                            !planningAgent ||
+                            Boolean(planningBlocker) ||
+                            !task.trim() ||
+                            taskTooLarge))
+                      }
+                      onClick={() => void operate(generate)}
+                    >
+                      <Sparkles size={16} />
+                      {uncertain === 'plan'
+                        ? t('Confirm generation submission')
+                        : t('Generate workflow')}
+                    </Button>
+                    {planningActive && (
+                      <p role='status'>
+                        {t('The Agent is designing your workflow…')}
+                      </p>
+                    )}
+                    {planning.isError && (
+                      <ErrorState
+                        title={t('Unable to load execution')}
+                        onRetry={() => void planning.refetch()}
+                      />
+                    )}
+                  </div>
+                )}
               </div>
             </>
           )}

@@ -1,5 +1,64 @@
 # 12 数据与知识：知识库、拆分与 Agent 检索
 
+## 2026-11-27 Milvus 混合检索本地试点
+
+知识对话、智能体绑定知识库和工作流知识节点共用检索服务。默认使用词法检索。启用向量后，以 SQL 授权的现行片段为候选，使用 Ollama 的 BGE-M3（1024 维）生成 Embedding，并在 Milvus 以余弦相似度检索，与现有词法结果按名次融合。Milvus 仅保存向量、范围和引用校验所需的标识，正文、权限与引用继续从 SQL 获取。每个调用点在提交检索结果前复核当前权限和来源，智能体和工作流的网络调用在 SQL 事务外执行。
+
+本机模型固定为 `bge-m3:aivale-790764642607`，在 Ollama 0.40.13 上运行，数据目录为 `D:/Ollama/models`。本机 Milvus 3.0.6 见 [运维说明](D:/AIVale/milvus/README.md)。本地启动 AIVale 时可用以下变量，容器化或跨主机时将地址换为应用进程和 Worker 可访问的内部地址。API 与 Worker 必须使用同一组设置。给每个 SQL 数据环境设置独立的命名空间。更换模型版本时，配置新的命名空间，并在维度变化时使用新集合。
+
+```dotenv
+RAG_VECTOR_ENABLED=true
+RAG_VECTOR_NAMESPACE=aivale-local-bge-m3-v1
+RAG_EMBEDDING_PROVIDER=ollama
+RAG_EMBEDDING_BASE_URL=http://127.0.0.1:11434
+RAG_EMBEDDING_MODEL=bge-m3:aivale-790764642607
+RAG_EMBEDDING_DIMENSION=1024
+RAG_VECTOR_MIN_SCORE=0.5
+RAG_MILVUS_BASE_URL=http://127.0.0.1:19530
+RAG_MILVUS_DATABASE=default
+RAG_MILVUS_COLLECTION=aivale_knowledge_bge_m3_v1
+```
+
+`RAG_MILVUS_TOKEN` 从私有配置注入，试点验证使用本机随机管理员凭据。复用运行时接口时可另行配置服务账号与集合权限。若选择 OpenAI 兼容的嵌入接口，`RAG_EMBEDDING_PROVIDER=openai`，`RAG_EMBEDDING_BASE_URL` 使用包含 `/v1` 的 API 基址。
+
+### 在线重建与切换
+
+向量代际由主库 `ag_knowledge_generation_state` 选择。第一轮启用时代际绑定现有 `RAG_*` 配置和已有索引收据。每个新代际有独立的配置指纹、队列和向量范围。后台为新代际补齐当前资料，上传、重拆与删除继续向正在使用、准备中和保留回退的索引登记。候选索引失败会独立重试，当前索引继续处理在线查询。
+
+在本机或部署端的私有配置中设置 `RAG_VECTOR_ENABLED=true` 和 `RAG_VECTOR_GENERATIONS=true`。保留当前代际的连接参数，再用 `RAG_CANDIDATE_*` 声明候选配置。推荐给新代际使用新的 `RAG_CANDIDATE_VECTOR_NAMESPACE` 和 `RAG_CANDIDATE_MILVUS_COLLECTION`，维度变化必须使用不同集合。变更模型时同步设置模型标识、维度和模型要求的查询前缀。候选未指定的字段继承主配置。连接地址不同的候选显式提供自己的凭据。所有 API 和智能体 Worker 使用相同配置，URL 拼写也需一致。先将所有索引进程升级到支持按代际领取任务的版本，再执行 `stage`，因为旧版索引 Worker 会从所有任务中领取。再次重建时可通过 `RAG_PREVIOUS_*` 保留第三套配置，查询使用 SQL 中已保存的代际指针。
+
+在使用该配置和 SQL 的已迁移部署上运行：
+
+| 命令 | 行为 |
+| --- | --- |
+| `new-api rag-index stage` | 在 SQL 登记候选，后台开始分批回填。 |
+| `new-api rag-index status` | 显示当前、候选和上一代指纹，已配置的槽位，以及候选文档覆盖率和未完成任务数。 |
+| `new-api rag-index verify` | 要求候选队列处理完，探测向量服务，强读核对现行片段的 ID、文档 ID 与内容哈希。记录验证时的资料变更序号。 |
+| `new-api rag-index promote` | 重新核对 Milvus 实体，再检查验证后资料未变且队列保持就绪，最后原子切换 SQL 指针。若有新增或删除，等后台追上后重新验证。 |
+| `new-api rag-index rollback` | 验证保留的上一代，再原子切回。上一代持续同步资料的更新与删除。 |
+
+切换后，如当前向量索引暂时无法读取，查询会先尝试仍保留且可用的上一代，再退回词法检索。所有结果继续经过 SQL 权限与原文复核。失败的候选可在后台重试后重新验证。已经退出回退范围的索引停止同步，再次重建时使用新的命名空间。代际验证覆盖服务及资料完整性，业务题集的召回质量需要单独评估。
+
+本地端到端测试以 BGE-M3 和两个独立 Milvus 集合覆盖在线重建。验证了候选故障时在线问答仍命中原文、缺失向量拒绝切换、验证后变更使证明失效，以及显式回滚与重启后的代际。知识对话、智能体和工作流均核对实际访问的集合和返回的引用。测试入口为 `TestAgentKnowledgeGenerationLocal`，使用隔离 SQLite 和测试专属集合。旧队列表升级、代际切换和回滚另在本地隔离 MySQL 8.4.13 和 PostgreSQL 16.15 验证。
+
+### 持久索引队列
+
+`ag_knowledge_index_jobs` 通过主库增量迁移创建，保存工作区、知识库、文档修订、操作、重试时间和租约等标识。上传、派生、重新拆分、删除文档和删除知识库都在资料事务中登记任务。提交失败时资料和任务一起回滚。上传响应中的 `ready` 代表正文可读，向量入库由后台完成。
+
+启用 `RAG_VECTOR_ENABLED=true` 后，API 进程启动索引 Worker。Worker 每批最多登记 32 份尚未登记的文档修订，通过已有任务和完成记录去重。同一库按任务顺序处理，其他库可在任务退避期间继续推进。每次执行的超时为 2 分钟，进程异常退出后可在 4 分钟租约到期时接手。服务不可用时按递增间隔重试，退避最多 1 小时。Worker 重试前查询 Milvus 中已有的片段标识和哈希，已经成功写入的向量继续复用。确定性的向量主键保证同一个片段只有一条现行记录。
+
+删除事务提交后，检索立即以 SQL 的现行片段和权限为准。重拆的清理任务仅删除已退役的片段编号，删除文档和知识库按对应范围清理。服务中断期间，清理任务与重试时间继续保存在 SQL。向量收据按代际分别记录。
+
+可在隔离数据库检查 `ag_knowledge_index_jobs` 的 `status`、`attempts`、`next_attempt_at`、`lease_until` 和 `last_error_code`。任务表不保存资料正文、凭据或供应商原始错误。
+
+本地验收使用带旧资料的独立 SQLite 文件和专用 Milvus 集合。68 份存量资料跨关闭重开后按 32、32、4 分批登记。另一次验收由新的 Worker 进程续接未完成任务，覆盖嵌入服务不可用、Milvus 写入成功但回执丢失、删除服务中断与恢复。物理删除完成前，检索仍按 SQL 隐藏已删除的资料。重新拆分保留新片段，整库清理保留其他库的向量。
+
+SQL 队列的增量迁移、幂等和领取顺序另在本机隔离 MySQL 8.4.13、PostgreSQL 16.15 验证。Milvus 端到端验证使用上述 SQLite 数据库。
+
+复现时在单独测试进程设置 `AIVALE_RAG_DURABLE_E2E=1`、`RAG_EMBEDDING_BASE_URL=http://127.0.0.1:11434/v1`、本机 Milvus 地址和私有凭据，运行 `go test ./router -run '^TestAgentKnowledgeDurableLocal$' -count=1 -v`。测试自行建立隔离集合和 SQLite 库。
+
+本地端到端验收使用独立 SQLite、分开的 Milvus 测试集合和本机模拟回答服务。上传后在检索前核对了两条向量，确认 FLAT/COSINE。无共同汉字的同义改写命中原文，精确编号在模拟嵌入中断时仍可通过词法命中。绑定知识库的智能体和工作流节点均收到相同的原文、文件名和标识。删除后新检索不命中，已完成工作流保留当次来源。复现需在单独测试进程设置 `AIVALE_RAG_E2E=1`、两个本机服务地址及私有 Milvus 凭据，运行 `go test ./router -run '^TestAgentKnowledgeHybridLocal$' -count=1 -v`。下文 2026-11-16 章节保留原词法版本的约定和验收。
+
 ## 2026-11-16 当前规则：个人钱包按模型用量计费
 
 最终固定构建的前端回归共10文件125项通过（零失败/跳过），包含合并后的知识库与对话界面；typecheck、定向lint、Go vet和Go构建通过。3000/3001已更新为account-wallet，5个页面及每页9个关联资源hash核对一致，未登录的Agent/RAG执行请求返回401。交付清单为ignored studio/account-wallet-delivery.json；候选SHA256为dee5628d4e0f39761be2f5eb0413e1924dd58ce82aabb22285acc2dea65df6d0。

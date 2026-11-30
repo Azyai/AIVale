@@ -5,12 +5,14 @@ import (
 	"errors"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/service/agent"
 	definition "github.com/QuantumNous/new-api/service/agentdefinition/application"
 	knowledge "github.com/QuantumNous/new-api/service/agentknowledge/application"
+	"github.com/QuantumNous/new-api/service/agentknowledge/retrieval"
 
 	"github.com/QuantumNous/new-api/model"
 	agenttypes "github.com/QuantumNous/new-api/types/agent"
@@ -63,13 +65,42 @@ func (repo *ExecutionRepository) Start(ctx context.Context, lease agenttypes.Age
 			return task, agenttypes.NewError(agenttypes.PermissionDenied, nil)
 		}
 		identity := model.AuthSessionIdentity{SiteID: run.SiteID, UserID: int(run.CreatedBy), SessionID: auth.SessionID, SessionVersion: sv, UserAuthVersion: uv}
-		err = model.WithAgentWorkspaceWriteFacts(db, identity, run.WorkspaceID, func(tx *gorm.DB, facts *model.AgentWorkspaceWriteFacts) error {
-			if facts.TeamID != run.TeamID {
-				return agenttypes.NewError(agenttypes.PermissionDenied, nil)
+		withKnowledge := func(apply func(*gorm.DB, *model.AgentWorkspaceWriteFacts) error) error {
+			return model.WithAgentWorkspaceWriteFacts(db, identity, run.WorkspaceID, func(tx *gorm.DB, facts *model.AgentWorkspaceWriteFacts) error {
+				if facts.TeamID != run.TeamID {
+					return agenttypes.NewError(agenttypes.PermissionDenied, nil)
+				}
+				if err := agent.AuthorizeLockedAgentDraft(facts); err != nil {
+					return err
+				}
+				return apply(tx, facts)
+			})
+		}
+		var snapshot []agenttypes.KnowledgeChunk
+		var ranked agenttypes.KnowledgeSearchResult
+		hybrid := retrieval.Enabled()
+		if hybrid {
+			control, e := model.ReadAgentRunControl(ctx, db, lease)
+			if e != nil {
+				return task, textExecutionError(e)
 			}
-			if err := agent.AuthorizeLockedAgentDraft(facts); err != nil {
-				return err
+			if control.CancelRequested || control.ExecutionDeadlineAt <= time.Now().UnixMilli() {
+				return task, agenttypes.NewError(agenttypes.InvalidState, nil)
 			}
+			var query string
+			err = withKnowledge(func(tx *gorm.DB, facts *model.AgentWorkspaceWriteFacts) error {
+				var e error
+				query, snapshot, e = agentKnowledgeCandidates(tx, facts, config.KnowledgeBaseIDs, run.InputJSON)
+				return e
+			})
+			if err != nil {
+				return task, textExecutionError(err)
+			}
+			retrievalCtx, cancel := context.WithDeadline(ctx, time.UnixMilli(control.ExecutionDeadlineAt))
+			ranked = knowledge.Retrieve(retrievalCtx, db, run.WorkspaceID, query, snapshot, 4, 6000)
+			cancel()
+		}
+		err = withKnowledge(func(tx *gorm.DB, facts *model.AgentWorkspaceWriteFacts) error {
 			var e error
 			task, e = model.StartAgentTextExecution(tx, lease)
 			if e != nil {
@@ -78,7 +109,16 @@ func (repo *ExecutionRepository) Start(ctx context.Context, lease agenttypes.Age
 			if task.ConfigHash != version.ConfigHash || task.ConfigJSON != version.ConfigJSON || task.InputJSON != run.InputJSON {
 				return agenttypes.NewError(agenttypes.InvalidState, nil)
 			}
-			task.KnowledgeJSON, e = retrieveAgentKnowledge(tx, facts, config.KnowledgeBaseIDs, task.InputJSON)
+			if !hybrid {
+				task.KnowledgeJSON, e = retrieveAgentKnowledge(tx, facts, config.KnowledgeBaseIDs, task.InputJSON)
+				return e
+			}
+			query, current, e := agentKnowledgeCandidates(tx, facts, config.KnowledgeBaseIDs, task.InputJSON)
+			if e != nil {
+				return e
+			}
+			result := knowledge.CurrentRetrieval(ranked, query, snapshot, current, 4, 6000)
+			task.KnowledgeJSON, e = knowledge.EncodeRunRetrieval(result)
 			return e
 		})
 	}
@@ -128,17 +168,25 @@ func textExecutionError(err error) error {
 // retrieveAgentKnowledge reads only explicitly bound bases in the current locked
 // workspace. The bounded JSON is transient and never written to run logs.
 func retrieveAgentKnowledge(tx *gorm.DB, facts *model.AgentWorkspaceWriteFacts, refs []string, input string) (string, error) {
+	query, candidates, err := agentKnowledgeCandidates(tx, facts, refs, input)
+	if err != nil {
+		return "", err
+	}
+	return knowledge.EncodeRunRetrieval(knowledge.Rank(query, candidates, 4, 6000))
+}
+
+func agentKnowledgeCandidates(tx *gorm.DB, facts *model.AgentWorkspaceWriteFacts, refs []string, input string) (string, []agenttypes.KnowledgeChunk, error) {
 	ids := make([]int64, 0, len(refs))
 	for _, ref := range refs {
 		n, err := strconv.ParseInt(ref, 10, 64)
 		if err != nil {
-			return "", agenttypes.NewError(agenttypes.InvalidArgument, nil)
+			return "", nil, agenttypes.NewError(agenttypes.InvalidArgument, nil)
 		}
 		ids = append(ids, n)
 	}
 	fields, err := common.UnmarshalJSONObjectStrict([]byte(input))
 	if err != nil {
-		return "", agenttypes.NewError(agenttypes.InvalidArgument, nil)
+		return "", nil, agenttypes.NewError(agenttypes.InvalidArgument, nil)
 	}
 	query := ""
 	for _, key := range []string{"text", "query", "question", "request", "input"} {
@@ -148,7 +196,7 @@ func retrieveAgentKnowledge(tx *gorm.DB, facts *model.AgentWorkspaceWriteFacts, 
 		query = ""
 	}
 	if query == "" {
-		return "", agenttypes.NewInvalidArgument("input", "Knowledge retrieval requires a text question")
+		return "", nil, agenttypes.NewInvalidArgument("input", "Knowledge retrieval requires a text question")
 	}
 	// Workflow's default form prefixes the question before its node instructions.
 	if first, _, found := strings.Cut(query, "\n\nTask for this Agent:\n"); found {
@@ -161,21 +209,5 @@ func retrieveAgentKnowledge(tx *gorm.DB, facts *model.AgentWorkspaceWriteFacts, 
 		}
 	}
 	candidates, err := model.ListAgentKnowledgeCandidates(tx, model.AgentScope{WorkspaceID: facts.Workspace.ID, TeamID: facts.TeamID}, ids)
-	if err != nil {
-		return "", err
-	}
-	result := knowledge.Rank(query, candidates, 4, 6000)
-	for {
-		wire, err := common.Marshal(result)
-		if err != nil {
-			return "", err
-		}
-		if len(wire) <= 8000 {
-			return string(wire), nil
-		}
-		if len(result.Hits) == 0 {
-			return "", agenttypes.NewError(agenttypes.PayloadTooLarge, nil)
-		}
-		result.Hits = result.Hits[:len(result.Hits)-1]
-	}
+	return query, candidates, err
 }

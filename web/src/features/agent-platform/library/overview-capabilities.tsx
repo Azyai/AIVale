@@ -1,16 +1,24 @@
 import { Link } from '@tanstack/react-router'
-import { ArrowRight, BookOpen, Check, Plug, Wrench } from 'lucide-react'
+import {
+  ArrowRight,
+  Check,
+  FileCheck2,
+  FileInput,
+  Workflow,
+  type LucideIcon,
+} from 'lucide-react'
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 
+import { resourceLabels } from './catalog'
+import { resourcePresentation } from './presentation'
+import { ResourceIcon } from './resource-icon'
+
 const capabilities = [
   {
     kind: 'skill',
-    title: 'Skills',
-    role: 'Reusable methods',
-    icon: BookOpen,
-    color: 'text-blue-700 dark:text-blue-300',
     ground: 'bg-blue-50/70 dark:bg-blue-950/25',
     headline: 'Give your Agent a reusable way to work.',
     description:
@@ -32,10 +40,6 @@ const capabilities = [
   },
   {
     kind: 'tool',
-    title: 'Tools',
-    role: 'Precise operations',
-    icon: Wrench,
-    color: 'text-amber-800 dark:text-amber-300',
     ground: 'bg-amber-50/70 dark:bg-amber-950/20',
     headline: 'Make repeatable operations explicit and reliable.',
     description:
@@ -56,10 +60,6 @@ const capabilities = [
   },
   {
     kind: 'mcp',
-    title: 'MCP',
-    role: 'Service connections',
-    icon: Plug,
-    color: 'text-emerald-800 dark:text-emerald-300',
     ground: 'bg-emerald-50/70 dark:bg-emerald-950/20',
     headline: 'Prepare an authorized connection to an external service.',
     description:
@@ -87,7 +87,7 @@ export function ResourceCapabilities() {
     <section
       id='resource-categories'
       aria-labelledby='resource-categories-heading'
-      className='scroll-mt-28 border-t pt-10 pb-12 sm:pt-12 sm:pb-16'
+      className='scroll-mt-28 pt-11 pb-12 sm:pt-16 sm:pb-18'
     >
       <h2
         id='resource-categories-heading'
@@ -100,33 +100,31 @@ export function ResourceCapabilities() {
           'Skills define how to approach a task. Tools perform specific operations. MCP prepares connections to external services. Explore their capabilities and choose what your task needs.'
         )}
       </p>
-      <Tabs defaultValue='skill' className='mt-8 gap-0 [overflow-anchor:none]'>
+      <Tabs defaultValue='skill' className='mt-7 gap-0 [overflow-anchor:none]'>
         <TabsList
           aria-label={t('Explore resource types')}
           variant='line'
-          className='grid w-full grid-cols-3 gap-2 border-b p-0 group-data-horizontal/tabs:h-auto'
+          className='grid w-full grid-cols-3 gap-1 border-b p-0 group-data-horizontal/tabs:h-auto sm:gap-3'
         >
-          {capabilities.map((capability) => {
-            const Icon = capability.icon
-            return (
-              <TabsTrigger
-                key={capability.kind}
-                value={capability.kind}
-                className='data-active:bg-muted/30 min-h-24 flex-col gap-1.5 rounded-none px-2 py-4 after:bottom-0'
-              >
-                <span className='flex items-center gap-2 text-lg font-semibold'>
-                  <Icon
-                    className={`size-5 ${capability.color}`}
-                    aria-hidden='true'
-                  />
-                  {capability.title}
+          {capabilities.map((capability) => (
+            <TabsTrigger
+              key={capability.kind}
+              value={capability.kind}
+              className='group-data-[variant=line]/tabs-list:data-active:bg-muted/50 min-h-18 min-w-0 gap-2 rounded-none px-2 py-3 after:bottom-0 motion-reduce:transition-none sm:justify-start sm:px-4'
+            >
+              <span className='hidden sm:block'>
+                <ResourceIcon kind={capability.kind} />
+              </span>
+              <span className='min-w-0 text-start'>
+                <span className='block font-semibold sm:text-base'>
+                  {t(resourceLabels[capability.kind])}
                 </span>
-                <span className='text-muted-foreground text-xs font-normal sm:text-sm'>
-                  {t(capability.role)}
+                <span className='text-muted-foreground mt-0.5 hidden text-xs font-normal whitespace-normal sm:block'>
+                  {t(resourcePresentation[capability.kind].role)}
                 </span>
-              </TabsTrigger>
-            )
-          })}
+              </span>
+            </TabsTrigger>
+          ))}
         </TabsList>
         {capabilities.map((capability) => (
           <TabsContent
@@ -134,7 +132,7 @@ export function ResourceCapabilities() {
             value={capability.kind}
             className='pt-8 sm:pt-10'
           >
-            <div className='grid gap-8 lg:grid-cols-[1.1fr_1fr] lg:gap-12'>
+            <div className='grid items-start gap-7 lg:grid-cols-[1.1fr_1fr] lg:gap-12'>
               <div>
                 <h3 className='text-2xl leading-snug font-semibold tracking-tight text-balance'>
                   {t(capability.headline)}
@@ -146,7 +144,7 @@ export function ResourceCapabilities() {
                   {capability.uses.map((use) => (
                     <li key={use} className='flex gap-3 leading-relaxed'>
                       <Check
-                        className={`mt-0.5 size-4 shrink-0 ${capability.color}`}
+                        className={`mt-0.5 size-4 shrink-0 ${resourcePresentation[capability.kind].color}`}
                         aria-hidden='true'
                       />
                       <span>{t(use)}</span>
@@ -164,54 +162,39 @@ export function ResourceCapabilities() {
                   params={{ kind: capability.kind }}
                   className='focus-visible:ring-ring mt-6 inline-flex min-h-11 items-center gap-3 rounded-sm font-semibold underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:outline-none'
                 >
-                  {t('Browse {{category}}', { category: capability.title })}
+                  {t('Browse {{category}}', {
+                    category: t(resourceLabels[capability.kind]),
+                  })}
                   <ArrowRight className='size-4' aria-hidden='true' />
                 </Link>
               </div>
-              <div className={`rounded-xl p-6 sm:p-8 ${capability.ground}`}>
-                <h4 className='text-base font-semibold'>
+              <div
+                className={`rounded-xl border p-5 sm:p-7 ${capability.ground}`}
+              >
+                <h4 className='text-base leading-snug font-semibold'>
                   {t(capability.scenario)}
                 </h4>
                 <p className='text-muted-foreground mt-2 text-xs leading-relaxed'>
                   {t('Usage illustration')}
                 </p>
-                <dl className='mt-6 space-y-5'>
-                  <div>
-                    <dt className='text-muted-foreground text-xs font-medium'>
-                      {t('Input')}
-                    </dt>
-                    <dd className='mt-2 leading-relaxed'>
-                      {capability.kind === 'tool' ? (
-                        <pre className='font-mono text-sm'>
-                          {capability.input}
-                        </pre>
-                      ) : (
-                        t(capability.input)
-                      )}
-                    </dd>
-                  </div>
-                  <div className='border-y border-current/10 py-5'>
-                    <dt className='text-muted-foreground text-xs font-medium'>
-                      {t('How it works')}
-                    </dt>
-                    <dd className='mt-2 leading-loose'>
-                      {t(capability.action)}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className='text-muted-foreground text-xs font-medium'>
-                      {t('Output')}
-                    </dt>
-                    <dd className='mt-2 leading-relaxed font-medium'>
-                      {capability.kind === 'tool' ? (
-                        <pre className='font-mono text-sm'>
-                          {capability.output}
-                        </pre>
-                      ) : (
-                        t(capability.output)
-                      )}
-                    </dd>
-                  </div>
+                <dl className='resource-usage-flow mt-5'>
+                  <ResourceUsageStep icon={FileInput} label={t('Input')}>
+                    {capability.kind === 'tool' ? (
+                      <pre>{capability.input}</pre>
+                    ) : (
+                      t(capability.input)
+                    )}
+                  </ResourceUsageStep>
+                  <ResourceUsageStep icon={Workflow} label={t('How it works')}>
+                    {t(capability.action)}
+                  </ResourceUsageStep>
+                  <ResourceUsageStep icon={FileCheck2} label={t('Output')}>
+                    {capability.kind === 'tool' ? (
+                      <pre>{capability.output}</pre>
+                    ) : (
+                      t(capability.output)
+                    )}
+                  </ResourceUsageStep>
                 </dl>
                 <div className='mt-7 border-t border-current/10 pt-5'>
                   <p className='text-muted-foreground text-xs'>
@@ -227,5 +210,22 @@ export function ResourceCapabilities() {
         ))}
       </Tabs>
     </section>
+  )
+}
+
+function ResourceUsageStep(props: {
+  icon: LucideIcon
+  label: string
+  children: ReactNode
+}) {
+  const Icon = props.icon
+  return (
+    <div className='resource-usage-step'>
+      <dt className='text-muted-foreground flex items-center gap-2 text-xs font-medium'>
+        <Icon size={16} aria-hidden='true' />
+        {props.label}
+      </dt>
+      <dd className='mt-1.5 ps-6 leading-relaxed'>{props.children}</dd>
+    </div>
   )
 }

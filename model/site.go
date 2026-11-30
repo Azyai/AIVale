@@ -450,12 +450,13 @@ func CreateSite(actorID, actorSiteID int, input SiteCreateInput) (*Site, error) 
 }
 
 type SiteUpdateInput struct {
-	ExpectedRevision int64      `json:"expected_revision"`
-	Name             *string    `json:"name,omitempty"`
-	Domain           *string    `json:"domain,omitempty"`
-	Status           *string    `json:"status,omitempty"`
-	Brand            *SiteBrand `json:"brand,omitempty"`
-	Images           map[string][]byte `json:"-"` // trusted decoder output only; never bound from JSON
+	ExpectedRevision  int64             `json:"expected_revision"`
+	Name              *string           `json:"name,omitempty"`
+	Domain            *string           `json:"domain,omitempty"`
+	Status            *string           `json:"status,omitempty"`
+	Brand             *SiteBrand        `json:"brand,omitempty"`
+	Images            map[string][]byte `json:"-"` // trusted decoder output only; never bound from JSON
+	PageVisibilitySet bool              `json:"-"` // includes an explicit null in the decoded brand
 }
 
 func UpdateSite(actorID, actorSiteID, siteID int, input SiteUpdateInput) (*Site, error) {
@@ -496,7 +497,8 @@ func UpdateSite(actorID, actorSiteID, siteID int, input SiteUpdateInput) (*Site,
 		}
 		platform := actorSiteID == 0 && actor.SiteID == 0 && actor.Role == common.RoleRootUser
 		manager := actorSiteID == site.ID && actor.SiteID == site.ID && actor.Id == site.AdminUserID && actor.Role == common.RoleAdminUser && site.Status == SiteStatusEnabled
-		if actor.Status != common.UserStatusEnabled || (!platform && !manager) || (!platform && (input.Name != nil || input.Domain != nil || input.Status != nil)) {
+		editsPageVisibility := input.PageVisibilitySet || input.Brand != nil && input.Brand.PageVisibility != nil
+		if actor.Status != common.UserStatusEnabled || (!platform && !manager) || (!platform && (input.Name != nil || input.Domain != nil || input.Status != nil || editsPageVisibility)) {
 			return ErrSiteForbidden
 		}
 		if site.Revision != input.ExpectedRevision || site.Revision >= siteMaxRevision {
@@ -532,6 +534,9 @@ func UpdateSite(actorID, actorSiteID, siteID int, input SiteUpdateInput) (*Site,
 			brand := before.Brand
 			if input.Brand != nil {
 				brand = *input.Brand
+				if !editsPageVisibility {
+					brand.PageVisibility = before.Brand.PageVisibility
+				}
 				if err := validateSiteBrandReferences(before.Brand, brand); err != nil {
 					return err
 				}

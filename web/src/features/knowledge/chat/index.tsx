@@ -1,3 +1,21 @@
+import { ArrowUp, BookOpen, ChevronRight, FileText, Square } from 'lucide-react'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { useTranslation } from 'react-i18next'
+
+import {
+  Conversation,
+  ConversationContent,
+  ConversationEmptyState,
+  ConversationScrollButton,
+} from '@/components/ai-elements/conversation'
+import { Message, MessageContent } from '@/components/ai-elements/message'
+import { CopyButton } from '@/components/copy-button'
+import { Button } from '@/components/ui/button'
+import { Field, FieldLabel } from '@/components/ui/field'
+import { Markdown } from '@/components/ui/markdown'
+import { Textarea } from '@/components/ui/textarea'
+import { AgentModelField } from '@/features/agent-platform/agents/components/model-field'
+import { useWorkspaceWriteAttempt } from '@/features/agent-platform/hooks/use-workspace-write-attempt'
 /*
 Copyright (C) 2023-2026 QuantumNous
 
@@ -17,32 +35,6 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { randomUUID } from '@/lib/random-id'
-import {
-  ArrowUp,
-  BookOpen,
-  ChevronRight,
-  FileText,
-  ListChecks,
-  MessageSquare,
-  Square,
-} from 'lucide-react'
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
-import { useTranslation } from 'react-i18next'
-
-import {
-  Conversation,
-  ConversationContent,
-  ConversationEmptyState,
-  ConversationScrollButton,
-} from '@/components/ai-elements/conversation'
-import { Message, MessageContent } from '@/components/ai-elements/message'
-import { CopyButton } from '@/components/copy-button'
-import { Button } from '@/components/ui/button'
-import { Field, FieldLabel } from '@/components/ui/field'
-import { Markdown } from '@/components/ui/markdown'
-import { Textarea } from '@/components/ui/textarea'
-import { AgentModelField } from '@/features/agent-platform/agents/components/model-field'
-import { useWorkspaceWriteAttempt } from '@/features/agent-platform/hooks/use-workspace-write-attempt'
 
 import { listKnowledgeDocuments, searchKnowledge } from '../api'
 import { knowledgeErrorMessage } from '../error-message'
@@ -66,6 +58,7 @@ type ChatTurn = {
   question: string
   model: string
   plan?: KnowledgeChatPlan
+  retrievalDegraded?: boolean
   answer: string
   state: 'retrieving' | 'streaming' | 'empty' | 'finished' | 'stopped' | 'error'
   error?: string
@@ -122,7 +115,8 @@ function KnowledgeConversation(props: KnowledgeChatProps) {
         turn.id === turnId ? { ...turn, ...changes } : turn
       )
     )
-  const maySend = authorized.current && !!model
+  const hasSources = props.base.chunk_count > 0
+  const maySend = authorized.current && hasSources && !!model
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (active.current || busy || !maySend || !input.trim()) return
@@ -167,11 +161,18 @@ function KnowledgeConversation(props: KnowledgeChatProps) {
         return
       }
       if (!result.hits.length) {
-        patch(turnId, { state: 'empty' })
+        patch(turnId, {
+          state: 'empty',
+          retrievalDegraded: result.retrieval_degraded,
+        })
         return
       }
       const plan = prepareKnowledgeChat(question, query, result.hits, history)
-      patch(turnId, { plan, state: 'streaming' })
+      patch(turnId, {
+        plan,
+        state: 'streaming',
+        retrievalDegraded: result.retrieval_degraded,
+      })
       submitted = true
       const answer = await streamKnowledgeAnswer({
         workspaceId: props.scope.workspaceId,
@@ -205,14 +206,14 @@ function KnowledgeConversation(props: KnowledgeChatProps) {
         message =
           'The retrieved sources exceed the input limit. Use smaller document chunks before asking again.'
       }
-      if (
-        error instanceof KnowledgeAnswerError &&
-        error.status === 403 &&
-        !error.accessDenied
-      ) {
-        message = error.insufficientBalance
-          ? 'Your personal wallet balance is insufficient. Top up your wallet and try again.'
-          : 'Your account cannot use the selected model. Choose another model or check your account permissions.'
+      if (error instanceof KnowledgeAnswerError && !error.accessDenied) {
+        if (error.insufficientBalance) {
+          message =
+            'Your personal wallet balance is insufficient. Top up your wallet and try again.'
+        } else if (error.status === 403) {
+          message =
+            'Your account cannot use the selected model. Choose another model or check your account permissions.'
+        }
       }
       patch(turnId, { state: 'error', error: message })
     } finally {
@@ -248,21 +249,18 @@ function KnowledgeConversation(props: KnowledgeChatProps) {
               className='knowledge-chat-empty'
               icon={<BookOpen aria-hidden='true' className='size-8' />}
               title={t('Find answers in your documents')}
-              description={t(
-                'Explore the key points, break down requirements, and follow every answer back to its sources.'
-              )}
             >
               <div className='knowledge-chat-emblem'>
                 <BookOpen aria-hidden='true' />
               </div>
               <h2>{t('Find answers in your documents')}</h2>
-              <p>
-                {t(
-                  'Explore the key points, break down requirements, and follow every answer back to its sources.'
-                )}
-              </p>
-              {props.base.document_count > 0 ? (
+              {hasSources ? (
                 <>
+                  <p>
+                    {t(
+                      'Use a term or section heading from your documents to find relevant passages.'
+                    )}
+                  </p>
                   <div className='knowledge-chat-document-preview'>
                     {documents.data && props.scope.enabled && (
                       <ul aria-label={t('Source documents')}>
@@ -285,52 +283,11 @@ function KnowledgeConversation(props: KnowledgeChatProps) {
                       <ChevronRight aria-hidden='true' />
                     </Button>
                   </div>
-                  <div
-                    className='knowledge-chat-suggestions'
-                    aria-label={t('Suggested questions')}
-                  >
-                    {[
-                      {
-                        icon: FileText,
-                        label: 'Summarize key points',
-                        prompt:
-                          'Summarize the main points in these documents and cite the relevant sources.',
-                      },
-                      {
-                        icon: ListChecks,
-                        label: 'Break down requirements',
-                        prompt:
-                          'Break down the requirements in these documents into features, and list the source for each feature.',
-                      },
-                      {
-                        icon: MessageSquare,
-                        label: 'Create a Q&A outline',
-                        prompt:
-                          'Organize the key questions and answers from these documents, with supporting sources.',
-                      },
-                    ].map((suggestion) => (
-                      <Button
-                        key={suggestion.label}
-                        type='button'
-                        variant='outline'
-                        disabled={!props.scope.enabled}
-                        onClick={() => {
-                          setInput(t(suggestion.prompt))
-                          setValidation('')
-                          questionRef.current?.focus()
-                        }}
-                      >
-                        <suggestion.icon aria-hidden='true' />
-                        <span>{t(suggestion.label)}</span>
-                        <ChevronRight aria-hidden='true' />
-                      </Button>
-                    ))}
-                  </div>
                 </>
               ) : (
                 <Button
-                  variant='outline'
                   type='button'
+                  className='mt-5'
                   disabled={!props.scope.enabled}
                   onClick={props.onManageSources}
                 >
@@ -365,6 +322,13 @@ function KnowledgeConversation(props: KnowledgeChatProps) {
                       )}
                     </p>
                   )}
+                  {turn.retrievalDegraded && (
+                    <p className='knowledge-chat-notice'>
+                      {t(
+                        'Semantic retrieval is temporarily unavailable. Showing keyword results.'
+                      )}
+                    </p>
+                  )}
                   {!!turn.plan?.omittedHistory && (
                     <p className='knowledge-chat-notice'>
                       {t(
@@ -396,6 +360,33 @@ function KnowledgeConversation(props: KnowledgeChatProps) {
                     <p role='alert' className='text-destructive'>
                       {t(turn.error)}
                     </p>
+                  )}
+                  {(turn.state === 'empty' || turn.state === 'error') && (
+                    <div className='mt-3 flex flex-wrap gap-2'>
+                      <Button
+                        type='button'
+                        size='sm'
+                        variant='outline'
+                        disabled={busy || !hasSources || !!input.trim()}
+                        onClick={() => {
+                          setInput(turn.question)
+                          setValidation('')
+                          questionRef.current?.focus()
+                        }}
+                      >
+                        {t('Edit question')}
+                      </Button>
+                      {turn.state === 'empty' && (
+                        <Button
+                          type='button'
+                          size='sm'
+                          variant='ghost'
+                          onClick={props.onManageSources}
+                        >
+                          {t('Manage sources')}
+                        </Button>
+                      )}
+                    </div>
                   )}
                   {turn.plan && (
                     <KnowledgeChatSources sources={turn.plan.sources} />
@@ -438,9 +429,14 @@ function KnowledgeConversation(props: KnowledgeChatProps) {
               setInput(event.target.value)
               setValidation('')
             }}
-            disabled={busy || !props.scope.enabled}
+            disabled={busy || !props.scope.enabled || !hasSources}
             placeholder={t('Ask a question, then follow up on the answer...')}
             aria-invalid={!!validation}
+            aria-describedby={
+              props.scope.enabled && (!hasSources || !model)
+                ? `${id}-readiness`
+                : undefined
+            }
             rows={2}
             onKeyDown={(event) => {
               if (
@@ -457,6 +453,17 @@ function KnowledgeConversation(props: KnowledgeChatProps) {
           />
         </Field>
         {validation && <p role='alert'>{t(validation)}</p>}
+        {props.scope.enabled && (!hasSources || !model) && (
+          <p
+            id={`${id}-readiness`}
+            className='knowledge-hint px-2'
+            role='status'
+          >
+            {hasSources
+              ? t('Choose a model to send your question.')
+              : t('Import a source document to start asking questions.')}
+          </p>
+        )}
         <div className='knowledge-chat-composer-actions'>
           <div className='knowledge-chat-model-field'>
             <AgentModelField
@@ -465,8 +472,8 @@ function KnowledgeConversation(props: KnowledgeChatProps) {
               workspaceId={props.scope.workspaceId}
               session={props.scope.session}
               value={model}
-              verified={props.scope.enabled}
-              disabled={busy || !props.scope.enabled}
+              verified={props.scope.enabled && hasSources}
+              disabled={busy || !props.scope.enabled || !hasSources}
               invalid={false}
               onChange={setModel}
               onAccessLost={props.scope.onDenied}
@@ -482,6 +489,11 @@ function KnowledgeConversation(props: KnowledgeChatProps) {
               type='submit'
               className='knowledge-chat-send'
               aria-label={t('Send question')}
+              aria-describedby={
+                props.scope.enabled && (!hasSources || !model)
+                  ? `${id}-readiness`
+                  : undefined
+              }
               disabled={!maySend || !input.trim()}
             >
               <ArrowUp aria-hidden='true' className='size-5' />

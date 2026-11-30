@@ -4,11 +4,13 @@ import (
 	"context"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/service/agent"
 	knowledge "github.com/QuantumNous/new-api/service/agentknowledge/application"
+	"github.com/QuantumNous/new-api/service/agentknowledge/retrieval"
 	agenttypes "github.com/QuantumNous/new-api/types/agent"
 	"gorm.io/gorm"
 )
@@ -16,41 +18,88 @@ import (
 // Retrieval runs once under the workflow's workspace lock. Its bounded result
 // is persisted in the node journal: refreshing history never queries newer
 // documents, and downstream Agents receive the exact same source snapshot.
-func retrieveKnowledge(ctx context.Context, tx *gorm.DB, root *model.AgentWorkflowRun, node agenttypes.WorkflowNode, query string) (string, error) {
+type workflowSearch struct {
+	nodeID      string
+	workspaceID int64
+	query       string
+	topK        int
+	candidates  []agenttypes.KnowledgeChunk
+	result      agenttypes.KnowledgeSearchResult
+}
+
+type workflowSearchPass struct {
+	pending  []workflowSearch
+	results  map[string]workflowSearch
+	deadline int64
+}
+
+func (pass *workflowSearchPass) rank(ctx context.Context, db *gorm.DB) {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	pass.results = make(map[string]workflowSearch, len(pass.pending))
+	for _, item := range pass.pending {
+		item.result = knowledge.Retrieve(ctx, db, item.workspaceID, item.query, item.candidates, item.topK, 6000)
+		pass.results[item.nodeID] = item
+	}
+}
+
+// A hybrid pass snapshots authorized rows under the existing workspace lock,
+// ranks outside SQL, then revalidates on the next pass before saving the journal.
+func retrieveKnowledge(ctx context.Context, tx *gorm.DB, root *model.AgentWorkflowRun, node agenttypes.WorkflowNode, query string, pass *workflowSearchPass) (wire string, deferred bool, err error) {
 	if err := ctx.Err(); err != nil {
-		return "", err
+		return "", false, err
 	}
 	if strings.TrimSpace(query) == "" || len(query) > 32768 {
-		return "", agenttypes.NewInvalidArgument("input", "Knowledge retrieval needs a query up to 32 KiB")
+		return "", false, agenttypes.NewInvalidArgument("input", "Knowledge retrieval needs a query up to 32 KiB")
 	}
 	id, err := strconv.ParseInt(node.KnowledgeBaseID, 10, 64)
 	if err != nil || id < 1 {
-		return "", agenttypes.NewInvalidArgument("knowledge_base_id", "Choose a knowledge base in this workspace")
+		return "", false, agenttypes.NewInvalidArgument("knowledge_base_id", "Choose a knowledge base in this workspace")
 	}
 	candidates, err := model.ListAgentKnowledgeCandidates(tx, model.AgentScope{WorkspaceID: root.WorkspaceID, TeamID: root.TeamID}, []int64{id})
 	if err != nil {
-		return "", model.AgentWorkflowError(err)
+		return "", false, model.AgentWorkflowError(err)
 	}
 	topK := node.KnowledgeTopK
 	if topK == 0 {
 		topK = 4
 	}
-	result := knowledge.Rank(query, candidates, topK, 6000)
-	// Fit complete citations rather than silently truncating a source. The
-	// shared workflow state journal reserves the remaining bytes for status.
-	for {
-		wire, err := common.Marshal(result)
-		if err != nil {
-			return "", err
+	var result agenttypes.KnowledgeSearchResult
+	if pass == nil {
+		result = knowledge.Rank(query, candidates, topK, 6000)
+	} else {
+		item, ready := pass.results[node.ID]
+		if !ready || item.query != query {
+			if pass.results == nil {
+				pass.pending = append(pass.pending, workflowSearch{
+					nodeID: node.ID, workspaceID: root.WorkspaceID, query: query, topK: topK, candidates: candidates,
+				})
+				pass.deadline = root.DeadlineAt
+			}
+			return "", true, nil
 		}
-		if len(wire) <= 8000 {
-			return string(wire), nil
-		}
-		if len(result.Hits) == 0 {
-			return "", agenttypes.NewError(agenttypes.PayloadTooLarge, nil)
-		}
-		result.Hits = result.Hits[:len(result.Hits)-1]
+		result = knowledge.CurrentRetrieval(item.result, query, item.candidates, candidates, topK, 6000)
 	}
+	wire, err = knowledge.EncodeRunRetrieval(result)
+	return wire, false, err
+}
+
+func advance(ctx context.Context, db *gorm.DB, id int64, failure string) ([]plannedChild, error) {
+	if failure != "" || !retrieval.Enabled() {
+		return advanceWorkflow(ctx, db, id, failure, nil)
+	}
+	var pass workflowSearchPass
+	children, err := advanceWorkflow(ctx, db, id, "", &pass)
+	if err != nil || len(pass.pending) == 0 {
+		return children, err
+	}
+	rankedCtx, cancel := context.WithDeadline(ctx, time.UnixMilli(pass.deadline))
+	pass.rank(rankedCtx, db)
+	cancel()
+	if pass.deadline <= time.Now().UnixMilli() {
+		return advanceWorkflow(ctx, db, id, string(agenttypes.StepTimeout), nil)
+	}
+	return advanceWorkflow(ctx, db, id, "", &pass)
 }
 
 // Knowledge reads lock live authorization in the standard user/session/team/

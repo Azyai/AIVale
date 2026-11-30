@@ -121,6 +121,7 @@ export function WorkflowEditorDialog(props: {
                   canPublish={
                     writable && context.canPublish && context.verified
                   }
+                  workerEnabled={context.workerEnabled}
                   onDirty={setDirty}
                   onSaved={(id) => {
                     if (!selected) setSavedDraftId(id)

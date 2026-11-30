@@ -1,315 +1,146 @@
-import { Link } from '@tanstack/react-router'
-import { ArrowLeft, ArrowRight, Cpu, Layers3 } from 'lucide-react'
-import { useState } from 'react'
+import { getRouteApi } from '@tanstack/react-router'
+import { ArrowDown, ArrowRight } from 'lucide-react'
+import { useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { Dialog } from '@/components/dialog'
-import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
+import { buttonVariants } from '@/components/ui/button'
 import { PRODUCTS } from '@/features/platform-catalog'
+import { cn } from '@/lib/utils'
 
+import acceleratorImage from './compute-accelerator.webp'
+import { ComputeMarketCatalog } from './compute-market-catalog'
+import {
+  COMPUTE_ACCELERATORS,
+  COMPUTE_STEPS,
+  type ComputeAccelerator,
+} from './compute-market-data'
+import { ComputeMarketWizard } from './compute-market-wizard'
+import { ComputeSelectionGuide } from './compute-selection-guide'
 import { ProductPortal } from './product-portal'
 
-type Category = 'all' | '910b' | '910c' | '950' | 'nvidia'
-type Resource = {
-  id: string
-  model: string
-  count: string
-  category: Exclude<Category, 'all'>
-  useKey: string
-}
+import './market-layout.css'
 
-const RESOURCES: Resource[] = [
-  {
-    id: 'b1',
-    model: 'Huawei Ascend 910B',
-    count: '1',
-    category: '910b',
-    useKey: 'Development and experimentation',
-  },
-  {
-    id: 'b2',
-    model: 'Huawei Ascend 910B',
-    count: '2',
-    category: '910b',
-    useKey: 'Model fine-tuning',
-  },
-  {
-    id: 'b3',
-    model: 'Huawei Ascend 910B',
-    count: '4',
-    category: '910b',
-    useKey: 'Model training',
-  },
-  {
-    id: 'b4',
-    model: 'Huawei Ascend 910B',
-    count: '8',
-    category: '910b',
-    useKey: 'Distributed training',
-  },
-  {
-    id: 'b5',
-    model: 'Huawei Ascend 910B',
-    count: '16',
-    category: '910b',
-    useKey: 'Large-scale workloads',
-  },
-  {
-    id: 'c1',
-    model: 'Huawei Ascend 910C',
-    count: '1',
-    category: '910c',
-    useKey: 'Development and experimentation',
-  },
-  {
-    id: 'c2',
-    model: 'Huawei Ascend 910C',
-    count: '4',
-    category: '910c',
-    useKey: 'Model fine-tuning',
-  },
-  {
-    id: 'c3',
-    model: 'Huawei Ascend 910C',
-    count: '8',
-    category: '910c',
-    useKey: 'Distributed training',
-  },
-  {
-    id: 'c4',
-    model: 'Huawei Ascend 910C',
-    count: '16',
-    category: '910c',
-    useKey: 'Large-scale workloads',
-  },
-  {
-    id: 'a1',
-    model: 'Huawei Ascend 950',
-    count: '1',
-    category: '950',
-    useKey: 'Development and experimentation',
-  },
-  {
-    id: 'a2',
-    model: 'Huawei Ascend 950',
-    count: '4',
-    category: '950',
-    useKey: 'Model training',
-  },
-  {
-    id: 'a3',
-    model: 'Huawei Ascend 950',
-    count: '8',
-    category: '950',
-    useKey: 'Distributed training',
-  },
-  {
-    id: 'n1',
-    model: 'NVIDIA RTX 3090',
-    count: '1',
-    category: 'nvidia',
-    useKey: 'Development and experimentation',
-  },
-  {
-    id: 'n2',
-    model: 'NVIDIA RTX 5060',
-    count: '1',
-    category: 'nvidia',
-    useKey: 'Development and experimentation',
-  },
-  {
-    id: 'n3',
-    model: 'NVIDIA A6000',
-    count: '1',
-    category: 'nvidia',
-    useKey: 'Model fine-tuning',
-  },
-  {
-    id: 'n4',
-    model: 'NVIDIA A6000 Pro',
-    count: '1',
-    category: 'nvidia',
-    useKey: 'Model training',
-  },
-]
+const compute = PRODUCTS.find((product) => product.id === 'compute')
+const marketRoute = getRouteApi('/compute-market/')
 
 export function ComputeMarket() {
   const { t } = useTranslation()
-  const [category, setCategory] = useState<Category>('all')
-  const compute = PRODUCTS.find((product) => product.id === 'compute')
-  const resources = RESOURCES.filter(
-    (resource) => category === 'all' || resource.category === category
+  const search = marketRoute.useSearch()
+  const navigate = marketRoute.useNavigate()
+  const accelerator = COMPUTE_ACCELERATORS.find(
+    (item) => item.id === search.accelerator
   )
-  const filters: { value: Category; label: string }[] = [
-    { value: 'all', label: t('All resources') },
-    { value: '910b', label: t('Huawei Ascend 910B') },
-    { value: '910c', label: t('Huawei Ascend 910C') },
-    { value: '950', label: t('Huawei Ascend 950') },
-    { value: 'nvidia', label: 'NVIDIA' },
-  ]
+  const heading = useRef<HTMLHeadingElement>(null)
+
+  function openSpecification(item: ComputeAccelerator) {
+    void navigate({ search: { accelerator: item.id } })
+  }
+
+  async function returnToMarket() {
+    await navigate({ search: { accelerator: undefined }, replace: true })
+    requestAnimationFrame(() => heading.current?.focus())
+  }
 
   return (
     <ProductPortal product={compute} fullBleed noWash>
-      <header className='bg-slate-950 px-5 pt-28 pb-12 text-white sm:px-8 sm:pt-36 sm:pb-16 lg:px-12'>
-        <div className='mx-auto max-w-7xl'>
-          <Link
-            to='/products/$productId'
-            params={{ productId: 'compute' }}
-            className='inline-flex items-center gap-2 text-sm text-cyan-200 hover:text-white'
-          >
-            <ArrowLeft aria-hidden='true' className='size-4' />{' '}
-            {t('Back to compute platform')}
-          </Link>
-          <div className='mt-8 grid gap-8 md:grid-cols-[1fr_auto] md:items-end'>
-            <div className='max-w-2xl'>
-              <p className='text-xs font-semibold tracking-[0.18em] text-cyan-300 uppercase'>
-                COMPUTE MARKET
-              </p>
-              <h1 className='mt-3 text-4xl font-semibold tracking-tight sm:text-5xl'>
-                {t('Compute market')}
-              </h1>
-              <p className='mt-5 leading-relaxed text-slate-300'>
-                {t(
-                  'Explore sample accelerator configurations for AI training, inference, and development.'
-                )}
-              </p>
-            </div>
-            <div className='rounded-2xl border border-cyan-300/20 bg-white/5 px-6 py-5'>
-              <p className='text-3xl font-semibold text-cyan-200'>1000+ P</p>
-              <p className='mt-1 text-sm text-slate-300'>
-                {t('Platform compute scale')}
-              </p>
-            </div>
-          </div>
-        </div>
-      </header>
-      <section
-        className='mx-auto max-w-7xl px-5 py-12 sm:px-8 lg:px-12'
-        aria-labelledby='market-list-heading'
-      >
-        <div className='flex flex-wrap items-end justify-between gap-5'>
-          <div>
-            <h2 id='market-list-heading' className='text-2xl font-semibold'>
-              {t('Browse resources')}
-            </h2>
-            <p className='text-muted-foreground mt-2 text-sm'>
-              {t(
-                'Individuals and businesses can consult offline. Online rental will be supported in the future.'
-              )}
-            </p>
-          </div>
-        </div>
-        <div
-          className='mt-6 flex flex-wrap gap-2'
-          role='group'
-          aria-label={t('Filter by accelerator')}
-        >
-          {filters.map((filter) => (
-            <Button
-              key={filter.value}
-              variant={category === filter.value ? 'default' : 'outline'}
-              aria-pressed={category === filter.value}
-              onClick={() => setCategory(filter.value)}
-            >
-              {filter.label}
-            </Button>
-          ))}
-        </div>
-        <div className='mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-3'>
-          {resources.map((resource) => (
-            <article
-              key={resource.id}
-              className='border-border bg-card flex flex-col rounded-2xl border p-6'
-            >
-              <div className='flex items-start justify-between gap-3'>
-                <span className='bg-primary/10 text-primary flex size-11 items-center justify-center rounded-xl'>
-                  <Cpu aria-hidden='true' className='size-5' />
-                </span>
-                <Badge variant='outline'>{t('Example configuration')}</Badge>
-              </div>
-              <h3 className='mt-5 text-lg font-semibold'>
-                {t(resource.model)}
-              </h3>
-              <p className='text-muted-foreground mt-1 text-sm'>
-                {t(resource.useKey)}
-              </p>
-              <dl className='border-border mt-5 grid grid-cols-2 gap-4 border-t pt-5 text-sm'>
-                <div>
-                  <dt className='text-muted-foreground'>{t('Accelerators')}</dt>
-                  <dd className='mt-1 font-semibold'>{resource.count}</dd>
-                </div>
-                <div>
-                  <dt className='text-muted-foreground'>{t('Accelerator memory')}</dt>
-                  <dd className='mt-1 font-medium'>
-                    {t('Confirm on consultation')}
-                  </dd>
-                </div>
-              </dl>
-              <p className='mt-5 text-sm font-medium'>
-                {t('Consult for pricing and availability')}
-              </p>
-              <Dialog
-                title={t(resource.model)}
-                description={t(
-                  'Example configuration only; actual availability and pricing are subject to consultation.'
-                )}
-                trigger={
-                  <Button
-                    variant='outline'
-                    className='mt-5 w-full justify-between'
-                    aria-label={`${t('View resource details')} - ${t(resource.model)} × ${resource.count}`}
-                  >
-                    {t('View resource details')}
-                    <ArrowRight aria-hidden='true' className='size-4' />
-                  </Button>
-                }
-              >
-                <div className='border-border bg-muted/30 rounded-xl border p-5'>
-                  <div className='flex items-center gap-2 font-semibold'>
-                    <Layers3
-                      aria-hidden='true'
-                      className='text-primary size-5'
-                    />
-                    {t(resource.model)} × {resource.count}
-                  </div>
-                  <dl className='mt-5 grid gap-4 text-sm sm:grid-cols-2'>
-                    <div>
-                      <dt className='text-muted-foreground'>
-                        {t('Suggested workload')}
-                      </dt>
-                      <dd className='mt-1'>{t(resource.useKey)}</dd>
-                    </div>
-                    <div>
-                      <dt className='text-muted-foreground'>
-                        {t('Memory and configuration')}
-                      </dt>
-                      <dd className='mt-1'>{t('Confirm on consultation')}</dd>
-                    </div>
-                    <div>
-                      <dt className='text-muted-foreground'>
-                        {t('Rental term')}
-                      </dt>
-                      <dd className='mt-1'>{t('Discuss offline')}</dd>
-                    </div>
-                    <div>
-                      <dt className='text-muted-foreground'>
-                        {t('Pricing and availability')}
-                      </dt>
-                      <dd className='mt-1'>{t('Discuss offline')}</dd>
-                    </div>
-                  </dl>
-                  <p className='text-muted-foreground mt-5 text-sm leading-relaxed'>
-                    {t(
-                      'Contact us offline to discuss rental. Individuals and businesses are welcome.'
+      <div className='bg-muted/35 min-h-svh pt-[calc(var(--app-header-height)+1.25rem)] pb-16 sm:pt-[calc(var(--app-header-height)+1.75rem)]'>
+        <div className='product-market-width'>
+          <div hidden={!!accelerator}>
+            <header className='relative isolate overflow-hidden rounded-[1.5rem] bg-[#0b1530] text-white'>
+              <img
+                src={acceleratorImage}
+                className='compute-market-hero-media pointer-events-none absolute inset-0 -z-20 h-full w-full object-cover object-[69%_54%] sm:object-[75%_54%]'
+                alt=''
+                fetchPriority='high'
+              />
+              <div
+                aria-hidden='true'
+                className='pointer-events-none absolute inset-0 -z-10 bg-[linear-gradient(90deg,#0b1530_0%,rgba(11,21,48,.96)_24%,rgba(11,21,48,.84)_44%,rgba(11,21,48,.14)_79%)] max-sm:bg-[linear-gradient(90deg,rgba(11,21,48,.98),rgba(11,21,48,.76))]'
+              />
+              <div className='max-w-[42rem] px-6 py-9 sm:px-10 sm:py-12 lg:px-14'>
+                <h1
+                  ref={heading}
+                  tabIndex={-1}
+                  className='text-4xl font-semibold tracking-tight outline-none sm:text-5xl 2xl:text-6xl'
+                >
+                  {t('Compute market')}
+                </h1>
+                <p className='mt-4 max-w-md text-base leading-7 text-slate-200 sm:text-lg'>
+                  {t(
+                    'Compare GPU, NPU, and MLU configurations for model training, inference, and creative production.'
+                  )}
+                </p>
+                <div className='mt-7 flex flex-wrap items-center gap-2.5'>
+                  <a
+                    href='#compute-resources'
+                    className={cn(
+                      buttonVariants(),
+                      'min-h-11 bg-indigo-100 px-4 text-slate-950 hover:bg-white'
                     )}
-                  </p>
+                  >
+                    {t('Browse resources')}
+                    <ArrowDown aria-hidden='true' />
+                  </a>
+                  <a
+                    href='#compute-selection-guide'
+                    className={cn(
+                      buttonVariants({ variant: 'ghost' }),
+                      'min-h-11 px-3 text-slate-100 hover:bg-white/12 hover:text-white'
+                    )}
+                  >
+                    {t('View the selection guide')}
+                    <ArrowRight aria-hidden='true' />
+                  </a>
                 </div>
-              </Dialog>
-            </article>
-          ))}
+                <p className='mt-4 text-sm text-slate-300'>
+                  {t('Final pricing and availability are confirmed offline.')}
+                </p>
+              </div>
+            </header>
+
+            <ol
+              aria-label={t('Compute rental journey')}
+              className='bg-card border-border/80 mt-4 grid grid-cols-2 gap-y-4 rounded-2xl border px-4 py-4 sm:gap-y-5 sm:px-6 md:grid-cols-4 md:py-5'
+            >
+              {COMPUTE_STEPS.map((step, index) => (
+                <li
+                  key={step.titleKey}
+                  className='flex min-w-0 items-start gap-2 pr-2 sm:gap-3 md:pr-4'
+                >
+                  <span
+                    aria-hidden='true'
+                    className='bg-primary/8 text-primary mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg sm:size-9'
+                  >
+                    <step.icon className='size-4' />
+                  </span>
+                  <div className='min-w-0'>
+                    <p className='text-sm leading-5 font-semibold'>
+                      <span className='text-muted-foreground mr-1.5 tabular-nums'>
+                        {index + 1}.
+                      </span>
+                      {t(step.titleKey)}
+                    </p>
+                    <p className='text-muted-foreground mt-1 text-xs leading-5'>
+                      {t(step.descriptionKey)}
+                    </p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+
+            <ComputeMarketCatalog onSelect={openSpecification} />
+            <ComputeSelectionGuide />
+          </div>
+
+          {accelerator && (
+            <ComputeMarketWizard
+              key={accelerator.id}
+              accelerator={accelerator}
+              onBack={returnToMarket}
+            />
+          )}
         </div>
-      </section>
+      </div>
     </ProductPortal>
   )
 }

@@ -18,31 +18,39 @@ export function WorkflowKnowledgeResult(props: { output: string }) {
   const { t } = useTranslation()
   const result = parseKnowledgeOutput(props.output)
   if (!result) return <Markdown breaks>{props.output}</Markdown>
-  if (!result.hits.length) {
-    return (
-      <p className='text-muted-foreground text-sm'>
-        {t('No matching passages')}.{' '}
-        {t(
-          'Try words used in your source documents, or import a relevant document.'
-        )}
-      </p>
-    )
-  }
   return (
-    <ol className='grid gap-4'>
-      {result.hits.map((hit) => (
-        <li key={hit.id} className='min-w-0 border-t pt-3'>
-          <p className='text-sm font-medium'>
-            {hit.document_name} ·{' '}
-            {t('Chunk {{number}}', { number: hit.ordinal })}
-            {hit.heading && ` · ${hit.heading}`}
-          </p>
-          <p className='mt-2 [overflow-wrap:anywhere] whitespace-pre-wrap'>
-            {hit.content}
-          </p>
-        </li>
-      ))}
-    </ol>
+    <>
+      {result.retrieval_degraded && (
+        <p className='text-muted-foreground mb-2 text-sm'>
+          {t(
+            'Semantic retrieval is temporarily unavailable. Showing keyword results.'
+          )}
+        </p>
+      )}
+      {result.hits.length ? (
+        <ol className='grid gap-4'>
+          {result.hits.map((hit) => (
+            <li key={hit.id} className='min-w-0 border-t pt-3'>
+              <p className='text-sm font-medium'>
+                {hit.document_name} ·{' '}
+                {t('Chunk {{number}}', { number: hit.ordinal })}
+                {hit.heading && ` · ${hit.heading}`}
+              </p>
+              <p className='mt-2 [overflow-wrap:anywhere] whitespace-pre-wrap'>
+                {hit.content}
+              </p>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p className='text-muted-foreground text-sm'>
+          {t('No matching passages')}.{' '}
+          {t(
+            'Try words used in your source documents, or import a relevant document.'
+          )}
+        </p>
+      )}
+    </>
   )
 }
 

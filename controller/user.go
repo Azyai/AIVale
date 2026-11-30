@@ -206,7 +206,7 @@ func writeLoginResponse(c *gin.Context, user *model.User, bundle *service.AuthBu
 	}
 	c.Set("login_method", bundle.Session.LoginMethod)
 	model.UpdateUserLastLoginAt(user.Id)
-	service.WriteRefreshCookie(c, bundle.RefreshToken)
+	service.WriteRefreshCookie(c, bundle.RefreshToken, user.SiteID, false)
 	setAuthNoStore(c)
 	recordLoginAudit(user, c)
 	c.JSON(http.StatusOK, gin.H{
@@ -1114,7 +1114,7 @@ func DeleteSelf(c *gin.Context) {
 		return
 	}
 	succeeded = true
-	service.ClearRefreshCookie(c)
+	service.ClearRefreshCookie(c, middleware.GetRequestSiteID(c), false)
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"message": "",

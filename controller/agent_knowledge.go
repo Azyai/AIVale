@@ -46,7 +46,7 @@ func AgentKnowledgeEndpoint(c *gin.Context) {
 			return
 		}
 	}
-	service := application.New(agentknowledge.New(model.DB, identity))
+	service := application.NewWithIndex(agentknowledge.New(model.DB, identity), model.DB)
 	ctx := c.Request.Context()
 	var result any
 	status := http.StatusOK

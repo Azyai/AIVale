@@ -10,12 +10,13 @@ export const splitModeSchema = z.enum([
   'qa',
   'parent_child',
 ])
+export const childChunkSizeSchema = z.number().int().min(50).max(1000)
 export const splitOptionsSchema = z
   .object({
     split_mode: splitModeSchema,
     chunk_size: z.number().int().min(100).max(2000),
     chunk_overlap: z.number().int().min(0).max(400),
-    child_chunk_size: z.number().int().min(50).max(1000),
+    child_chunk_size: childChunkSizeSchema,
   })
   .superRefine((value, context) => {
     if (
@@ -130,9 +131,11 @@ export const knowledgePreviewSchema = z.object({
 })
 export type KnowledgePreview = z.infer<typeof knowledgePreviewSchema>
 export const knowledgeSearchSchema = z.object({
-  retrieval_mode: z.literal('lexical'),
+  retrieval_mode: z.enum(['lexical', 'hybrid']),
+  retrieval_degraded: z.boolean().optional(),
   hits: z.array(knowledgeChunkSchema),
 })
+export type KnowledgeSearchResult = z.infer<typeof knowledgeSearchSchema>
 
 export function knowledgeFileProblem(file: File): string | undefined {
   if (!/\.(txt|md|markdown|docx)$/i.test(file.name)) {

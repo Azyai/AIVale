@@ -47,7 +47,7 @@ export function KnowledgeOverview(props: { product: ProductDefinition }) {
         </section>
         <p className='text-muted-foreground mt-10 max-w-3xl text-sm leading-relaxed'>
           {t(
-            'Import TXT, Markdown or DOCX, choose a splitting strategy and inspect matching source passages with keyword retrieval.'
+            'Import TXT, Markdown or DOCX, choose a splitting strategy and inspect matching source passages.'
           )}
         </p>
       </div>
