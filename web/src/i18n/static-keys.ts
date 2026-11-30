@@ -19,6 +19,13 @@ For commercial licensing, please contact support@quantumnous.com
 // Static translation keys that don't get picked up by the t('...') regex.
 // These cover dynamic labels (e.g. constants, configs) that are passed into t at runtime.
 export const STATIC_I18N_KEYS = [
+  // Jingxi showcase navigation and service titles
+  'Algorithm adaptation scheduling',
+  'Compute optimization scheduling',
+  'Token optimization scheduling',
+  'Scenario solution factory',
+  'Compute infrastructure and users',
+  'Token resource aggregation',
   // Hierarchical account management and usage-only billing
   'Organizations and users',
   'Organization administrator',

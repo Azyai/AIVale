@@ -73,6 +73,7 @@ func GetStatus(c *gin.Context) {
 		"telegram_bot_name":           common.TelegramBotName,
 		"theme":                       "default",
 		"system_name":                 common.SystemName,
+		"jingxi_demo":                 common.JingxiDemoEnabled(),
 		"logo":                        common.Logo,
 		"footer_html":                 common.Footer,
 		"login_panel_title":           common.LoginPanelTitle,

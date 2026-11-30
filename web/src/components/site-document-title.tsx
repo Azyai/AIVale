@@ -20,11 +20,15 @@ import { useRouterState } from '@tanstack/react-router'
 import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { showcaseServices } from '@/features/jingxi-showcase/showcase-services'
 import { PRODUCTS } from '@/features/platform-catalog'
 import { DEFAULT_SYSTEM_NAME } from '@/lib/constants'
 import { useSystemConfigStore } from '@/stores/system-config-store'
 
 const PUBLIC_SITE_TITLE_KEYS: Readonly<Record<string, string>> = {
+  [showcaseServices.algorithm.href]: showcaseServices.algorithm.title,
+  [showcaseServices.compute.href]: showcaseServices.compute.title,
+  [showcaseServices.token.href]: showcaseServices.token.title,
   '/products/aitoken/about': 'AIToken',
   '/rankings': 'AIToken',
   '/compute-center': 'Compute Center',

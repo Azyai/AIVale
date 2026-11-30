@@ -18,8 +18,18 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { createFileRoute } from '@tanstack/react-router'
 
+import { LoadingState } from '@/components/loading-state'
 import { Home } from '@/features/home'
+import { ShowcaseHome } from '@/features/jingxi-showcase/showcase-home'
+import { useStatus } from '@/hooks/use-status'
 
 export const Route = createFileRoute('/')({
-  component: Home,
+  component: HomeRoute,
 })
+
+function HomeRoute() {
+  const { status, loading } = useStatus()
+
+  if (loading) return <LoadingState className='min-h-svh' />
+  return status?.jingxi_demo === true ? <ShowcaseHome /> : <Home />
+}

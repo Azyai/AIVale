@@ -24,6 +24,9 @@ import (
 
 func runAgentWorker() error {
 	_ = godotenv.Load(".env")
+	if common.JingxiDemoEnabled() {
+		return errors.New("JINGXI_DEMO only supports the local showcase server")
+	}
 	common.InitEnv()
 	logger.SetupLogger()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

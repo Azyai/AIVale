@@ -13,8 +13,11 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as authRouteRouteImport } from './routes/(auth)/route'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
 import { Route as AgentPlatformRouteRouteImport } from './routes/agent-platform/route'
+import { Route as AlgorithmDispatchRouteImport } from './routes/algorithm-dispatch'
+import { Route as ComputeDispatchRouteImport } from './routes/compute-dispatch'
 import { Route as PrivacyPolicyRouteImport } from './routes/privacy-policy'
 import { Route as ResourcesRouteRouteImport } from './routes/resources/route'
+import { Route as TokenDispatchRouteImport } from './routes/token-dispatch'
 import { Route as UserAgreementRouteImport } from './routes/user-agreement'
 import { Route as authForgotPasswordRouteImport } from './routes/(auth)/forgot-password'
 import { Route as authOauthRouteImport } from './routes/(auth)/oauth'
@@ -140,6 +143,16 @@ const AgentPlatformRouteRoute = AgentPlatformRouteRouteImport.update({
   path: '/agent-platform',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AlgorithmDispatchRoute = AlgorithmDispatchRouteImport.update({
+  id: '/algorithm-dispatch',
+  path: '/algorithm-dispatch',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ComputeDispatchRoute = ComputeDispatchRouteImport.update({
+  id: '/compute-dispatch',
+  path: '/compute-dispatch',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PrivacyPolicyRoute = PrivacyPolicyRouteImport.update({
   id: '/privacy-policy',
   path: '/privacy-policy',
@@ -148,6 +161,11 @@ const PrivacyPolicyRoute = PrivacyPolicyRouteImport.update({
 const ResourcesRouteRoute = ResourcesRouteRouteImport.update({
   id: '/resources',
   path: '/resources',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TokenDispatchRoute = TokenDispatchRouteImport.update({
+  id: '/token-dispatch',
+  path: '/token-dispatch',
   getParentRoute: () => rootRouteImport,
 } as any)
 const UserAgreementRoute = UserAgreementRouteImport.update({
@@ -742,7 +760,10 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/agent-platform': typeof AgentPlatformRouteRouteWithChildren
   '/resources': typeof ResourcesRouteRouteWithChildren
+  '/algorithm-dispatch': typeof AlgorithmDispatchRoute
+  '/compute-dispatch': typeof ComputeDispatchRoute
   '/privacy-policy': typeof PrivacyPolicyRoute
+  '/token-dispatch': typeof TokenDispatchRoute
   '/user-agreement': typeof UserAgreementRoute
   '/system-settings': typeof AuthenticatedSystemSettingsRouteRouteWithChildren
   '/forgot-password': typeof authForgotPasswordRoute
@@ -852,7 +873,10 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/algorithm-dispatch': typeof AlgorithmDispatchRoute
+  '/compute-dispatch': typeof ComputeDispatchRoute
   '/privacy-policy': typeof PrivacyPolicyRoute
+  '/token-dispatch': typeof TokenDispatchRoute
   '/user-agreement': typeof UserAgreementRoute
   '/forgot-password': typeof authForgotPasswordRoute
   '/oauth': typeof authOauthRoute
@@ -965,7 +989,10 @@ export interface FileRoutesById {
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
   '/agent-platform': typeof AgentPlatformRouteRouteWithChildren
   '/resources': typeof ResourcesRouteRouteWithChildren
+  '/algorithm-dispatch': typeof AlgorithmDispatchRoute
+  '/compute-dispatch': typeof ComputeDispatchRoute
   '/privacy-policy': typeof PrivacyPolicyRoute
+  '/token-dispatch': typeof TokenDispatchRoute
   '/user-agreement': typeof UserAgreementRoute
   '/_authenticated/system-settings': typeof AuthenticatedSystemSettingsRouteRouteWithChildren
   '/(auth)/forgot-password': typeof authForgotPasswordRoute
@@ -1079,7 +1106,10 @@ export interface FileRouteTypes {
     | '/'
     | '/agent-platform'
     | '/resources'
+    | '/algorithm-dispatch'
+    | '/compute-dispatch'
     | '/privacy-policy'
+    | '/token-dispatch'
     | '/user-agreement'
     | '/system-settings'
     | '/forgot-password'
@@ -1189,7 +1219,10 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/algorithm-dispatch'
+    | '/compute-dispatch'
     | '/privacy-policy'
+    | '/token-dispatch'
     | '/user-agreement'
     | '/forgot-password'
     | '/oauth'
@@ -1301,7 +1334,10 @@ export interface FileRouteTypes {
     | '/_authenticated'
     | '/agent-platform'
     | '/resources'
+    | '/algorithm-dispatch'
+    | '/compute-dispatch'
     | '/privacy-policy'
+    | '/token-dispatch'
     | '/user-agreement'
     | '/_authenticated/system-settings'
     | '/(auth)/forgot-password'
@@ -1416,7 +1452,10 @@ export interface RootRouteChildren {
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AgentPlatformRouteRoute: typeof AgentPlatformRouteRouteWithChildren
   ResourcesRouteRoute: typeof ResourcesRouteRouteWithChildren
+  AlgorithmDispatchRoute: typeof AlgorithmDispatchRoute
+  ComputeDispatchRoute: typeof ComputeDispatchRoute
   PrivacyPolicyRoute: typeof PrivacyPolicyRoute
+  TokenDispatchRoute: typeof TokenDispatchRoute
   UserAgreementRoute: typeof UserAgreementRoute
   errors401Route: typeof errors401Route
   errors403Route: typeof errors403Route
@@ -1476,6 +1515,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AgentPlatformRouteRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/algorithm-dispatch': {
+      id: '/algorithm-dispatch'
+      path: '/algorithm-dispatch'
+      fullPath: '/algorithm-dispatch'
+      preLoaderRoute: typeof AlgorithmDispatchRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/compute-dispatch': {
+      id: '/compute-dispatch'
+      path: '/compute-dispatch'
+      fullPath: '/compute-dispatch'
+      preLoaderRoute: typeof ComputeDispatchRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/privacy-policy': {
       id: '/privacy-policy'
       path: '/privacy-policy'
@@ -1488,6 +1541,13 @@ declare module '@tanstack/react-router' {
       path: '/resources'
       fullPath: '/resources'
       preLoaderRoute: typeof ResourcesRouteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/token-dispatch': {
+      id: '/token-dispatch'
+      path: '/token-dispatch'
+      fullPath: '/token-dispatch'
+      preLoaderRoute: typeof TokenDispatchRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/user-agreement': {
@@ -2486,7 +2546,10 @@ const rootRouteChildren: RootRouteChildren = {
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AgentPlatformRouteRoute: AgentPlatformRouteRouteWithChildren,
   ResourcesRouteRoute: ResourcesRouteRouteWithChildren,
+  AlgorithmDispatchRoute: AlgorithmDispatchRoute,
+  ComputeDispatchRoute: ComputeDispatchRoute,
   PrivacyPolicyRoute: PrivacyPolicyRoute,
+  TokenDispatchRoute: TokenDispatchRoute,
   UserAgreementRoute: UserAgreementRoute,
   errors401Route: errors401Route,
   errors403Route: errors403Route,

@@ -355,6 +355,14 @@ func InitResources() error {
 	// 加载环境变量
 	common.InitEnv()
 
+	var jingxiDemoAddress string
+	if common.JingxiDemoEnabled() {
+		jingxiDemoAddress, err = validateJingxiDemoEnvironment()
+		if err != nil {
+			return err
+		}
+	}
+
 	logger.SetupLogger()
 
 	// Initialize model settings
@@ -367,6 +375,11 @@ func InitResources() error {
 	if err != nil {
 		common.FatalLog("failed to initialize database: " + err.Error())
 		return err
+	}
+	if jingxiDemoAddress != "" {
+		if err := model.InitializeJingxiDemo(jingxiDemoAddress); err != nil {
+			return fmt.Errorf("initialize Jingxi demonstration catalog: %w", err)
+		}
 	}
 	if err = authz.Init(model.DB); err != nil {
 		common.FatalLog("failed to initialize authorization: " + err.Error())

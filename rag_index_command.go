@@ -28,6 +28,9 @@ func runKnowledgeIndexCommand(args []string) error {
 	}
 
 	_ = godotenv.Load(".env")
+	if common.JingxiDemoEnabled() {
+		return errors.New("JINGXI_DEMO only supports the local showcase server")
+	}
 	os.Args = os.Args[:1]
 	common.InitEnv()
 	interrupt, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

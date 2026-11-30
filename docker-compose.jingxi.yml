@@ -1,0 +1,27 @@
+name: aivale-jingxi-showcase
+
+services:
+  mysql:
+    image: mysql:8.4
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+    environment:
+      MYSQL_DATABASE: jingxi_demo
+      MYSQL_USER: jingxi_demo
+      MYSQL_PASSWORD: ${AIVALE_JINGXI_MYSQL_PASSWORD:?use the Jingxi showcase launcher}
+      MYSQL_ROOT_PASSWORD: ${AIVALE_JINGXI_MYSQL_ROOT_PASSWORD:?use the Jingxi showcase launcher}
+      TZ: Asia/Shanghai
+    ports:
+      - "127.0.0.1:3317:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_PASSWORD\" mysql --protocol=tcp -h 127.0.0.1 -u \"$$MYSQL_USER\" \"$$MYSQL_DATABASE\" -Nse 'SELECT 1' >/dev/null"]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+
+volumes:
+  mysql-data:
