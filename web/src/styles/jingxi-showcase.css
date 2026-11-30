@@ -355,7 +355,8 @@
   .showcase-nav a {
     flex: 1;
     min-height: 2.75rem;
-    font-size: 0.82rem;
+    font-size: clamp(0.75rem, 3.15vw, 0.82rem);
+    text-wrap: balance;
   }
 }
 
