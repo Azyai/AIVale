@@ -4,6 +4,7 @@ import (
 	"embed"
 	"html"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 
@@ -24,17 +25,33 @@ type WebAssets struct {
 func SetWebRouter(router *gin.Engine, assets WebAssets, pluginDispatcher gin.HandlerFunc) {
 	frontendFS := common.EmbedFolder(assets.BuildFS, "web/dist")
 	compress := gzip.Gzip(gzip.DefaultCompression)
+	mainFrontend := strings.TrimSuffix(os.Getenv("FRONTEND_BASE_URL"), "/")
+	if common.IsMasterNode && mainFrontend != "" {
+		mainFrontend = ""
+		common.SysLog("FRONTEND_BASE_URL is ignored on master node")
+	}
+	// A shared frontend redirect would discard the subsite's origin and
+	// site-specific HTML bootstrap. Keep its pages and assets on this host.
+	redirectMain := func(c *gin.Context) bool {
+		return mainFrontend != "" && middleware.GetRequestSiteID(c) == 0
+	}
 
 	router.NoRoute(
 		pluginDispatcher,
 		middleware.RouteTag("web"),
 		func(c *gin.Context) {
 			// ServeFrontendFiles sends build files already compressed.
-			if !frontendFS.Exists("/", c.Request.URL.Path) {
+			if !redirectMain(c) && !frontendFS.Exists("/", c.Request.URL.Path) {
 				compress(c)
 			}
 		},
 		middleware.AccessTokenAudit(),
+		func(c *gin.Context) {
+			if redirectMain(c) {
+				c.Redirect(http.StatusMovedPermanently, mainFrontend+c.Request.RequestURI)
+				c.Abort()
+			}
+		},
 		middleware.GlobalWebRateLimit(frontendFS),
 		middleware.Cache(),
 		middleware.ServeFrontendFiles(frontendFS),

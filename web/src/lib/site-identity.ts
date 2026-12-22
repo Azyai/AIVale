@@ -4,7 +4,7 @@ export function documentSiteId(): number | undefined {
   const raw = document.querySelector<HTMLMetaElement>(
     'meta[name="site-id"]'
   )?.content
-  if (raw === undefined || raw.trim() === '') return undefined
+  if (raw === undefined || !/^(0|[1-9]\d*)$/.test(raw)) return undefined
   const id = Number(raw)
   return Number.isSafeInteger(id) && id >= 0 ? id : undefined
 }

@@ -8,43 +8,64 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/setting/system_setting"
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 )
 
+// Parse the HTTP authority once. SplitHostPort alone also accepts empty and
+// non-numeric ports. Reject malformed hosts before either routing branch.
+func requestSiteHost(authority string) (string, bool) {
+	if authority == "" || strings.ContainsAny(authority, "/\\@ ,\t\r\n?#%*") {
+		return "", false
+	}
+	host := authority
+	if strings.HasPrefix(authority, "[") && strings.HasSuffix(authority, "]") {
+		host = authority[1 : len(authority)-1]
+	} else if strings.Contains(authority, ":") {
+		name, port, err := net.SplitHostPort(authority)
+		if err != nil {
+			return "", false
+		}
+		number, err := strconv.ParseUint(port, 10, 16)
+		if err != nil || number == 0 {
+			return "", false
+		}
+		host = name
+	}
+	if strings.HasPrefix(authority, "[") {
+		return host, strings.Contains(host, ":") && net.ParseIP(host) != nil
+	}
+	if host == "" || strings.HasSuffix(host, "..") {
+		return "", false
+	}
+	return strings.TrimSuffix(strings.ToLower(host), "."), true
+}
+
 // ResolveSite must run before all public authentication and relay routes.
 // Host selects an existing deployment; it never grants a user membership.
 // Forwarded host and tenant headers are deliberately not accepted.
 func ResolveSite() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		host := c.Request.Host
-		if strings.ContainsAny(host, "/\\@ ,\t\r\n") {
+		host, valid := requestSiteHost(c.Request.Host)
+		if !valid {
 			writeSiteError(c, http.StatusNotFound, "SITE_NOT_FOUND")
 			return
 		}
-		if hostname, _, err := net.SplitHostPort(host); err == nil {
-			host = hostname
-		}
-		host = strings.TrimSuffix(strings.ToLower(host), ".")
 		siteID := 0
 		if !model.IsMainSiteHost(host) {
-			canonical, err := model.NormalizeSiteDomain(host)
-			if err != nil {
-				writeSiteError(c, http.StatusNotFound, "SITE_NOT_FOUND")
-				return
-			}
-			site, err := model.GetSiteByDomain(canonical)
+			site, err := model.GetSiteByDomain(host)
 			if err != nil {
 				status := http.StatusServiceUnavailable
-				if errors.Is(err, gorm.ErrRecordNotFound) {
+				if errors.Is(err, model.ErrSiteInvalid) || errors.Is(err, gorm.ErrRecordNotFound) {
 					status = http.StatusNotFound
 				}
 				writeSiteError(c, status, "SITE_NOT_FOUND")
 				return
 			}
-			if site.Status != model.SiteStatusEnabled {
+			if site.ID <= 0 || site.Status != model.SiteStatusEnabled {
 				writeSiteError(c, http.StatusForbidden, "SITE_DISABLED")
 				return
 			}
@@ -120,7 +141,13 @@ func siteOriginOverride(domain string) string {
 			continue
 		}
 		if strings.EqualFold(strings.TrimSpace(key), domain) {
-			return strings.TrimRight(strings.TrimSpace(value), "/")
+			// This address also becomes a clickable console link. Only an
+			// explicit HTTP(S) origin may override the registered domain.
+			origin, err := common.NormalizeOrigin(value)
+			if err != nil {
+				return ""
+			}
+			return origin
 		}
 	}
 	return ""

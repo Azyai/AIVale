@@ -23,11 +23,11 @@ import (
 )
 
 const (
-	SiteStatusEnabled  = "enabled"
-	SiteStatusDisabled = "disabled"
-	siteMaxRevision    = 1<<53 - 1
-	siteMaxImageBytes  = 2 << 20
-	siteAssetPrefix    = "/api/site-assets/"
+	SiteStatusEnabled        = "enabled"
+	SiteStatusDisabled       = "disabled"
+	siteMaxRevision          = 1<<53 - 1
+	siteMaxImageBytes        = 2 << 20
+	siteAssetPrefix          = "/api/site-assets/"
 	mainSiteBrandRevisionKey = "SiteBrandRevision"
 )
 
@@ -240,6 +240,16 @@ func NormalizeSiteDomain(domain string) (string, error) {
 	return canonical, nil
 }
 
+// A registered domain must be reachable through the subsite branch of ResolveSite.
+// Apply the same reservation rules on creation and on a domain change.
+func normalizeSubsiteDomain(raw string) (string, error) {
+	domain, err := NormalizeSiteDomain(raw)
+	if err != nil || IsMainSiteHost(domain) {
+		return "", ErrSiteInvalid
+	}
+	return domain, nil
+}
+
 func ValidateSiteBrand(brand SiteBrand) error {
 	for _, field := range []struct {
 		value string
@@ -340,9 +350,9 @@ func CreateSite(actorID, actorSiteID int, input SiteCreateInput) (*Site, error) 
 	if actorSiteID != 0 || actorID <= 0 {
 		return nil, ErrSiteForbidden
 	}
-	domain, err := NormalizeSiteDomain(input.Domain)
-	if err != nil || IsMainSiteHost(domain) {
-		return nil, ErrSiteInvalid
+	domain, err := normalizeSubsiteDomain(input.Domain)
+	if err != nil {
+		return nil, err
 	}
 	input.Domain, input.Name = domain, strings.TrimSpace(input.Name)
 	input.AdminUsername, input.AdminDisplayName = strings.TrimSpace(input.AdminUsername), strings.TrimSpace(input.AdminDisplayName)
@@ -504,8 +514,12 @@ func UpdateSite(actorID, actorSiteID, siteID int, input SiteUpdateInput) (*Site,
 		if site.Revision != input.ExpectedRevision || site.Revision >= siteMaxRevision {
 			return ErrSiteRevisionConflict
 		}
+		before, err := site.View(true)
+		if err != nil {
+			return err
+		}
 		if input.Domain != nil {
-			domain, err := NormalizeSiteDomain(*input.Domain)
+			domain, err := normalizeSubsiteDomain(*input.Domain)
 			if err != nil {
 				return err
 			}
@@ -519,10 +533,6 @@ func UpdateSite(actorID, actorSiteID, siteID int, input SiteUpdateInput) (*Site,
 				}
 				site.Domain = domain
 			}
-		}
-		before, err := site.View(true)
-		if err != nil {
-			return err
 		}
 		if input.Name != nil {
 			site.Name = *input.Name

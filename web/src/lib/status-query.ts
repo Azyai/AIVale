@@ -140,13 +140,33 @@ export function readCachedStatus(): StatusData | null {
     if (!raw) return null
     const cached = JSON.parse(raw) as StatusData
     const siteId = documentSiteId()
-    if (siteId !== undefined && Number(cached.site_id ?? 0) !== siteId) {
+    if (siteId === undefined || (cached.site_id ?? 0) !== siteId) {
       return null
+    }
+    // Old snapshots can contain the previous IP:port or the main site's API
+    // routes even when the tenant ID is unchanged. Wait for fresh status.
+    if (siteId > 0) {
+      const origin = window.location.origin
+      const routes = cached.api_info
+      if (
+        (cached.server_address != null && cached.server_address !== origin) ||
+        (Array.isArray(routes) && routes.some((route) => route?.url !== origin))
+      ) {
+        return null
+      }
     }
     return cached
   } catch {
     return null
   }
+}
+
+/** Client setup links can fall back to this origin before status is available. */
+export function getServerAddress(): string {
+  const address = readCachedStatus()?.server_address
+  return typeof address === 'string' && address
+    ? address
+    : window.location.origin
 }
 
 /** Persist the latest status so the next cold start can render before fetching. */
@@ -170,6 +190,11 @@ async function fetchStatus(): Promise<StatusData | null> {
   const status = (await getStatus()) as StatusData | null
 
   if (status) {
+    // A domain may have been reassigned while this tab was open.
+    const siteId = documentSiteId()
+    if (siteId !== undefined && (status.site_id ?? 0) !== siteId) {
+      throw new Error('Status does not match the current site')
+    }
     try {
       useSystemConfigStore.getState().setConfig(mapStatusDataToConfig(status))
     } catch (err) {

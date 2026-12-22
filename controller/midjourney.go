@@ -11,10 +11,10 @@ import (
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/dto"
 	"github.com/QuantumNous/new-api/logger"
+	"github.com/QuantumNous/new-api/middleware"
 	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/service"
 	"github.com/QuantumNous/new-api/setting"
-	"github.com/QuantumNous/new-api/setting/system_setting"
 
 	"github.com/gin-gonic/gin"
 )
@@ -293,9 +293,9 @@ func GetAllMidjourney(c *gin.Context) {
 	total := model.CountAllTasks(queryParams)
 
 	if setting.MjForwardUrlEnabled {
-		for i, midjourney := range items {
-			midjourney.ImageUrl = system_setting.ServerAddress + "/mj/image/" + midjourney.MjId
-			items[i] = midjourney
+		base := middleware.RequestSiteOrigin(c) + "/mj/image/"
+		for _, midjourney := range items {
+			midjourney.ImageUrl = base + midjourney.MjId
 		}
 	}
 	pageInfo.SetTotal(int(total))
@@ -318,9 +318,9 @@ func GetUserMidjourney(c *gin.Context) {
 	total := model.CountAllUserTask(userId, queryParams)
 
 	if setting.MjForwardUrlEnabled {
-		for i, midjourney := range items {
-			midjourney.ImageUrl = system_setting.ServerAddress + "/mj/image/" + midjourney.MjId
-			items[i] = midjourney
+		base := middleware.RequestSiteOrigin(c) + "/mj/image/"
+		for _, midjourney := range items {
+			midjourney.ImageUrl = base + midjourney.MjId
 		}
 	}
 	pageInfo.SetTotal(int(total))

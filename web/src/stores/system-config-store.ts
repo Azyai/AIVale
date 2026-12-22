@@ -23,6 +23,7 @@ import { DEFAULT_SYSTEM_NAME, DEFAULT_LOGO } from '@/lib/constants'
 import { documentSiteId } from '@/lib/site-identity'
 import {
   DEFAULT_SITE_THEME,
+  parseSiteThemeDefaults,
   type SiteThemeDefaults,
 } from '@/lib/theme-customization'
 
@@ -126,14 +127,19 @@ export const useSystemConfigStore = create<SystemConfigState>()(
         const siteId = documentSiteId()
         if (
           !saved?.config ||
-          (siteId !== undefined && (saved.config.siteId ?? 0) !== siteId)
+          siteId === undefined ||
+          (saved.config.siteId ?? 0) !== siteId
         ) {
           return current
         }
         return {
           ...current,
           ...saved,
-          config: { ...current.config, ...saved.config },
+          config: {
+            ...current.config,
+            ...saved.config,
+            themeDefaults: parseSiteThemeDefaults(saved.config.themeDefaults),
+          },
         }
       },
       partialize: (state) => ({

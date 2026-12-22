@@ -1,10 +1,7 @@
 package router
 
 import (
-	"fmt"
-	"net/http"
 	"os"
-	"strings"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/middleware"
@@ -27,22 +24,5 @@ func SetRouter(router *gin.Engine, assets WebAssets) {
 	}
 	// Admin-uploaded login panel media, stored under the persistent data dir.
 	router.Static("/uploads", common.LoginMediaDir())
-	frontendBaseUrl := os.Getenv("FRONTEND_BASE_URL")
-	if common.IsMasterNode && frontendBaseUrl != "" {
-		frontendBaseUrl = ""
-		common.SysLog("FRONTEND_BASE_URL is ignored on master node")
-	}
-	if frontendBaseUrl == "" {
-		SetWebRouter(router, assets, pluginDispatcher)
-	} else {
-		frontendBaseUrl = strings.TrimSuffix(frontendBaseUrl, "/")
-		router.NoRoute(
-			pluginDispatcher,
-			middleware.RouteTag("web"),
-			middleware.AccessTokenAudit(),
-			func(c *gin.Context) {
-				c.Redirect(http.StatusMovedPermanently, fmt.Sprintf("%s%s", frontendBaseUrl, c.Request.RequestURI))
-			},
-		)
-	}
+	SetWebRouter(router, assets, pluginDispatcher)
 }

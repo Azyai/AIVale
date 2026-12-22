@@ -141,7 +141,7 @@ func GetStatus(c *gin.Context) {
 	}
 
 	// 根据启用状态注入可选内容
-	if cs.ApiInfoEnabled {
+	if cs.ApiInfoEnabled && middleware.GetRequestSiteID(c) == 0 {
 		data["api_info"] = console_setting.GetApiInfo()
 	}
 	if cs.AnnouncementsEnabled {
@@ -205,7 +205,18 @@ func GetStatus(c *gin.Context) {
 		if brand.LoginTitle == "" {
 			data["login_panel_title"] = data["system_name"]
 		}
-		data["server_address"] = middleware.RequestSiteOrigin(c)
+		origin := middleware.RequestSiteOrigin(c)
+		data["server_address"] = origin
+		// Both the API panel and the setup guide use this list. Never send
+		// platform routes to a tenant or change the shared console settings.
+		if cs.ApiInfoEnabled {
+			data["api_info"] = []gin.H{{
+				"url":         origin,
+				"route":       data["system_name"],
+				"description": site.Domain,
+				"color":       "blue",
+			}}
+		}
 		// Provider callbacks and WebAuthn RP configuration are currently main-site
 		// integrations. Only advertise methods that this domain can complete.
 		for _, key := range []string{"github_oauth", "discord_oauth", "linuxdo_oauth", "telegram_oauth", "telegram_oauth_configured", "wechat_login", "oidc_enabled", "passkey_login"} {
