@@ -1,0 +1,5 @@
+# Pass the same RAG settings to any separately launched Agent worker.
+services:
+  new-api:
+    env_file:
+      - ${AIVALE_RAG_ENV_FILE:?Set AIVALE_RAG_ENV_FILE to the private RAG env file for this SQL environment}

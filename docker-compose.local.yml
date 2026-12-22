@@ -24,11 +24,17 @@ services:
     environment:
       - AGENT_BUSINESS_ENABLED=${AGENT_BUSINESS_ENABLED:-false}
       # MySQL 连接(应用专用账号,parseTime 由程序自动补全,这里显式声明)
-      - SQL_DSN=newapi:newapi123456@tcp(mysql:3306)/new-api?charset=utf8mb4&parseTime=true&loc=Local
+      - SQL_DSN=${SQL_DSN:-${MYSQL_USER:-newapi}:${MYSQL_PASSWORD:-newapi123456}@tcp(${MYSQL_HOST:-mysql}:${MYSQL_PORT:-3306})/${MYSQL_DATABASE:-new-api}?charset=utf8mb4&parseTime=true&loc=Local}
+      - LOG_SQL_DSN
+      - SQL_MAX_IDLE_CONNS
+      - SQL_MAX_OPEN_CONNS
+      - SQL_MAX_LIFETIME
+      - SQL_SLOW_THRESHOLD_MS
+      - LOG_SQL_CLICKHOUSE_TTL_DAYS
       # Redis 连接
-      - REDIS_CONN_STRING=redis://:redis123456@redis:6379
+      - REDIS_CONN_STRING=${REDIS_CONN_STRING:-redis://:redis123456@redis:6379${REDIS_DB:+/${REDIS_DB}}}
       # 固定会话签名密钥:不设的话每次容器重启都会随机换钥,全部登录态失效(强制重新登录)
-      - SESSION_SECRET=tcUp1cDCuObENY7N4H4DvUHuInhSg8ebB0VWPUcXx_Y
+      - SESSION_SECRET=${SESSION_SECRET:-tcUp1cDCuObENY7N4H4DvUHuInhSg8ebB0VWPUcXx_Y}
       - TZ=Asia/Shanghai
       - ERROR_LOG_ENABLED=true
       - BATCH_UPDATE_ENABLED=true
@@ -61,10 +67,10 @@ services:
       - --collation-server=utf8mb4_unicode_ci
       - --default-time-zone=+08:00
     environment:
-      MYSQL_ROOT_PASSWORD: root123456
-      MYSQL_DATABASE: new-api
-      MYSQL_USER: newapi
-      MYSQL_PASSWORD: newapi123456
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root123456}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-new-api}
+      MYSQL_USER: ${MYSQL_USER:-newapi}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-newapi123456}
       TZ: Asia/Shanghai
     volumes:
       - newapi_mysql_data:/var/lib/mysql
@@ -75,7 +81,7 @@ services:
     networks:
       - new-api-network
     healthcheck:
-      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_ROOT_PASSWORD\" mysqladmin ping -h 127.0.0.1 -uroot --silent"]
       interval: 10s
       timeout: 5s
       retries: 10

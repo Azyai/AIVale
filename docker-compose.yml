@@ -28,10 +28,17 @@ services:
       - ./logs:/app/logs
     environment:
       - AGENT_BUSINESS_ENABLED=${AGENT_BUSINESS_ENABLED:-false}
-      - SQL_DSN=newapi:${MYSQL_PASSWORD:?Set MYSQL_PASSWORD}@tcp(mysql:3306)/new-api?charset=utf8mb4&parseTime=true&loc=Local
+      - SQL_DSN=${SQL_DSN:-${MYSQL_USER:-newapi}:${MYSQL_PASSWORD:?Set MYSQL_PASSWORD}@tcp(${MYSQL_HOST:-mysql}:${MYSQL_PORT:-3306})/${MYSQL_DATABASE:-new-api}?charset=utf8mb4&parseTime=true&loc=Local}
+      - LOG_SQL_DSN
+      - SQL_MAX_IDLE_CONNS
+      - SQL_MAX_OPEN_CONNS
+      - SQL_MAX_LIFETIME
+      - SQL_SLOW_THRESHOLD_MS
+      - LOG_SQL_CLICKHOUSE_TTL_DAYS
+      - SESSION_SECRET
 #      - LOG_SQL_DSN=clickhouse://default:123456@clickhouse:9000/new_api_logs # OPTIONAL: Use ClickHouse for logs only; also uncomment clickhouse in depends_on and the clickhouse service below
 #      - LOG_SQL_CLICKHOUSE_TTL_DAYS=0 # OPTIONAL: ClickHouse log retention days. Unset or 0 disables automatic deletion; set to e.g. 30 to keep 30 days
-      - REDIS_CONN_STRING=redis://:123456@redis:6379 # ⚠️ IMPORTANT: Change the password in production!
+      - REDIS_CONN_STRING=${REDIS_CONN_STRING:-redis://:123456@redis:6379${REDIS_DB:+/${REDIS_DB}}} # ⚠️ IMPORTANT: Change the password in production!
       - TZ=Asia/Shanghai
       - ERROR_LOG_ENABLED=true # 是否启用错误日志记录 (Whether to enable error log recording)
       - BATCH_UPDATE_ENABLED=true  # 是否启用批量更新 (Whether to enable batch update)
@@ -80,15 +87,15 @@ services:
     command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD}
-      MYSQL_DATABASE: new-api
-      MYSQL_USER: newapi
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-new-api}
+      MYSQL_USER: ${MYSQL_USER:-newapi}
       MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD}
     volumes:
       - mysql_data:/var/lib/mysql
     networks:
       - new-api-network
     healthcheck:
-      test: ["CMD-SHELL", "MYSQL_PWD=$$MYSQL_PASSWORD mysql -h 127.0.0.1 -unewapi -D new-api -e 'SELECT 1' >/dev/null 2>&1"]
+      test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_PASSWORD\" mysql -h 127.0.0.1 -u \"$$MYSQL_USER\" -D \"$$MYSQL_DATABASE\" -e 'SELECT 1' >/dev/null 2>&1"]
       interval: 10s
       timeout: 5s
       retries: 15
