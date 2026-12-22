@@ -235,8 +235,21 @@
 .knowledge-search-form {
   display: grid;
   align-items: end;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 1rem;
+}
+.knowledge-search-options {
+  grid-column: 1 / -1;
+  font-size: 0.875rem;
+  color: var(--muted-foreground);
+}
+.knowledge-search-options summary {
+  width: fit-content;
+  cursor: pointer;
+  padding-block: 0.4rem;
+}
+.knowledge-search-options [data-slot='field'] {
+  margin-block: 0.5rem;
 }
 .knowledge-document-detail > button:first-child {
   margin-left: -0.75rem;

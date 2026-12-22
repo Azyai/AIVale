@@ -159,13 +159,10 @@ func parseAgentConfig(raw []byte, exceedsMaxOutputTokens func(uint) bool) (*agen
 		if bytes.Equal(bytes.TrimSpace(rawIDs), []byte("null")) || common.Unmarshal(rawIDs, &knowledgeIDs) != nil || len(knowledgeIDs) > 4 {
 			return nil, agenttypes.NewInvalidArgument("knowledge_base_ids", "Choose up to four unique knowledge bases")
 		}
-		seen := map[string]bool{}
-		for _, id := range knowledgeIDs {
-			n, err := strconv.ParseInt(id, 10, 64)
-			if err != nil || n < 1 || n > agenttypes.MaxSafeInteger || strconv.FormatInt(n, 10) != id || seen[id] {
-				return nil, agenttypes.NewInvalidArgument("knowledge_base_ids", "Knowledge base IDs must be unique positive integers")
+		if len(knowledgeIDs) > 0 {
+			if _, err := agenttypes.ParseKnowledgeBaseIDs(knowledgeIDs); err != nil {
+				return nil, err
 			}
-			seen[id] = true
 		}
 	}
 	config := &agenttypes.AgentConfig{SchemaVersion: int(version), Name: name, Instructions: instructions, InstructionSkills: skills, KnowledgeBaseIDs: knowledgeIDs, ModelPolicy: modelPolicy,

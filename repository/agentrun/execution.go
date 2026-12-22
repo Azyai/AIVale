@@ -6,7 +6,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/service/agent"
@@ -97,7 +96,7 @@ func (repo *ExecutionRepository) Start(ctx context.Context, lease agenttypes.Age
 				return task, textExecutionError(err)
 			}
 			retrievalCtx, cancel := context.WithDeadline(ctx, time.UnixMilli(control.ExecutionDeadlineAt))
-			ranked = knowledge.Retrieve(retrievalCtx, db, run.WorkspaceID, query, snapshot, 4, 6000)
+			ranked = knowledge.Retrieve(retrievalCtx, db, run.WorkspaceID, query, snapshot, knowledge.AgentTopK, knowledge.AgentMaxChars)
 			cancel()
 		}
 		err = withKnowledge(func(tx *gorm.DB, facts *model.AgentWorkspaceWriteFacts) error {
@@ -117,7 +116,7 @@ func (repo *ExecutionRepository) Start(ctx context.Context, lease agenttypes.Age
 			if e != nil {
 				return e
 			}
-			result := knowledge.CurrentRetrieval(ranked, query, snapshot, current, 4, 6000)
+			result := knowledge.CurrentRetrieval(ranked, query, snapshot, current, knowledge.AgentTopK, knowledge.AgentMaxChars)
 			task.KnowledgeJSON, e = knowledge.EncodeRunRetrieval(result)
 			return e
 		})
@@ -172,17 +171,13 @@ func retrieveAgentKnowledge(tx *gorm.DB, facts *model.AgentWorkspaceWriteFacts, 
 	if err != nil {
 		return "", err
 	}
-	return knowledge.EncodeRunRetrieval(knowledge.Rank(query, candidates, 4, 6000))
+	return knowledge.EncodeRunRetrieval(knowledge.Rank(query, candidates, knowledge.AgentTopK, knowledge.AgentMaxChars))
 }
 
 func agentKnowledgeCandidates(tx *gorm.DB, facts *model.AgentWorkspaceWriteFacts, refs []string, input string) (string, []agenttypes.KnowledgeChunk, error) {
-	ids := make([]int64, 0, len(refs))
-	for _, ref := range refs {
-		n, err := strconv.ParseInt(ref, 10, 64)
-		if err != nil {
-			return "", nil, agenttypes.NewError(agenttypes.InvalidArgument, nil)
-		}
-		ids = append(ids, n)
+	ids, err := agenttypes.ParseKnowledgeBaseIDs(refs)
+	if err != nil {
+		return "", nil, err
 	}
 	fields, err := common.UnmarshalJSONObjectStrict([]byte(input))
 	if err != nil {
@@ -195,19 +190,12 @@ func agentKnowledgeCandidates(tx *gorm.DB, facts *model.AgentWorkspaceWriteFacts
 		}
 		query = ""
 	}
+	query = strings.TrimSpace(query)
 	if query == "" {
 		return "", nil, agenttypes.NewInvalidArgument("input", "Knowledge retrieval requires a text question")
 	}
-	// Workflow's default form prefixes the question before its node instructions.
-	if first, _, found := strings.Cut(query, "\n\nTask for this Agent:\n"); found {
-		query = first
-	}
-	if len(query) > 2000 {
-		query = query[:2000]
-		for !utf8.ValidString(query) {
-			query = query[:len(query)-1]
-		}
-	}
+	// Admission already bounds the run input. Workflow inputs can put the
+	// question or a reference in the node task, selected input or upstream result.
 	candidates, err := model.ListAgentKnowledgeCandidates(tx, model.AgentScope{WorkspaceID: facts.Workspace.ID, TeamID: facts.TeamID}, ids)
 	return query, candidates, err
 }

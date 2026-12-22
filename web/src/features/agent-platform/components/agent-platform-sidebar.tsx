@@ -19,6 +19,7 @@ For commercial licensing, please contact support@quantumnous.com
 import { Link, useLocation } from '@tanstack/react-router'
 import {
   ArrowUpRight,
+  BookOpen,
   Bot,
   FolderKanban,
   History,
@@ -45,6 +46,11 @@ import {
   SidebarMenuSubButton,
   useSidebar,
 } from '@/components/ui/sidebar'
+import { useStatus } from '@/hooks/use-status'
+import {
+  isSitePageVisible,
+  parseSitePageVisibilityFromStatus,
+} from '@/lib/nav-modules'
 import { useAuthStore } from '@/stores/auth-store'
 
 import { workspaceIdSchema } from '../lib/workspace-read-transport'
@@ -53,6 +59,11 @@ import { useAgentWorkspace, usePersonalWorkspace } from '../queries'
 
 export function AgentPlatformSidebar() {
   const { t } = useTranslation()
+  const { status } = useStatus()
+  const showKnowledge = isSitePageVisible(
+    parseSitePageVisibilityFromStatus(status),
+    'knowledge'
+  )
   const path = useLocation({ select: (location) => location.pathname })
   const resourceKind = useLocation({
     select: (location) => location.search.kind,
@@ -137,7 +148,28 @@ export function AgentPlatformSidebar() {
       label: 'Workflows',
       icon: Network,
       active: workflowsActive,
-      link: <Link to='/agent-platform/collaboration' onClick={closeMobile} />,
+      link: workspaceId ? (
+        <Link
+          to='/agent-platform/w/$workspace_id/collaboration'
+          params={{ workspace_id: workspaceId }}
+          onClick={closeMobile}
+        />
+      ) : (
+        <Link to='/agent-platform/collaboration' onClick={closeMobile} />
+      ),
+    },
+    {
+      label: 'Knowledge bases',
+      icon: BookOpen,
+      active: false,
+      hidden: !showKnowledge,
+      link: (
+        <Link
+          to='/knowledge'
+          search={{ workspace_id: workspaceId }}
+          onClick={closeMobile}
+        />
+      ),
     },
     {
       label: 'Resource Hall',
@@ -176,42 +208,44 @@ export function AgentPlatformSidebar() {
         <nav aria-label={t('Workbench navigation')}>
           <SidebarGroup>
             <SidebarMenu>
-              {links.map((item) => (
-                <SidebarMenuItem key={item.label}>
-                  <SidebarMenuButton
-                    isActive={item.active}
-                    aria-current={item.active ? 'page' : undefined}
-                    render={item.link}
-                  >
-                    <item.icon aria-hidden='true' />
-                    <span>{t(item.label)}</span>
-                  </SidebarMenuButton>
-                  {item.label === 'Resource Hall' && (
-                    <SidebarMenuSub>
-                      {(['skill', 'tool', 'mcp'] as const).map((kind) => (
-                        <SidebarMenuSubItem key={kind}>
-                          <SidebarMenuSubButton
-                            className='min-h-11'
-                            isActive={
-                              path === '/agent-platform/library' &&
-                              resourceKind === kind
-                            }
-                            render={
-                              <Link
-                                to='/agent-platform/library'
-                                search={{ kind }}
-                                onClick={closeMobile}
-                              />
-                            }
-                          >
-                            <span>{t(resourceLabels[kind])}</span>
-                          </SidebarMenuSubButton>
-                        </SidebarMenuSubItem>
-                      ))}
-                    </SidebarMenuSub>
-                  )}
-                </SidebarMenuItem>
-              ))}
+              {links
+                .filter((item) => !item.hidden)
+                .map((item) => (
+                  <SidebarMenuItem key={item.label}>
+                    <SidebarMenuButton
+                      isActive={item.active}
+                      aria-current={item.active ? 'page' : undefined}
+                      render={item.link}
+                    >
+                      <item.icon aria-hidden='true' />
+                      <span>{t(item.label)}</span>
+                    </SidebarMenuButton>
+                    {item.label === 'Resource Hall' && (
+                      <SidebarMenuSub>
+                        {(['skill', 'tool', 'mcp'] as const).map((kind) => (
+                          <SidebarMenuSubItem key={kind}>
+                            <SidebarMenuSubButton
+                              className='min-h-11'
+                              isActive={
+                                path === '/agent-platform/library' &&
+                                resourceKind === kind
+                              }
+                              render={
+                                <Link
+                                  to='/agent-platform/library'
+                                  search={{ kind }}
+                                  onClick={closeMobile}
+                                />
+                              }
+                            >
+                              <span>{t(resourceLabels[kind])}</span>
+                            </SidebarMenuSubButton>
+                          </SidebarMenuSubItem>
+                        ))}
+                      </SidebarMenuSub>
+                    )}
+                  </SidebarMenuItem>
+                ))}
             </SidebarMenu>
           </SidebarGroup>
           <SidebarGroup>

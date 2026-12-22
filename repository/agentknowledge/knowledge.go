@@ -375,10 +375,10 @@ func (r *Repository) DeleteDocument(ctx context.Context, workspaceID, id, docume
 		return audit(tx, facts, id, documentID, "delete_document", doc.Revision)
 	})
 }
-func (r *Repository) Candidates(ctx context.Context, workspaceID, id int64) (result []agenttypes.KnowledgeChunk, err error) {
+func (r *Repository) Candidates(ctx context.Context, workspaceID int64, ids []int64) (result []agenttypes.KnowledgeChunk, err error) {
 	err = r.withWorkspace(ctx, workspaceID, true, func(tx *gorm.DB, facts *model.AgentWorkspaceWriteFacts) error {
 		var e error
-		result, e = model.ListAgentKnowledgeCandidates(tx, model.AgentScope{WorkspaceID: workspaceID, TeamID: facts.TeamID}, []int64{id})
+		result, e = model.ListAgentKnowledgeCandidates(tx, model.AgentScope{WorkspaceID: workspaceID, TeamID: facts.TeamID}, ids)
 		return e
 	})
 	return

@@ -90,6 +90,14 @@ function AgentApplication(props: {
   const mayRun =
     context.detail?.status === 'active' &&
     ['admin', 'developer', 'operator'].includes(context.detail.current_role)
+  // Keep the input mounted while the page is hidden for workspace revalidation.
+  const canTestDraft =
+    context.workerEnabled &&
+    context.detail?.effective_permissions.includes('agent:write') &&
+    mayRun &&
+    agent?.status === 'active' &&
+    !agent.current_version_id &&
+    agent.draft_revision > 1
   return (
     <section className='min-w-0' aria-label={t('Use Agent')}>
       <nav
@@ -210,7 +218,18 @@ function AgentApplication(props: {
                   </p>
                 </div>
               )}
-              {!agent.current_version_id && (
+              {canTestDraft && (
+                <AgentDebugPanel
+                  workspaceId={props.workspaceId}
+                  agentId={props.agentId}
+                  draftRevision={agent.draft_revision}
+                  session={context.session}
+                  verified={verified}
+                  onAccessLost={() => setLost(true)}
+                  onRevisionConflict={() => void metadata.refetch()}
+                />
+              )}
+              {!agent.current_version_id && !canTestDraft && (
                 <EmptyState
                   icon={Bot}
                   title={t('This Agent is not published yet')}

@@ -23,21 +23,32 @@ import {
   agentListSearchSchema,
   type AgentListSearch,
 } from '@/features/agent-platform/agents'
+import {
+  parseAgentRole,
+  type AgentRoleKey,
+} from '@/features/agent-platform/agents/role-presets'
 
 export const Route = createFileRoute(
   '/agent-platform/w/$workspace_id_/agents_/$agent_id/edit'
 )({
-  validateSearch: (search: Partial<AgentListSearch> & SearchSchemaInput) =>
-    agentListSearchSchema.parse(search),
+  validateSearch: (
+    search: Partial<AgentListSearch> & {
+      role?: AgentRoleKey
+    } & SearchSchemaInput
+  ) => ({
+    ...agentListSearchSchema.parse(search),
+    role: parseAgentRole(search.role),
+  }),
   component: AgentEditRoute,
 })
 function AgentEditRoute() {
   const params = Route.useParams()
-  const search = Route.useSearch()
+  const { role, ...search } = Route.useSearch()
   return (
     <AgentEditorPage
       workspaceId={params.workspace_id}
       agentId={params.agent_id}
+      role={role}
       returnSearch={search}
     />
   )

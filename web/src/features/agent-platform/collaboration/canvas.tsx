@@ -1,4 +1,3 @@
-import { randomUUID } from '@/lib/random-id'
 import {
   applyNodeChanges,
   applyEdgeChanges,
@@ -33,6 +32,7 @@ import { Button } from '@/components/ui/button'
 
 import type { WorkflowGraph, WorkflowRun } from './api'
 import { statusKeys } from './constants'
+import { canConnectNodes, connectNodes } from './graph-edit'
 
 type GraphNode = Node<{
   name: string
@@ -257,37 +257,15 @@ export function WorkflowCanvas(props: {
             })
           }
         }}
-        onConnect={(connection) => {
-          if (
-            !props.onChange ||
-            !connection.source ||
-            !connection.target ||
-            connection.source === connection.target ||
-            props.graph.edges.length >= 32 ||
-            props.graph.edges.some(
-              (edge) =>
-                edge.source === connection.source &&
-                edge.target === connection.target
-            )
-          ) {
-            return
-          }
-          props.onChange({
-            ...props.graph,
-            edges: [
-              ...props.graph.edges,
-              {
-                id: `edge_${randomUUID().slice(0, 8)}`,
-                source: connection.source,
-                target: connection.target,
-                ...(props.graph.nodes.find(
-                  (node) => node.id === connection.source
-                )?.kind === 'router'
-                  ? { route: connection.target }
-                  : {}),
-              },
-            ],
-          })
+        isValidConnection={({ source, target }) =>
+          Boolean(
+            source && target && canConnectNodes(props.graph, source, target)
+          )
+        }
+        onConnect={({ source, target }) => {
+          if (!props.onChange || !source || !target) return
+          const next = connectNodes(props.graph, source, target)
+          if (next !== props.graph) props.onChange(next)
         }}
       />
     </div>

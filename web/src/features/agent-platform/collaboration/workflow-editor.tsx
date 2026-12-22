@@ -1,9 +1,5 @@
 import { Link } from '@tanstack/react-router'
 import {
-  Bot,
-  BookOpen,
-  GitBranch,
-  GitMerge,
   Play,
   Save,
   Send,
@@ -14,7 +10,6 @@ import {
   Library,
   Undo2,
   Redo2,
-  UserRoundCheck,
 } from 'lucide-react'
 import {
   useEffect,
@@ -63,6 +58,7 @@ import { WorkflowCanvas } from './canvas'
 import { statusKeys } from './constants'
 import { GenerationReview } from './generation-review'
 import { checkWorkflowGraph } from './graph-checks'
+import { appendWorkflowNode } from './graph-edit'
 import { GraphReadiness } from './graph-readiness'
 import { WorkflowNodeEditor } from './node-editor'
 import { WorkflowRunView } from './run-view'
@@ -73,11 +69,13 @@ import {
   textToolsTemplate,
 } from './templates'
 import { useWorkflowDraft } from './use-workflow-draft'
+import { WorkflowNodeMenu } from './workflow-node-menu'
 
 export function WorkflowEditor(props: {
   workspaceId: string
   session: WorkspaceWriteSession
   initial?: Workflow
+  exampleTask?: string
   canWrite: boolean
   canPublish: boolean
   workerEnabled?: boolean
@@ -107,7 +105,7 @@ export function WorkflowEditor(props: {
   const [confirm, setConfirm] = useState<'discard' | 'cancel' | null>(null)
   const [lost, setLost] = useState(false)
   const [notice, setNotice] = useState('')
-  const [task, setTask] = useState('')
+  const [task, setTask] = useState(props.exampleTask ?? '')
   const taskTooLarge = new TextEncoder().encode(task).length > 12000
   const taskField = useRef<HTMLTextAreaElement>(null)
   const taskFieldId = useId()
@@ -548,31 +546,29 @@ export function WorkflowEditor(props: {
             budget_quota: '10000',
           }
         : {}
-    change({
-      ...graph,
-      nodes: [
-        ...graph.nodes,
-        {
-          id,
-          kind,
-          name: t(
-            {
-              agent: 'Agent',
-              router: 'Intent router',
-              join: 'Merge results',
-              tool: 'Tool',
-              review: 'Human review',
-              knowledge: 'Knowledge retrieval',
-            }[kind]
-          ),
-          x: 280 + graph.nodes.length * 25,
-          y: 100 + graph.nodes.length * 35,
-          ...reference,
-          ...(kind === 'tool' ? { tool_id: 'trim' } : {}),
-          ...(kind === 'knowledge' ? { knowledge_top_k: 4 } : {}),
-        },
-      ],
-    })
+    change(
+      appendWorkflowNode(graph, {
+        id,
+        kind,
+        name: t(
+          {
+            agent: 'Agent',
+            router: 'Intent router',
+            join: 'Merge results',
+            tool: 'Tool',
+            review: 'Human review',
+            knowledge: 'Knowledge retrieval',
+          }[kind]
+        ),
+        x: 280 + graph.nodes.length * 25,
+        y: 100 + graph.nodes.length * 35,
+        ...reference,
+        ...(kind === 'tool' ? { tool_id: 'trim' } : {}),
+        ...(kind === 'knowledge'
+          ? { knowledge_top_k: 4, input_template: '{{input}}' }
+          : {}),
+      })
+    )
     setSelected(id)
   }
   const selectedNode = graph.nodes.find((node) => node.id === selected)
@@ -868,57 +864,10 @@ export function WorkflowEditor(props: {
                     <Redo2 size={18} />
                   </Button>
                 </div>
-                <Button
-                  variant='ghost'
-                  size='sm'
+                <WorkflowNodeMenu
                   disabled={locked || graph.nodes.length >= 12}
-                  onClick={() => add('agent')}
-                >
-                  <Bot size={16} />
-                  {t('Agent')}
-                </Button>
-                <Button
-                  variant='ghost'
-                  size='sm'
-                  disabled={locked || graph.nodes.length >= 12}
-                  onClick={() => add('router')}
-                >
-                  <GitBranch size={16} />
-                  {t('Intent router')}
-                </Button>
-                <Button
-                  variant='ghost'
-                  size='sm'
-                  disabled={locked || graph.nodes.length >= 12}
-                  onClick={() => add('join')}
-                >
-                  <GitMerge size={16} />
-                  {t('Merge results')}
-                </Button>
-                <Button
-                  variant='ghost'
-                  disabled={locked || graph.nodes.length >= 12}
-                  onClick={() => add('tool')}
-                >
-                  <Wrench size={18} />
-                  {t('Tool')}
-                </Button>
-                <Button
-                  variant='ghost'
-                  disabled={locked || graph.nodes.length >= 12}
-                  onClick={() => add('knowledge')}
-                >
-                  <BookOpen size={18} />
-                  {t('Knowledge retrieval')}
-                </Button>
-                <Button
-                  variant='ghost'
-                  disabled={locked || graph.nodes.length >= 12}
-                  onClick={() => add('review')}
-                >
-                  <UserRoundCheck size={18} />
-                  {t('Human review')}
-                </Button>
+                  onAdd={add}
+                />
                 <Button
                   variant='ghost'
                   render={<Link to='/agent-platform/library' target='_blank' />}
@@ -926,46 +875,50 @@ export function WorkflowEditor(props: {
                   <Library size={18} />
                   {t('Skills & MCP')}
                 </Button>
-                <Button
-                  variant='outline'
-                  size='sm'
-                  disabled={locked || !agents.length || graph.nodes.length > 2}
-                  onClick={() => {
-                    const next = teamTemplate(agents, [
-                      t('Research'),
-                      t('Review risks'),
-                      t('Synthesize the answer'),
-                    ])
-                    next.nodes = next.nodes.map((node) => ({
-                      ...node,
-                      name: t(node.name),
-                    }))
-                    change(next)
-                  }}
-                >
-                  {t('Assemble a team')}
-                </Button>
-                <Button
-                  variant='outline'
-                  disabled={locked || graph.nodes.length > 2}
-                  onClick={() => {
-                    change({
-                      ...textToolsTemplate,
-                      nodes: textToolsTemplate.nodes.map((node) => ({
-                        ...node,
-                        name: t(node.name),
-                      })),
-                      edges: textToolsTemplate.edges.map((edge) => ({
-                        ...edge,
-                      })),
-                    })
-                    setSelected('')
-                    setSettingsOpen(true)
-                  }}
-                >
-                  <Wrench size={18} />
-                  {t('Start with text tools')}
-                </Button>
+                {graph.nodes.length <= 2 && (
+                  <>
+                    <Button
+                      variant='outline'
+                      size='sm'
+                      disabled={locked || !agents.length}
+                      onClick={() => {
+                        const next = teamTemplate(agents, [
+                          t('Research'),
+                          t('Review risks'),
+                          t('Synthesize the answer'),
+                        ])
+                        next.nodes = next.nodes.map((node) => ({
+                          ...node,
+                          name: t(node.name),
+                        }))
+                        change(next)
+                      }}
+                    >
+                      {t('Assemble a team')}
+                    </Button>
+                    <Button
+                      variant='outline'
+                      disabled={locked}
+                      onClick={() => {
+                        change({
+                          ...textToolsTemplate,
+                          nodes: textToolsTemplate.nodes.map((node) => ({
+                            ...node,
+                            name: t(node.name),
+                          })),
+                          edges: textToolsTemplate.edges.map((edge) => ({
+                            ...edge,
+                          })),
+                        })
+                        setSelected('')
+                        setSettingsOpen(true)
+                      }}
+                    >
+                      <Wrench size={18} />
+                      {t('Start with text tools')}
+                    </Button>
+                  </>
+                )}
               </div>
               <GraphReadiness
                 graph={graph}

@@ -27,9 +27,16 @@ export function WorkflowInputMapping({
   const selection = useRef<{ start: number; end: number } | null>(null)
   const nextCaret = useRef<number | null>(null)
   const [optional, setOptional] = useState(false)
-  const custom = node.input_template !== undefined
+  const knowledge = node.kind === 'knowledge'
+  const [editingTemplate, setEditingTemplate] = useState(false)
+  const original =
+    knowledge && node.input_template === '{{input}}' && !editingTemplate
+  const custom = node.input_template !== undefined && !original
   const fixed = node.tool_input !== undefined
   const defaultMode = fixed ? 'fixed' : 'auto'
+  let mode = defaultMode
+  if (original) mode = 'original'
+  if (custom) mode = 'template'
   const issue = checkInputTemplate(graph, node)
   const sources = inputSources(graph, node.id)
   useLayoutEffect(() => {
@@ -46,13 +53,26 @@ export function WorkflowInputMapping({
         <h4>{t(node.kind === 'output' ? 'Answer format' : 'Node input')}</h4>
       </div>
       <Field>
-        <FieldLabel htmlFor='workflow-input-mode'>{t('Input mode')}</FieldLabel>
+        <FieldLabel htmlFor='workflow-input-mode'>
+          {knowledge ? t('Search query source') : t('Input mode')}
+        </FieldLabel>
         <NativeSelect
           id='workflow-input-mode'
-          value={custom ? 'template' : defaultMode}
+          value={mode}
           disabled={disabled}
           onChange={(event) => {
             selection.current = null
+            if (knowledge) {
+              const mode = event.target.value
+              setEditingTemplate(mode === 'template')
+              let input_template: string | undefined
+              if (mode === 'original') input_template = '{{input}}'
+              if (mode === 'template') {
+                input_template = node.input_template ?? '{{input}}'
+              }
+              onChange({ input_template })
+              return
+            }
             onChange({
               tool_input: event.target.value === 'fixed' ? '' : undefined,
               input_template:
@@ -65,11 +85,18 @@ export function WorkflowInputMapping({
             })
           }}
         >
+          {knowledge && (
+            <NativeSelectOption value='original'>
+              {t('Original task input')}
+            </NativeSelectOption>
+          )}
           <NativeSelectOption value='auto'>
-            {t('Automatically combine upstream results')}
+            {knowledge
+              ? t('Upstream results')
+              : t('Automatically combine upstream results')}
           </NativeSelectOption>
           <NativeSelectOption value='template'>
-            {t('Custom input template')}
+            {knowledge ? t('Custom search query') : t('Custom input template')}
           </NativeSelectOption>
           {node.kind === 'tool' && (
             <NativeSelectOption value='fixed'>
@@ -78,7 +105,7 @@ export function WorkflowInputMapping({
           )}
         </NativeSelect>
       </Field>
-      {!custom && !fixed && (
+      {!original && !custom && !fixed && (
         <p className='workflow-input-hint'>
           {t(
             'Selected branches are combined in connection order. Skipped branches contribute no text.'

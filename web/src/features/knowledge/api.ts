@@ -263,3 +263,26 @@ export const searchKnowledge = (
     session,
     signal
   )
+
+export const previewAgentRetrieval = (
+  workspaceId: string,
+  knowledgeIds: string[],
+  query: string,
+  session: WorkspaceWriteSession,
+  signal?: AbortSignal
+) =>
+  knowledgeWrite(
+    `${base(workspaceId)}/preview-retrieval`,
+    { knowledge_base_ids: knowledgeIds, query: query.trim() },
+    knowledgeSearchSchema.refine(
+      ({ hits }) =>
+        hits.length <= 4 &&
+        hits.every(
+          (hit) =>
+            knowledgeIds.includes(hit.knowledge_base_id) &&
+            workspaceIdSchema.safeParse(hit.document_id).success
+        )
+    ),
+    session,
+    signal
+  )

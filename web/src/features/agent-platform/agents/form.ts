@@ -18,7 +18,9 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { z } from 'zod'
 
+import { agentRolePresets, type AgentRoleKey } from './role-presets'
 import {
+  agentCreateInputSchema,
   agentConfigInputSchema,
   agentKnowledgeBaseIdSchema,
   agentQuotaSchema,
@@ -96,12 +98,22 @@ export const agentEditorFormSchema = z
     { path: ['instructionSkills'] }
   )
 export type AgentEditorValues = z.infer<typeof agentEditorFormSchema>
-export function pendingEditorValues(_name = ''): AgentEditorValues {
+export const agentSetupSchema = agentCreateInputSchema.extend({
+  knowledgeBaseIds: agentEditorFormSchema.shape.knowledgeBaseIds,
+  instructions: agentEditorFormSchema.shape.instructions,
+  model: agentEditorFormSchema.shape.model,
+  temperature: agentEditorFormSchema.shape.temperature,
+})
+export type AgentSetupValues = z.infer<typeof agentSetupSchema>
+export function pendingEditorValues(
+  _name = '',
+  role?: AgentRoleKey
+): AgentEditorValues {
   return {
-    instructions: '',
+    instructions: role ? agentRolePresets[role].instructions : '',
     knowledgeBaseIds: [],
     model: '',
-    maxOutputTokens: '1024',
+    maxOutputTokens: role ? '4096' : '1024',
     temperature: '',
     maxSteps: '4',
     timeoutSeconds: '60',

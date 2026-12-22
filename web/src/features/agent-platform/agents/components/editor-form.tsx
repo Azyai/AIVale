@@ -47,6 +47,7 @@ import {
   pendingEditorValues,
   type AgentEditorValues,
 } from '../form'
+import type { AgentRoleKey } from '../role-presets'
 import type { AgentDraft, AgentValidationReport } from '../schemas'
 import { AgentEditorFields } from './editor-fields'
 
@@ -54,6 +55,7 @@ export function AgentEditorForm(props: {
   workspaceId: string
   agentId: string
   name: string
+  role?: AgentRoleKey
   draft: AgentDraft
   session: WorkspaceWriteSession
   verified: boolean
@@ -75,7 +77,7 @@ export function AgentEditorForm(props: {
     resolver: zodResolver(agentEditorFormSchema),
     defaultValues: base.config
       ? configToEditorValues(base.config)
-      : pendingEditorValues(props.name),
+      : pendingEditorValues(props.name, props.role),
   })
   const attempt = useWorkspaceWriteAttempt(props.session)
   const currentVerified = useRef(props.verified)
@@ -152,6 +154,8 @@ export function AgentEditorForm(props: {
         'config.knowledge_base_ids': 'knowledgeBaseIds',
         'model_policy.model': 'model',
         'config.model_policy.model': 'model',
+        'model_policy.temperature': 'temperature',
+        'config.model_policy.temperature': 'temperature',
         'model_policy.max_output_tokens': 'maxOutputTokens',
         'limits.max_steps': 'maxSteps',
         'limits.timeout_seconds': 'timeoutSeconds',
@@ -283,7 +287,9 @@ export function AgentEditorForm(props: {
             <AlertTitle>{t('Complete this draft')}</AlertTitle>
             <AlertDescription>
               {t(
-                'Choose a model and add instructions. No model has been selected automatically.'
+                props.role
+                  ? 'Choose a model, review the role instructions and save your Agent.'
+                  : 'Choose a model and add instructions. No model has been selected automatically.'
               )}
             </AlertDescription>
           </Alert>
@@ -384,6 +390,7 @@ export function AgentEditorForm(props: {
         )}
         <AgentEditorFields
           form={form}
+          unconfigured={!base.config}
           agentId={props.agentId}
           draftRevision={base.revision}
           workspaceId={props.workspaceId}

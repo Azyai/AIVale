@@ -317,6 +317,7 @@ export function KnowledgeWorkspace(props: {
   const [conversation, setConversation] = useState(0)
   const [busy, setBusy] = useState(false)
   const chatTab = useRef<HTMLButtonElement>(null)
+  const chatDraft = useRef<{ suggest: (query: string) => void }>(null)
   const sourcesTab = useRef<HTMLButtonElement>(null)
   const showChat = () => {
     setView('chat')
@@ -457,7 +458,7 @@ export function KnowledgeWorkspace(props: {
                 : 'Start a conversation with your knowledge'
             )}
             description={t(
-              'Add source documents to a knowledge base, then ask questions and inspect the passages behind each answer.'
+              'Create a knowledge base, then upload a document, paste text or choose an example to try retrieval.'
             )}
             action={
               scope.canWrite ? (
@@ -504,6 +505,7 @@ export function KnowledgeWorkspace(props: {
           <TabsContent value='chat' keepMounted className='knowledge-chat-view'>
             {scope.canWrite ? (
               <KnowledgeChat
+                draftRef={chatDraft}
                 key={`${selected.id}:${conversation}`}
                 scope={scope}
                 base={selected}
@@ -540,6 +542,10 @@ export function KnowledgeWorkspace(props: {
                 }}
                 onEdit={() => setEditor({ original: selected })}
                 onAskQuestion={showChat}
+                onAskFromSearch={(query) => {
+                  chatDraft.current?.suggest(query)
+                  showChat()
+                }}
               />
             </div>
           </TabsContent>

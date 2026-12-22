@@ -145,3 +145,27 @@ export function knowledgeFileProblem(file: File): string | undefined {
   if (file.size > 5 * 1024 * 1024) return 'Documents must be 5 MiB or smaller.'
   return undefined
 }
+
+export function pastedSource(
+  name: string,
+  text: string
+): { file?: File; problem?: string } {
+  if (!text.trim()) return {}
+  const fileName = /\.(md|txt|markdown)$/i.test(name) ? name : `${name}.md`
+  if (
+    /[\\/\p{Cc}]/u.test(fileName) ||
+    new TextEncoder().encode(fileName).length > 256
+  ) {
+    return {
+      problem:
+        'Use a source name of up to 256 UTF-8 bytes including its extension, without slashes or control characters.',
+    }
+  }
+  const file = new File([text], fileName, {
+    type: /\.txt$/i.test(fileName) ? 'text/plain' : 'text/markdown',
+  })
+  if (file.size > 1024 * 1024) {
+    return { problem: 'Keep pasted text within 1 MiB.' }
+  }
+  return { file }
+}

@@ -43,6 +43,24 @@ export function WorkflowRunView(props: {
   } else if (['failed', 'cancelled', 'timed_out'].includes(run.status)) {
     finalNotice = t('No final answer was produced.')
   }
+  let failureNotice = t(
+    'The workflow stopped. Review the failed node before running again.'
+  )
+  if (run.error_code === 'AG_PAYLOAD_TOO_LARGE') {
+    const knowledgeFailed = run.graph.nodes.some(
+      (node) =>
+        node.kind === 'knowledge' &&
+        run.nodes[node.id]?.status === 'failed' &&
+        run.nodes[node.id].error_code === run.error_code
+    )
+    failureNotice = knowledgeFailed
+      ? t(
+          'The knowledge step exceeded its size limit. If source passages are long, reprocess the document with a smaller chunk size. You can also shorten the search query or retrieve fewer passages before retrying.'
+        )
+      : t(
+          'Tool results exceeded this workflow’s storage limit. Shorten the input or split the workflow.'
+        )
+  }
   return (
     <div className='workflow-run-detail'>
       <div className='flex items-center justify-between gap-3'>
@@ -77,13 +95,7 @@ export function WorkflowRunView(props: {
       )}
       {run.error_code && (
         <p role='alert' className='text-destructive text-sm'>
-          {run.error_code === 'AG_PAYLOAD_TOO_LARGE'
-            ? t(
-                'Tool results exceeded this workflow’s storage limit. Shorten the input or split the workflow.'
-              )
-            : t(
-                'The workflow stopped. Review the failed node before running again.'
-              )}{' '}
+          {failureNotice}
           <span className='mt-1 block text-xs'>{run.error_code}</span>
         </p>
       )}

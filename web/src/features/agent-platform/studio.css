@@ -150,66 +150,65 @@
   border-radius: 9px;
   padding-inline: 18px;
 }
-.studio-invitation {
-  position: relative;
-  display: flex;
-  justify-content: space-between;
-  gap: 25px;
-  background: var(--studio-tint);
-  border-radius: 16px;
-  padding: 35px 38px;
-  margin-bottom: 32px;
+.studio-directory-title {
+  font-size: 17px;
+  line-height: 1.5;
+  font-weight: 600;
+  margin-bottom: 14px;
+}
+.studio-role-library {
+  margin-bottom: 34px;
+}
+.studio-role-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 225px), 1fr));
+  gap: 1px;
+  background: var(--studio-rule);
+  border: 1px solid var(--studio-rule);
+  border-radius: 12px;
   overflow: hidden;
 }
-.studio-invitation h3 {
-  font-size: 25px;
+.studio-role-options .studio-role-option {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) 16px;
+  align-content: start;
+  align-items: start;
+  gap: 10px;
+  min-width: 0;
+  height: 100%;
+  padding: 20px 16px;
+  text-align: start;
+  white-space: normal;
+  border: 0;
+  border-radius: 0;
+  background: var(--studio-paper);
+}
+.studio-role-option svg {
+  margin-top: 4px;
+}
+.studio-role-option strong,
+.studio-role-option small {
+  display: block;
+}
+.studio-role-option strong {
+  font-size: 15px;
   font-weight: 600;
-  letter-spacing: -0.025em;
-  margin-bottom: 10px;
+  line-height: 1.5;
 }
-.studio-invitation p {
-  font-size: 14px;
+.studio-role-option small {
   color: var(--studio-muted);
-  line-height: 1.8;
-  max-width: 48ch;
-}
-.studio-invitation div > span {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  margin-top: 23px;
-  font-weight: 550;
   font-size: 13px;
+  font-weight: 400;
+  line-height: 1.65;
+  margin-top: 5px;
 }
-.studio-invitation div > span svg {
-  width: 16px;
-  height: 16px;
-  transition: transform 0.2s;
+.studio-role-options .studio-role-option:hover,
+.studio-role-options .studio-role-option:focus-visible {
+  background: var(--studio-tint);
 }
-.studio-invitation:hover div > span svg {
-  transform: translate(2px, -2px);
-}
-.studio-invitation-team {
-  display: flex;
-  align-items: flex-end;
-  flex-shrink: 0;
-  padding-top: 20px;
-}
-.studio-invitation-team svg {
-  width: 105px;
-  height: 105px;
-  margin-left: -12px;
-}
-.studio-invitation-team svg:nth-child(2) {
-  width: 135px;
-  height: 135px;
-}
-.studio-invitation-label {
-  position: absolute;
-  right: 22px;
-  top: 18px;
-  font-size: 11px;
-  color: var(--studio-muted);
+.studio-role-option:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -3px;
 }
 .avatar-body {
   fill: #b6cbb1;
@@ -236,63 +235,42 @@
   fill: #637d6e;
 }
 .studio-agent-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 18px;
-  margin: 23px 0;
+  border-top: 1px solid var(--studio-rule);
+  margin: 20px 0;
 }
 .studio-agent-card {
-  padding: 23px;
-  border: 1px solid var(--studio-rule);
-  border-radius: 13px;
-  min-width: 0;
-  transition:
-    border-color 0.2s,
-    box-shadow 0.2s;
-}
-.studio-agent-card:hover {
-  border-color: #92aa96;
-  box-shadow: 0 8px 25px #20392b09;
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 16px;
+  padding: 15px 4px;
+  border-bottom: 1px solid var(--studio-rule);
 }
 .studio-agent-avatar {
-  width: 64px;
-  height: 64px;
-  margin: -8px 0 12px -8px;
+  width: 44px;
+  height: 44px;
 }
 .studio-agent-card h3 {
-  font-size: 17px;
+  font-size: 15px;
   font-weight: 600;
-  line-height: 1.6;
   overflow-wrap: anywhere;
 }
 .studio-agent-description {
   color: var(--studio-muted);
   font-size: 13px;
-  line-height: 1.9;
-  margin-top: 9px;
-  min-height: 48px;
+  line-height: 1.65;
+  margin-top: 2px;
   overflow-wrap: anywhere;
   display: -webkit-box;
-  -webkit-line-clamp: 3;
+  -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
-.studio-agent-meta {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--studio-muted);
-  font-size: 11px;
-  margin: 22px 0 17px;
-}
 .studio-agent-card footer {
-  border-top: 1px solid var(--studio-rule);
-  padding-top: 16px;
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
   gap: 10px;
+  align-items: center;
 }
 .studio-configure-link {
   display: flex;
@@ -603,19 +581,8 @@
   }
 }
 @media (max-width: 1200px) {
-  .studio-agent-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
   .studio-page {
     padding: 30px;
-  }
-  .studio-invitation-team svg {
-    width: 75px;
-    height: 75px;
-  }
-  .studio-invitation-team svg:nth-child(2) {
-    width: 95px;
-    height: 95px;
   }
   .studio-brief {
     padding: 24px;
@@ -625,6 +592,13 @@
   }
 }
 @media (max-width: 950px) {
+  .studio-agent-card {
+    grid-template-columns: 40px minmax(0, 1fr) auto;
+    gap: 8px 12px;
+  }
+  .studio-agent-card footer {
+    grid-column: 2 / -1;
+  }
   .studio-stage {
     grid-template-columns: 1fr;
   }
@@ -655,36 +629,6 @@
   }
   .studio-page-heading p {
     font-size: 13px;
-  }
-  .studio-agent-grid {
-    grid-template-columns: 1fr;
-  }
-  .studio-invitation {
-    padding: 27px 23px;
-    flex-direction: column;
-    gap: 0;
-  }
-  .studio-invitation h3 {
-    font-size: 23px;
-    max-width: 90%;
-  }
-  .studio-invitation-team {
-    align-self: flex-end;
-    padding-top: 0;
-    margin-top: -15px;
-  }
-  .studio-invitation-team svg {
-    width: 60px;
-    height: 60px;
-  }
-  .studio-invitation-team svg:nth-child(2) {
-    width: 75px;
-    height: 75px;
-  }
-  .studio-invitation-label {
-    top: auto;
-    bottom: 15px;
-    left: 23px;
   }
   .office-members {
     gap: 20px 8px;
@@ -850,89 +794,6 @@
   min-height: 44px;
   margin-right: 4px;
 }
-.studio-workflow-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 310px), 1fr));
-  gap: 22px;
-}
-.studio-workflow-card {
-  background: var(--studio-surface);
-  border: 1px solid var(--studio-rule);
-  border-radius: 14px;
-  padding: 24px 24px 12px;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-}
-.studio-workflow-card:hover {
-  border-color: var(--studio-muted);
-}
-.studio-workflow-card-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 26px;
-}
-.studio-workflow-symbol {
-  background: var(--studio-tint);
-  color: var(--studio-ink);
-  padding: 12px;
-  border-radius: 12px;
-}
-.studio-workflow-card h3 {
-  font-size: 20px;
-  line-height: 1.4;
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-.studio-workflow-card h3 button {
-  text-align: left;
-  min-height: 44px;
-}
-.studio-workflow-description {
-  font-size: 14px;
-  line-height: 1.7;
-  color: var(--studio-muted);
-  margin: 8px 0 24px;
-  flex: 1;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-.studio-workflow-space {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--studio-muted);
-  font-size: 12px;
-  padding-bottom: 18px;
-}
-.studio-workflow-space svg {
-  width: 15px;
-  flex-shrink: 0;
-}
-.studio-workflow-space > span:last-child {
-  margin-left: auto;
-  flex-shrink: 0;
-}
-.studio-workflow-card footer {
-  border-top: 1px solid var(--studio-rule);
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  padding-top: 8px;
-  gap: 4px;
-}
-.studio-workflow-card footer > span {
-  font-size: 12px;
-  color: var(--studio-muted);
-}
-.studio-workflow-card footer button {
-  min-height: 44px;
-}
 .studio-catalog-pagination {
   display: flex;
   justify-content: space-between;
@@ -1037,10 +898,4 @@
     gap: 8px;
     padding-inline: 6px;
   }
-}
-
-.studio-workflow-card h3 button {
-  font-size: inherit;
-  font-weight: inherit;
-  line-height: inherit;
 }

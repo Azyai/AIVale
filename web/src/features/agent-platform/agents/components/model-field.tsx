@@ -38,6 +38,7 @@ import { ModelPickerItem } from './model-picker-item'
 export function AgentModelField(props: {
   purpose?: 'agent' | 'knowledge'
   compact?: boolean
+  showLabel?: boolean
   workspaceId: string
   session: WorkspaceWriteSession
   value: string
@@ -89,7 +90,7 @@ export function AgentModelField(props: {
     <Field data-invalid={props.invalid}>
       <FieldLabel
         htmlFor={id}
-        className={props.compact ? 'sr-only' : undefined}
+        className={props.compact && !props.showLabel ? 'sr-only' : undefined}
       >
         {t('Model')}
       </FieldLabel>

@@ -1,5 +1,26 @@
 package agent
 
+import "strconv"
+
+// ParseKnowledgeBaseIDs validates a nonempty selection for configuration,
+// retrieval preview, and execution. Unbound Agents skip this step.
+func ParseKnowledgeBaseIDs(refs []string) ([]int64, error) {
+	if len(refs) < 1 || len(refs) > 4 {
+		return nil, NewInvalidArgument("knowledge_base_ids", "Select between one and four knowledge bases")
+	}
+	ids := make([]int64, len(refs))
+	seen := map[int64]bool{}
+	for i, ref := range refs {
+		id, err := strconv.ParseInt(ref, 10, 64)
+		if err != nil || id < 1 || id > MaxSafeInteger || strconv.FormatInt(id, 10) != ref || seen[id] {
+			return nil, NewInvalidArgument("knowledge_base_ids", "Knowledge base IDs must be unique positive integers")
+		}
+		seen[id] = true
+		ids[i] = id
+	}
+	return ids, nil
+}
+
 // Knowledge content is private workspace data; IDs remain decimal strings on
 // the wire so clients never lose precision for database int64 identifiers.
 type KnowledgeSplitOptions struct {

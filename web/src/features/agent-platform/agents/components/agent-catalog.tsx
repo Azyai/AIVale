@@ -61,40 +61,33 @@ function AgentCard(
       : ''
   const params = { workspace_id: props.workspaceId, agent_id: props.agent.id }
   const archived = props.agent.status === 'archived'
+  const statusLabel = {
+    active: props.agent.current_version_id ? 'Published' : 'Draft',
+    archived: 'Deleted',
+    disabled: 'Disabled',
+  }[props.agent.status]
   return (
     <article className='studio-agent-card'>
-      <div className='flex items-start justify-between gap-3'>
-        <TeamAvatar className='studio-agent-avatar' />
-        <Badge variant='secondary'>
-          {t(
-            { active: 'Active', disabled: 'Disabled', archived: 'Deleted' }[
-              props.agent.status
-            ]
+      <TeamAvatar className='studio-agent-avatar' />
+      <div className='min-w-0'>
+        <h3>
+          {archived ? (
+            props.agent.name
+          ) : (
+            <Link
+              to='/agent-platform/w/$workspace_id/agents/$agent_id'
+              params={params}
+              search={props.search}
+            >
+              {props.agent.name}
+            </Link>
           )}
-        </Badge>
-      </div>
-      <h3>
-        {archived ? (
-          props.agent.name
-        ) : (
-          <Link
-            to='/agent-platform/w/$workspace_id/agents/$agent_id'
-            params={params}
-            search={props.search}
-          >
-            {props.agent.name}
-          </Link>
+        </h3>
+        {description && (
+          <p className='studio-agent-description'>{description}</p>
         )}
-      </h3>
-      <p className='studio-agent-description'>
-        {description ||
-          t('Your custom Agent, ready to shape around your work.')}
-      </p>
-      <div className='studio-agent-meta'>
-        {t(props.agent.current_version_id ? 'Published' : 'Draft')}
-        <span aria-hidden='true'>·</span>
-        {t('Single Agent')}
       </div>
+      <Badge variant='secondary'>{t(statusLabel)}</Badge>
       <footer>
         {!archived && (
           <Link

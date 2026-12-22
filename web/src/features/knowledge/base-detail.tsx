@@ -18,6 +18,8 @@ import { formatNumber } from '@/lib/format'
 import { deleteKnowledgeBase, listKnowledgeDocuments } from './api'
 import { DocumentDetail } from './document-detail'
 import { DocumentUpload } from './document-upload'
+import { examplesInLibrary, knowledgeExamples } from './examples'
+import { KnowledgeAgent } from './knowledge-agent'
 import {
   useKnowledgeAction,
   useKnowledgeQuery,
@@ -34,12 +36,16 @@ export function BaseDetail(props: {
   onDeleted: () => void
   onEdit: () => void
   onAskQuestion?: () => void
+  onAskFromSearch?: (query: string) => void
 }) {
   const { t, i18n } = useTranslation()
   const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
   const [view, setView] = useState<'documents' | 'upload' | 'document'>(
-    'documents'
+    props.base.document_count === 0 && props.scope.canWrite
+      ? 'upload'
+      : 'documents'
   )
+  const [tab, setTab] = useState('documents')
   const [documentId, setDocumentId] = useState('')
   const [deleting, setDeleting] = useState(false)
   const modes = useSplitModes()
@@ -54,6 +60,7 @@ export function BaseDetail(props: {
     enabled: props.scope.enabled && documents.live,
   }
   const hasDocuments = Boolean(documents.data?.items.length)
+  const examples = examplesInLibrary(documents.data?.items)
   const deletion = useKnowledgeAction(
     scope,
     (_input: void, signal) =>
@@ -112,10 +119,20 @@ export function BaseDetail(props: {
       <DocumentUpload
         scope={scope}
         knowledgeId={props.base.id}
+        importedHashes={documents.data?.items.map((item) => item.content_hash)}
         onCancel={() => setView('documents')}
         onUploaded={(document) => {
           setDocumentId(document.id)
-          setView('document')
+          if (
+            knowledgeExamples.some(
+              (item) => item.hash === document.content_hash
+            )
+          ) {
+            setTab('retrieval')
+            setView('documents')
+          } else {
+            setView('document')
+          }
           refresh()
         }}
       />
@@ -129,6 +146,10 @@ export function BaseDetail(props: {
         knowledgeId={props.base.id}
         documentId={documentId}
         onBack={() => setView('documents')}
+        onTestRetrieval={() => {
+          setTab('retrieval')
+          setView('documents')
+        }}
         onChanged={refresh}
         onAskQuestion={props.onAskQuestion}
       />
@@ -145,7 +166,6 @@ export function BaseDetail(props: {
             </p>
           )}
           <p className='knowledge-hint'>
-            {t('Keyword retrieval')} ·{' '}
             {t('{{count}} documents', { count: props.base.document_count })} ·{' '}
             {t('{{count}} chunks', { count: props.base.chunk_count })}
           </p>
@@ -178,7 +198,7 @@ export function BaseDetail(props: {
           )}
         </p>
       )}
-      <Tabs defaultValue='documents'>
+      <Tabs value={tab} onValueChange={(value) => setTab(value)}>
         <TabsList variant='line'>
           <TabsTrigger value='documents'>{t('Documents')}</TabsTrigger>
           <TabsTrigger value='retrieval' disabled={!scope.canWrite}>
@@ -250,7 +270,22 @@ export function BaseDetail(props: {
         </TabsContent>
         <TabsContent value='retrieval'>
           {scope.canWrite && (
-            <SearchPanel scope={scope} knowledgeId={props.base.id} />
+            <SearchPanel
+              scope={scope}
+              knowledgeId={props.base.id}
+              hasSources={props.base.chunk_count > 0}
+              onAddSource={() => setView('upload')}
+              onAsk={props.onAskFromSearch}
+              suggestions={examples.flatMap((example) => example.questions)}
+              actions={(query) => (
+                <KnowledgeAgent
+                  scope={scope}
+                  base={props.base}
+                  question={query}
+                  examples={examples}
+                />
+              )}
+            />
           )}
         </TabsContent>
       </Tabs>

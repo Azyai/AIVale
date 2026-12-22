@@ -52,17 +52,30 @@ func CurrentRetrieval(result agenttypes.KnowledgeSearchResult, query string, sna
 
 // EncodeRunRetrieval keeps whole citations within the Run and workflow payload.
 func EncodeRunRetrieval(result agenttypes.KnowledgeSearchResult) (string, error) {
-	for {
-		wire, err := common.Marshal(result)
+	const budget = 8000
+	wire, err := common.Marshal(result)
+	if err != nil || len(wire) <= budget {
+		return string(wire), err
+	}
+	// An oversized first hit cannot fit even on its own. Later, shorter
+	// citations may still fit, with their exact SQL text and hashes intact.
+	hits := result.Hits
+	result.Hits = make([]agenttypes.KnowledgeChunk, 0, len(hits))
+	var fitting []byte
+	for _, hit := range hits {
+		result.Hits = append(result.Hits, hit)
+		wire, err = common.Marshal(result)
 		if err != nil {
 			return "", err
 		}
-		if len(wire) <= 8000 {
-			return string(wire), nil
+		if len(wire) > budget {
+			result.Hits = result.Hits[:len(result.Hits)-1]
+			continue
 		}
-		if len(result.Hits) == 0 {
-			return "", agenttypes.NewError(agenttypes.PayloadTooLarge, nil)
-		}
-		result.Hits = result.Hits[:len(result.Hits)-1]
+		fitting = wire
 	}
+	if fitting == nil {
+		return "", agenttypes.NewError(agenttypes.PayloadTooLarge, nil)
+	}
+	return string(fitting), nil
 }

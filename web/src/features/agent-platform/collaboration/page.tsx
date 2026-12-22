@@ -17,6 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { useQueryClient } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
 import {
   Network,
   Plus,
@@ -35,9 +36,18 @@ import { LoadingState } from '@/components/loading-state'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import {
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemTitle,
+} from '@/components/ui/item'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { toIntlLocale } from '@/i18n/languages'
 import { formatNumber } from '@/lib/format'
+import { isSidebarModuleEnabled } from '@/lib/nav-modules'
 
 import { usePrivateAgentQuery } from '../agents/queries'
 import { StudioWorkspaceCreate } from '../components/studio-workspace-picker'
@@ -46,6 +56,7 @@ import {
   useStudioDirectory,
   type CatalogSearch,
 } from '../studio-catalog-api'
+import { WorkflowScenarioLibrary } from './scenario-library'
 import { WorkflowEditorDialog } from './workflow-editor-dialog'
 
 import './workflow.css'
@@ -80,6 +91,7 @@ function WorkflowCatalog(props: {
     workspaceId: string
     workflowId?: string
     name?: string
+    exampleTask?: string
   }>()
   const directory = props.directory
   const client = useQueryClient()
@@ -107,19 +119,35 @@ function WorkflowCatalog(props: {
   return (
     <section className='workflow-studio'>
       <header className='studio-page-heading'>
-        <div>
-          <h2>{t('Workflows')}</h2>
-          <p>
-            {t(
-              'Your personal projects and team workflows, together in one place.'
-            )}
-          </p>
-        </div>
-        <Button onClick={() => setCreating(true)} disabled={!directory.session}>
+        <h2>{t('Workflows')}</h2>
+        {isSidebarModuleEnabled('chat', 'playground') && (
+          <Button
+            className='ms-auto'
+            variant='outline'
+            render={<Link to='/canvas' search={{ workflow: true }} />}
+          >
+            <Network aria-hidden='true' />
+            {t('Media workflow')}
+          </Button>
+        )}
+        <Button
+          variant='outline'
+          onClick={() => setCreating(true)}
+          disabled={!directory.session}
+        >
           <Plus aria-hidden='true' />
-          {t('New workflow')}
+          {t('Blank workflow')}
         </Button>
       </header>
+      <WorkflowScenarioLibrary
+        directory={directory}
+        workspaceId={props.workspaceId}
+        onInstalled={(result) => {
+          refresh()
+          setEditor(result)
+        }}
+      />
+      <h3 className='workflow-section-heading'>{t('Saved workflows')}</h3>
       <div className='studio-catalog-toolbar'>
         <form
           onSubmit={(event) => {
@@ -188,73 +216,55 @@ function WorkflowCatalog(props: {
         <EmptyState
           icon={Network}
           title={t('No workflows found')}
-          description={t('Create a workflow or adjust your workspace filters.')}
-          action={
-            <Button variant='outline' onClick={() => setCreating(true)}>
-              <Plus aria-hidden='true' />
-              {t('New workflow')}
-            </Button>
-          }
+          description={t(
+            'Choose a template, start with a blank workflow or adjust the filters.'
+          )}
         />
       )}
       {!query.isError && page && page.items.length > 0 && (
         <>
-          <div className='studio-workflow-grid'>
+          <ItemGroup className='workflow-saved-list'>
             {page.items.map((workflow) => (
-              <article className='studio-workflow-card' key={workflow.id}>
-                <div className='studio-workflow-card-top'>
-                  <div className='studio-workflow-symbol'>
-                    <Network aria-hidden='true' />
-                  </div>
-                  <Badge
-                    variant={
-                      workflow.published_version_id ? 'secondary' : 'outline'
-                    }
-                  >
-                    {t(workflow.published_version_id ? 'Published' : 'Draft')}
-                  </Badge>
-                </div>
-                <h3>
-                  <Button
-                    variant='link'
-                    className='h-auto justify-start p-0 whitespace-normal text-inherit'
-                    type='button'
-                    onClick={() =>
-                      setEditor({
-                        workspaceId: workflow.workspace_id,
-                        workflowId: workflow.id,
-                        name: workflow.name,
-                      })
-                    }
-                  >
-                    {workflow.name}
-                  </Button>
-                </h3>
-                <p className='studio-workflow-description'>
-                  {workflow.description ||
-                    t(
-                      'Connect Agents, tools and knowledge into a repeatable workflow.'
-                    )}
-                </p>
-                <div className='studio-workflow-space'>
-                  {workflow.personal ? (
-                    <UserRound aria-hidden='true' />
-                  ) : (
-                    <Users aria-hidden='true' />
+              <Item key={workflow.id} role='listitem'>
+                <ItemContent className='min-w-0'>
+                  <ItemTitle className='max-w-full flex-wrap'>
+                    <h4 className='font-semibold break-words'>
+                      {workflow.name}
+                    </h4>
+                    <Badge
+                      variant={
+                        workflow.published_version_id ? 'secondary' : 'outline'
+                      }
+                    >
+                      {t(workflow.published_version_id ? 'Published' : 'Draft')}
+                    </Badge>
+                  </ItemTitle>
+                  {workflow.description && (
+                    <ItemDescription>{workflow.description}</ItemDescription>
                   )}
-                  <span className='truncate'>{workflow.workspace_name}</span>
-                  <span>{t(workflow.personal ? 'Personal' : 'Team')}</span>
-                </div>
-                <footer>
-                  <span>
-                    {t('Updated {{date}}', {
-                      date: new Date(workflow.updated_at).toLocaleDateString(
-                        locale
-                      ),
-                    })}
-                  </span>
+                  <p className='workflow-saved-meta'>
+                    <span>
+                      {workflow.personal ? (
+                        <UserRound aria-hidden='true' />
+                      ) : (
+                        <Users aria-hidden='true' />
+                      )}
+                      {workflow.workspace_name} (
+                      {t(workflow.personal ? 'Personal' : 'Team')})
+                    </span>
+                    <span>
+                      {t('Updated {{date}}', {
+                        date: new Date(workflow.updated_at).toLocaleDateString(
+                          locale
+                        ),
+                      })}
+                    </span>
+                  </p>
+                </ItemContent>
+                <ItemActions>
                   <Button
                     variant='ghost'
+                    className='min-h-11'
                     onClick={() =>
                       setEditor({
                         workspaceId: workflow.workspace_id,
@@ -264,50 +274,53 @@ function WorkflowCatalog(props: {
                     }
                   >
                     {t('Open workflow')}
+                    <span className='sr-only'>{workflow.name}</span>
                     <ArrowUpRight aria-hidden='true' />
                   </Button>
-                </footer>
-              </article>
+                </ItemActions>
+              </Item>
             ))}
-          </div>
+          </ItemGroup>
           <div className='studio-catalog-pagination'>
             <span>{t('{{count}} workflows', { count: page.total })}</span>
-            <div>
-              <Button
-                variant='outline'
-                disabled={search.page <= 1 || query.isFetching}
-                onClick={() =>
-                  setSearch((previous) => ({
-                    ...previous,
-                    page: previous.page - 1,
-                  }))
-                }
-              >
-                {t('Previous')}
-              </Button>
-              <span>
-                {formatNumber(search.page, locale)} /{' '}
-                {formatNumber(
-                  Math.max(1, Math.ceil(page.total / search.page_size)),
-                  locale
-                )}
-              </span>
-              <Button
-                variant='outline'
-                disabled={
-                  search.page * search.page_size >= page.total ||
-                  query.isFetching
-                }
-                onClick={() =>
-                  setSearch((previous) => ({
-                    ...previous,
-                    page: previous.page + 1,
-                  }))
-                }
-              >
-                {t('Next')}
-              </Button>
-            </div>
+            {page.total > search.page_size && (
+              <div>
+                <Button
+                  variant='outline'
+                  disabled={search.page <= 1 || query.isFetching}
+                  onClick={() =>
+                    setSearch((previous) => ({
+                      ...previous,
+                      page: previous.page - 1,
+                    }))
+                  }
+                >
+                  {t('Previous')}
+                </Button>
+                <span>
+                  {formatNumber(search.page, locale)} /{' '}
+                  {formatNumber(
+                    Math.max(1, Math.ceil(page.total / search.page_size)),
+                    locale
+                  )}
+                </span>
+                <Button
+                  variant='outline'
+                  disabled={
+                    search.page * search.page_size >= page.total ||
+                    query.isFetching
+                  }
+                  onClick={() =>
+                    setSearch((previous) => ({
+                      ...previous,
+                      page: previous.page + 1,
+                    }))
+                  }
+                >
+                  {t('Next')}
+                </Button>
+              </div>
+            )}
           </div>
         </>
       )}

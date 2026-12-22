@@ -680,16 +680,28 @@
   flex-shrink: 0;
 }
 .knowledge-chat-composer-context > span {
+  min-width: 0;
+  margin-right: auto;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 .knowledge-chat-composer-context > button {
-  margin-left: auto;
   height: 30px;
   color: var(--knowledge-muted);
   font-size: 11px;
   flex-shrink: 0;
+}
+.knowledge-chat-composer-context > button[data-slot='button'] {
+  padding-inline: 6px;
+}
+@media (max-width: 520px) {
+  .knowledge-chat-composer-context {
+    flex-wrap: wrap;
+  }
+  .knowledge-chat-composer-context > span {
+    max-width: calc(100% - 20px);
+  }
 }
 .knowledge-chat-composer-context > button svg {
   width: 12px;
@@ -718,6 +730,7 @@
   margin-top: 8px;
 }
 .knowledge-chat-model-field {
+  margin-left: auto;
   max-width: 320px;
   min-width: 0;
   flex: 1;

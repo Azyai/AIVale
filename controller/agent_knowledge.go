@@ -108,6 +108,19 @@ func AgentKnowledgeEndpoint(c *gin.Context) {
 			break
 		}
 		result, err = service.Reprocess(ctx, workspaceID, id, documentID, revision, options)
+	case strings.HasSuffix(c.FullPath(), "/preview-retrieval"):
+		var fields map[string]common.RawMessage
+		fields, err = agentapi.ReadJSONObject(c, "knowledge_base_ids", "query")
+		if err != nil {
+			break
+		}
+		var refs []string
+		var query string
+		if common.Unmarshal(fields["knowledge_base_ids"], &refs) != nil || common.Unmarshal(fields["query"], &query) != nil {
+			err = agenttypes.NewInvalidArgument("body", "Invalid retrieval preview")
+			break
+		}
+		result, err = service.PreviewAgentRetrieval(ctx, workspaceID, refs, query)
 	case strings.HasSuffix(c.FullPath(), "/search"):
 		var fields map[string]common.RawMessage
 		fields, err = agentapi.ReadJSONObject(c, "query", "top_k")

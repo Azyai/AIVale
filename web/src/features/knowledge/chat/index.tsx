@@ -1,5 +1,19 @@
-import { ArrowUp, BookOpen, ChevronRight, FileText, Square } from 'lucide-react'
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import {
+  ArrowUp,
+  BookOpen,
+  ChevronRight,
+  FileText,
+  Search,
+  Square,
+} from 'lucide-react'
+import {
+  useEffect,
+  useId,
+  useImperativeHandle,
+  useRef,
+  useState,
+  type Ref,
+} from 'react'
 import { useTranslation } from 'react-i18next'
 
 import {
@@ -38,12 +52,15 @@ import { randomUUID } from '@/lib/random-id'
 
 import { listKnowledgeDocuments, searchKnowledge } from '../api'
 import { knowledgeErrorMessage } from '../error-message'
+import { ExampleQuestions } from '../example-questions'
+import { examplesInLibrary } from '../examples'
+import { KnowledgeAgent } from '../knowledge-agent'
 import {
   knowledgeAccessDenied,
   useKnowledgeQuery,
   type KnowledgeScope,
 } from '../queries'
-import type { KnowledgeBase } from '../schemas'
+import type { KnowledgeBase, KnowledgeChunk } from '../schemas'
 import {
   KnowledgeChatInputError,
   knowledgeChatQuery,
@@ -58,12 +75,21 @@ type ChatTurn = {
   question: string
   model: string
   plan?: KnowledgeChatPlan
+  matches?: KnowledgeChunk[]
   retrievalDegraded?: boolean
   answer: string
-  state: 'retrieving' | 'streaming' | 'empty' | 'finished' | 'stopped' | 'error'
+  state:
+    | 'retrieving'
+    | 'streaming'
+    | 'empty'
+    | 'matched'
+    | 'finished'
+    | 'stopped'
+    | 'error'
   error?: string
 }
 export type KnowledgeChatProps = {
+  draftRef?: Ref<{ suggest: (query: string) => void }>
   scope: KnowledgeScope
   base: KnowledgeBase
   onManageSources: () => void
@@ -91,6 +117,16 @@ function KnowledgeConversation(props: KnowledgeChatProps) {
   const [busy, setBusy] = useState(false)
   const [validation, setValidation] = useState('')
   const questionRef = useRef<HTMLTextAreaElement>(null)
+  useImperativeHandle(
+    props.draftRef,
+    () => ({
+      suggest(query) {
+        if (busy || !props.scope.enabled) return
+        setInput((current) => (current.trim() ? current : query))
+      },
+    }),
+    [busy, props.scope.enabled]
+  )
   const documents = useKnowledgeQuery(
     props.scope,
     ['documents', props.base.id],
@@ -116,10 +152,19 @@ function KnowledgeConversation(props: KnowledgeChatProps) {
       )
     )
   const hasSources = props.base.chunk_count > 0
+  const examples = examplesInLibrary(documents.data?.items)
   const maySend = authorized.current && hasSources && !!model
-  async function send(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (active.current || busy || !maySend || !input.trim()) return
+  async function send(searchOnly: boolean) {
+    if (
+      active.current ||
+      busy ||
+      !authorized.current ||
+      !hasSources ||
+      (!searchOnly && !model) ||
+      !input.trim()
+    ) {
+      return
+    }
     const question = input.trim()
     const history = turns.flatMap((turn) =>
       turn.state === 'finished'
@@ -128,7 +173,7 @@ function KnowledgeConversation(props: KnowledgeChatProps) {
     )
     let query: string
     try {
-      query = knowledgeChatQuery(question, history)
+      query = knowledgeChatQuery(question, searchOnly ? [] : history)
     } catch {
       setValidation('Keep your question within 2,000 UTF-8 bytes.')
       return
@@ -139,10 +184,16 @@ function KnowledgeConversation(props: KnowledgeChatProps) {
     active.current = { controller, id: turnId }
     setBusy(true)
     setValidation('')
-    setInput('')
+    if (!searchOnly) setInput('')
     setTurns((previous) => [
       ...previous,
-      { id: turnId, question, model, answer: '', state: 'retrieving' },
+      {
+        id: turnId,
+        question,
+        model: searchOnly ? '' : model,
+        answer: '',
+        state: 'retrieving',
+      },
     ])
     let submitted = false
     try {
@@ -163,6 +214,14 @@ function KnowledgeConversation(props: KnowledgeChatProps) {
       if (!result.hits.length) {
         patch(turnId, {
           state: 'empty',
+          retrievalDegraded: result.retrieval_degraded,
+        })
+        return
+      }
+      if (searchOnly) {
+        patch(turnId, {
+          state: 'matched',
+          matches: result.hits,
           retrievalDegraded: result.retrieval_degraded,
         })
         return
@@ -283,6 +342,19 @@ function KnowledgeConversation(props: KnowledgeChatProps) {
                       <ChevronRight aria-hidden='true' />
                     </Button>
                   </div>
+                  {props.scope.enabled && (
+                    <ExampleQuestions
+                      questions={examples
+                        .flatMap((example) => example.questions)
+                        .slice(0, 4)}
+                      disabled={busy || Boolean(input.trim())}
+                      onChoose={(question) => {
+                        setValidation('')
+                        setInput(question)
+                        questionRef.current?.focus()
+                      }}
+                    />
+                  )}
                 </>
               ) : (
                 <Button
@@ -309,8 +381,10 @@ function KnowledgeConversation(props: KnowledgeChatProps) {
                 <div className='knowledge-chat-answer'>
                   <div className='knowledge-chat-answer-heading'>
                     <BookOpen aria-hidden='true' />
-                    <span>{t('Knowledge answer')}</span>
-                    <small>{turn.model}</small>
+                    <span>
+                      {turn.model ? t('Knowledge answer') : t('Search only')}
+                    </span>
+                    {turn.model && <small>{turn.model}</small>}
                   </div>
                   {turn.state === 'retrieving' && (
                     <p role='status'>{t('Searching source documents...')}</p>
@@ -349,7 +423,10 @@ function KnowledgeConversation(props: KnowledgeChatProps) {
                       </MessageContent>
                     </Message>
                   )}
-                  {turn.state === 'stopped' && (
+                  {turn.state === 'stopped' && !turn.model && (
+                    <p role='status'>{t('Search stopped')}</p>
+                  )}
+                  {turn.state === 'stopped' && turn.model && (
                     <p role='status'>
                       {t(
                         'Generation stopped. Already incurred usage is retained.'
@@ -388,8 +465,20 @@ function KnowledgeConversation(props: KnowledgeChatProps) {
                       )}
                     </div>
                   )}
+                  {turn.matches && (
+                    <KnowledgeChatSources
+                      sources={turn.matches}
+                      scope={props.scope}
+                      knowledgeId={props.base.id}
+                      searchOnly
+                    />
+                  )}
                   {turn.plan && (
-                    <KnowledgeChatSources sources={turn.plan.sources} />
+                    <KnowledgeChatSources
+                      sources={turn.plan.sources}
+                      scope={props.scope}
+                      knowledgeId={props.base.id}
+                    />
                   )}
                   {turn.answer && (
                     <CopyButton value={turn.answer} variant='ghost' size='sm' />
@@ -400,13 +489,16 @@ function KnowledgeConversation(props: KnowledgeChatProps) {
         </ConversationContent>
         <ConversationScrollButton aria-label={t('Scroll to latest answer')} />
       </Conversation>
-      <form
-        className='knowledge-chat-composer'
-        onSubmit={(event) => void send(event)}
-      >
+      <div className='knowledge-chat-composer'>
         <div className='knowledge-chat-composer-context'>
           <BookOpen aria-hidden='true' />
           <span title={props.base.name}>{props.base.name}</span>
+          <KnowledgeAgent
+            scope={{ ...props.scope, enabled: props.scope.enabled && !busy }}
+            base={props.base}
+            examples={examples}
+            question={input.trim() || turns.at(-1)?.question || ''}
+          />
           <Button
             type='button'
             variant='ghost'
@@ -417,90 +509,110 @@ function KnowledgeConversation(props: KnowledgeChatProps) {
             <ChevronRight aria-hidden='true' />
           </Button>
         </div>
-        <Field>
-          <FieldLabel htmlFor={`${id}-question`} className='sr-only'>
-            {t('Ask a question about your documents')}
-          </FieldLabel>
-          <Textarea
-            ref={questionRef}
-            id={`${id}-question`}
-            value={input}
-            onChange={(event) => {
-              setInput(event.target.value)
-              setValidation('')
-            }}
-            disabled={busy || !props.scope.enabled || !hasSources}
-            placeholder={t('Ask a question, then follow up on the answer...')}
-            aria-invalid={!!validation}
-            aria-describedby={
-              props.scope.enabled && (!hasSources || !model)
-                ? `${id}-readiness`
-                : undefined
-            }
-            rows={2}
-            onKeyDown={(event) => {
-              if (
-                event.key === 'Enter' &&
-                !event.shiftKey &&
-                !event.nativeEvent.isComposing &&
-                maySend &&
-                !busy
-              ) {
-                event.preventDefault()
-                event.currentTarget.form?.requestSubmit()
-              }
-            }}
-          />
-        </Field>
-        {validation && <p role='alert'>{t(validation)}</p>}
-        {props.scope.enabled && (!hasSources || !model) && (
-          <p
-            id={`${id}-readiness`}
-            className='knowledge-hint px-2'
-            role='status'
-          >
-            {hasSources
-              ? t('Choose a model to send your question.')
-              : t('Import a source document to start asking questions.')}
-          </p>
-        )}
-        <div className='knowledge-chat-composer-actions'>
-          <div className='knowledge-chat-model-field'>
-            <AgentModelField
-              compact
-              purpose='knowledge'
-              workspaceId={props.scope.workspaceId}
-              session={props.scope.session}
-              value={model}
-              verified={props.scope.enabled && hasSources}
+        <form
+          onSubmit={(event) => {
+            event.preventDefault()
+            void send(false)
+          }}
+        >
+          <Field>
+            <FieldLabel htmlFor={`${id}-question`} className='sr-only'>
+              {t('Ask a question about your documents')}
+            </FieldLabel>
+            <Textarea
+              ref={questionRef}
+              id={`${id}-question`}
+              value={input}
+              onChange={(event) => {
+                setInput(event.target.value)
+                setValidation('')
+              }}
               disabled={busy || !props.scope.enabled || !hasSources}
-              invalid={false}
-              onChange={setModel}
-              onAccessLost={props.scope.onDenied}
-            />
-          </div>
-          {busy ? (
-            <Button type='button' variant='outline' onClick={stop}>
-              <Square aria-hidden='true' className='size-4' />
-              {t('Stop generating')}
-            </Button>
-          ) : (
-            <Button
-              type='submit'
-              className='knowledge-chat-send'
-              aria-label={t('Send question')}
+              placeholder={t('Ask a question, then follow up on the answer...')}
+              aria-invalid={!!validation}
               aria-describedby={
                 props.scope.enabled && (!hasSources || !model)
                   ? `${id}-readiness`
                   : undefined
               }
-              disabled={!maySend || !input.trim()}
+              rows={2}
+              onKeyDown={(event) => {
+                if (
+                  event.key === 'Enter' &&
+                  !event.shiftKey &&
+                  !event.nativeEvent.isComposing &&
+                  maySend &&
+                  !busy
+                ) {
+                  event.preventDefault()
+                  event.currentTarget.form?.requestSubmit()
+                }
+              }}
+            />
+          </Field>
+          {validation && <p role='alert'>{t(validation)}</p>}
+          {props.scope.enabled && (!hasSources || !model) && (
+            <p
+              id={`${id}-readiness`}
+              className='knowledge-hint px-2'
+              role='status'
             >
-              <ArrowUp aria-hidden='true' className='size-5' />
-            </Button>
+              {hasSources
+                ? t('Choose a model to send your question.')
+                : t('Import a source document to start asking questions.')}
+            </p>
           )}
-        </div>
-      </form>
+          <div className='knowledge-chat-composer-actions'>
+            {!busy && hasSources && (
+              <Button
+                type='button'
+                variant='ghost'
+                size='sm'
+                title={t('Find passages without generating an answer')}
+                disabled={!props.scope.enabled || !input.trim()}
+                onClick={() => void send(true)}
+              >
+                <Search aria-hidden='true' />
+                {t('Search only')}
+              </Button>
+            )}
+            <div className='knowledge-chat-model-field'>
+              <AgentModelField
+                compact
+                purpose='knowledge'
+                workspaceId={props.scope.workspaceId}
+                session={props.scope.session}
+                value={model}
+                verified={props.scope.enabled && hasSources}
+                disabled={busy || !props.scope.enabled || !hasSources}
+                invalid={false}
+                onChange={setModel}
+                onAccessLost={props.scope.onDenied}
+              />
+            </div>
+            {busy ? (
+              <Button type='button' variant='outline' onClick={stop}>
+                <Square aria-hidden='true' className='size-4' />
+                {turns.at(-1)?.model ? t('Stop generating') : t('Stop search')}
+              </Button>
+            ) : (
+              <Button
+                type='submit'
+                className='knowledge-chat-send'
+                aria-label={t('Send question')}
+                aria-describedby={
+                  props.scope.enabled && (!hasSources || !model)
+                    ? `${id}-readiness`
+                    : undefined
+                }
+                disabled={!maySend || !input.trim()}
+              >
+                <ArrowUp aria-hidden='true' className='size-5' />
+              </Button>
+            )}
+          </div>
+        </form>
+      </div>
       <p className='knowledge-chat-footnote'>
         <span>{t('Model usage is charged to your personal wallet.')}</span>
         <span>{t('Enter to send · Shift + Enter for a new line')}</span>

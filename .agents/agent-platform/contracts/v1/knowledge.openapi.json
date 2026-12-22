@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "AIVale knowledge documents",
-    "version": "1.1.0",
-    "description": "Current management session required. Workspace readers may read metadata; private document content and mutations require workspace editor permission. IDs are decimal strings. Bounds on name, description and query are UTF-8 bytes; split lengths count Unicode characters. Upload, create and derive require an Idempotency-Key. Preview does not persist. Six deterministic splitting modes. Derive imports a successful caller-owned refinement Run after matching the current source revision, content hash, chunk IDs and exact source excerpts; it does not initiate another model request. No semantic embeddings or PDF/OCR."
+    "version": "1.2.0",
+    "description": "Current management session required. Workspace readers may read metadata; private document content and mutations require workspace editor permission. IDs are decimal strings. Bounds on name, description and query are UTF-8 bytes; split lengths count Unicode characters. Upload, create and derive require an Idempotency-Key. Preview does not persist. Six deterministic splitting modes. Derive imports a successful caller-owned refinement Run after matching the current source revision, content hash, chunk IDs and exact source excerpts; it does not initiate another model request. Retrieval defaults to keyword search and can use a configured hybrid index. PDF and OCR are not supported."
   },
   "paths": {
     "/api/agent-platform/workspaces/{workspace_id}/knowledge-bases": {
@@ -706,6 +706,58 @@
             }
           }
         }
+      }
+    },
+    "/api/agent-platform/workspaces/{workspace_id}/knowledge-bases/preview-retrieval": {
+      "post": {
+        "security": [
+          {
+            "managementSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "./knowledge.schema.json#/$defs/id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized no-store result",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./knowledge.schema.json#/$defs/searchResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "400 invalid input, 401 session, 403 permission, 404 scoped object, 409 revision or idempotency conflict, 413 content limit, 503 unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./knowledge.schema.json#/$defs/agentRetrievalRequest"
+              }
+            }
+          }
+        },
+        "description": "Preview a plain text Agent question across one to four authorized knowledge bases. Returns up to four whole passages within 6000 characters and 8000 serialized result bytes. Does not save a draft, start a run or generate an answer."
       }
     },
     "/api/agent-platform/workspaces/{workspace_id}/knowledge-bases/{knowledge_base_id}/search": {

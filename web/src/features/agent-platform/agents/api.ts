@@ -74,6 +74,8 @@ const makeError = (
           'config.instructions',
           'instruction_skills',
           'config.instruction_skills',
+          'knowledge_base_ids',
+          'config.knowledge_base_ids',
           'model_policy',
           'model_policy.model',
           'config.model_policy.model',
@@ -297,7 +299,11 @@ export async function saveAgentDraft(
     !parsed.data.data.config ||
     parsed.data.data.config.name !== config.name ||
     parsed.data.data.config.model_policy.model !== config.model_policy.model ||
+    parsed.data.data.config.model_policy.temperature !==
+      config.model_policy.temperature ||
     parsed.data.data.config.instructions !== config.instructions ||
+    JSON.stringify(parsed.data.data.config.knowledge_base_ids ?? []) !==
+      JSON.stringify(config.knowledge_base_ids ?? []) ||
     JSON.stringify(
       (parsed.data.data.config.instruction_skills ?? []).map((skill) => [
         skill.id,

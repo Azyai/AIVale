@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:aivale:agent-platform:knowledge:1.0.0",
-  "title": "Workspace document knowledge and lexical retrieval",
-  "description": "Current management session required. Workspace readers may read metadata; private document content and mutations require workspace editor permission. IDs are decimal strings. Bounds on name, description and query are UTF-8 bytes; split lengths count Unicode characters. Upload, create and derive require an Idempotency-Key. Preview does not persist. Six deterministic splitting modes. Derive imports a successful caller-owned refinement Run after matching the current source revision, content hash, chunk IDs and exact source excerpts; it does not initiate another model request. No semantic embeddings or PDF/OCR.",
+  "title": "Workspace document knowledge and retrieval",
+  "description": "Current management session required. Workspace readers may read metadata; private document content and mutations require workspace editor permission. IDs are decimal strings. Bounds on name, description and query are UTF-8 bytes; split lengths count Unicode characters. Upload, create and derive require an Idempotency-Key. Preview does not persist. Six deterministic splitting modes. Derive imports a successful caller-owned refinement Run after matching the current source revision, content hash, chunk IDs and exact source excerpts; it does not initiate another model request. Retrieval defaults to keyword search and can use a configured hybrid index. PDF and OCR are not supported.",
   "x-limits": {
     "file_bytes": 5242880,
     "extracted_text_bytes": 1048576,
@@ -454,6 +454,28 @@
         "expected_revision"
       ],
       "additionalProperties": false
+    },
+    "agentRetrievalRequest": {
+      "type": "object",
+      "required": ["knowledge_base_ids", "query"],
+      "additionalProperties": false,
+      "properties": {
+        "knowledge_base_ids": {
+          "description": "Accessible knowledge bases in the current workspace. IDs match Agent bindings and cannot exceed 9007199254740991.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "urn:aivale:agent-platform:agent-config:1.0.0#/$defs/inputConfig/properties/knowledge_base_ids/items"
+          }
+        },
+        "query": {
+          "$ref": "#/$defs/searchRequest/properties/query",
+          "pattern": "\\S",
+          "description": "A plain text question of at most 2000 UTF-8 bytes after trimming."
+        }
+      }
     },
     "searchRequest": {
       "type": "object",

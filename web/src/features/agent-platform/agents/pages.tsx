@@ -17,7 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { Link, useLocation, useNavigate } from '@tanstack/react-router'
-import { Bot, FolderLock } from 'lucide-react'
+import { Bot, FolderLock, Workflow } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -26,8 +26,8 @@ import { ErrorState } from '@/components/error-state'
 import { LoadingState } from '@/components/loading-state'
 import { buttonVariants } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 
-import { CollaborationInvitation } from '../collaboration/invitation'
 import type { WorkspaceWriteSession } from '../lib/workspace-write-transport'
 import { getAgent, getAgentDraft, listAgents } from './api'
 import { AgentCatalog } from './components/agent-catalog'
@@ -35,6 +35,11 @@ import { CreateAgent } from './components/create-agent'
 import { AgentEditorForm } from './components/editor-form'
 import { AgentListFilters } from './components/list-filters'
 import { useAgentPageContext, usePrivateAgentQuery } from './queries'
+import {
+  agentRoleGroups,
+  agentRolePresets,
+  type AgentRoleKey,
+} from './role-presets'
 import type { AgentListSearch } from './schemas'
 
 export function AgentsPage(props: {
@@ -88,6 +93,32 @@ function AgentListSession(props: {
     query.data?.kind === 'ready'
       ? query.data.data
       : undefined
+  // Keep same-session edits mounted while the workspace is rechecked. A
+  // confirmed loss of write access drops the form and its private values.
+  const creation =
+    context.session &&
+    !context.denied &&
+    query.data?.kind !== 'unavailable' &&
+    (context.canWrite ||
+      (!context.verified && context.query.isFetchedAfterMount))
+      ? {
+          workspaceId: props.workspaceId,
+          session: context.session,
+          verified: context.canWrite,
+          onCreated: (agentId: string, needsReview?: boolean) => {
+            void navigate({
+              to: needsReview
+                ? '/agent-platform/w/$workspace_id/agents/$agent_id/edit'
+                : '/agent-platform/w/$workspace_id/agents/$agent_id',
+              params: { workspace_id: props.workspaceId, agent_id: agentId },
+              search: props.search,
+            })
+          },
+          onAccessLost: () => {
+            void context.query.refetch()
+          },
+        }
+      : undefined
   let content: ReactNode
   if (context.denied || query.data?.kind === 'unavailable') {
     content = <AgentAccessState signedIn={Boolean(context.session)} />
@@ -112,6 +143,7 @@ function AgentListSession(props: {
   } else {
     content = (
       <>
+        <h3 className='studio-directory-title'>{t('My Agents')}</h3>
         <AgentListFilters
           key={JSON.stringify(props.search)}
           search={props.search}
@@ -140,37 +172,76 @@ function AgentListSession(props: {
     <section className='min-w-0' aria-label={t('Agents')}>
       <header className='studio-page-heading'>
         <div>
-          <h2>{t('My Agents')}</h2>
+          <h2>{t('Agents')}</h2>
           <p className='text-muted-foreground mt-1 max-w-prose text-sm'>
             {t(
-              'A little expertise, made your own. Create an Agent and put it to work.'
+              'Choose a role for one task, or open workflows for multi-stage projects.'
             )}
           </p>
         </div>
         <div className='flex flex-wrap gap-2'>
-          {context.session && context.canWrite && (
-            <CreateAgent
-              workspaceId={props.workspaceId}
-              session={context.session}
-              verified={context.canWrite}
-              onCreated={(agentId) => {
-                void navigate({
-                  to: '/agent-platform/w/$workspace_id/agents/$agent_id/edit',
-                  params: {
-                    workspace_id: props.workspaceId,
-                    agent_id: agentId,
-                  },
-                  search: props.search,
-                })
-              }}
-              onAccessLost={() => {
-                void context.query.refetch()
-              }}
-            />
+          {context.verified && (
+            <Link
+              to='/agent-platform/w/$workspace_id/collaboration'
+              params={{ workspace_id: props.workspaceId }}
+              className={buttonVariants({ variant: 'outline' })}
+            >
+              <Workflow aria-hidden='true' />
+              {t('Workflow templates')}
+            </Link>
+          )}
+          {creation && (
+            <div hidden={!creation.verified}>
+              <CreateAgent {...creation} />
+            </div>
           )}
         </div>
       </header>
-      <CollaborationInvitation workspaceId={props.workspaceId} />
+      {creation && (
+        <section
+          className='studio-role-library'
+          hidden={!creation.verified}
+          aria-label={t('Role templates')}
+        >
+          <Tabs defaultValue='planning'>
+            <div className='mb-2 flex flex-wrap items-center justify-between gap-2'>
+              <h3 className='studio-directory-title mb-0!'>
+                {t('Role templates')}
+              </h3>
+              <TabsList
+                variant='line'
+                aria-label={t('Role templates')}
+                className='max-w-full group-data-horizontal/tabs:h-auto'
+              >
+                {agentRoleGroups.map((group) => (
+                  <TabsTrigger
+                    key={group.key}
+                    value={group.key}
+                    className='min-h-9 whitespace-normal'
+                  >
+                    {t(group.titleKey)}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </div>
+            {agentRoleGroups.map((group) => (
+              <TabsContent key={group.key} value={group.key} keepMounted>
+                <div className='studio-role-options'>
+                  {Object.values(agentRolePresets)
+                    .filter((role) => role.group === group.key)
+                    .map((role) => (
+                      <CreateAgent
+                        key={role.key}
+                        roleKey={role.key}
+                        {...creation}
+                      />
+                    ))}
+                </div>
+              </TabsContent>
+            ))}
+          </Tabs>
+        </section>
+      )}
       {content}
     </section>
   )
@@ -179,6 +250,7 @@ function AgentListSession(props: {
 export function AgentEditorPage(props: {
   workspaceId: string
   agentId: string
+  role?: AgentRoleKey
   returnSearch: AgentListSearch
 }) {
   const { t } = useTranslation()
@@ -201,6 +273,7 @@ export function AgentEditorPage(props: {
         ])}
         workspaceId={props.workspaceId}
         agentId={props.agentId}
+        role={props.role}
         session={context.session}
         context={context}
         returnSearch={props.returnSearch}
@@ -219,6 +292,7 @@ export function AgentEditorPage(props: {
 function EditorSession(props: {
   workspaceId: string
   agentId: string
+  role?: AgentRoleKey
   session: WorkspaceWriteSession
   context: ReturnType<typeof useAgentPageContext>
   returnSearch: AgentListSearch
@@ -330,6 +404,7 @@ function EditorSession(props: {
             workspaceId={props.workspaceId}
             agentId={props.agentId}
             name={currentMetadata.name}
+            role={props.role}
             draft={currentDraft}
             session={props.session}
             verified={verified}

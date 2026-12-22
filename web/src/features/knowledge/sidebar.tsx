@@ -294,7 +294,17 @@ export function KnowledgeSidebar(props: {
             )}
             <SidebarMenuItem>
               <SidebarMenuButton
-                render={<Link to='/agent-platform/chat' onClick={close} />}
+                render={
+                  props.workspaceId ? (
+                    <Link
+                      to='/agent-platform/w/$workspace_id/agents'
+                      params={{ workspace_id: props.workspaceId }}
+                      onClick={close}
+                    />
+                  ) : (
+                    <Link to='/agent-platform/chat' onClick={close} />
+                  )
+                }
               >
                 <ArrowUpRight aria-hidden='true' />
                 <span>{t('Open Agent Studio')}</span>

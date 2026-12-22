@@ -2,12 +2,54 @@ package application
 
 import (
 	"math"
+	"path"
 	"sort"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	agenttypes "github.com/QuantumNous/new-api/types/agent"
+	"golang.org/x/text/unicode/norm"
 )
+
+// Keep boilerplate out of the lexical query only. Never rewrite the source
+// passages, the model input, or the text used for semantic retrieval.
+var queryPhrases = strings.NewReplacer(
+	"Task for this Agent:\n", " ", "Upstream results:\n", " ", "Selected input:\n", " ",
+	"请问", " ", "如何", " ", "为什么", " ", "怎么", " ", "怎样", " ",
+	"可以", " ", "是否", " ", "什么", " ", "哪些", " ", "多少", " ",
+)
+
+func lexicalQueryTerms(query string) map[string]int {
+	terms := lexicalTerms(queryPhrases.Replace(query))
+	if len(terms) > 1 {
+		for _, word := range []string{"a", "an", "the", "is", "are", "do", "does", "of", "for", "to", "and", "how", "what", "when", "where", "which", "can", "please"} {
+			delete(terms, word)
+		}
+	}
+	// In a longer question, accidental matches on scattered Han characters
+	// often overwhelm the actual topic. Keep complete words, adjacent Han
+	// pairs and identifiers. Literal single-character queries still work.
+	if len(terms) > 1 {
+		for term := range terms {
+			r, size := utf8.DecodeRuneInString(term)
+			if size == len(term) && unicode.Is(unicode.Han, r) {
+				delete(terms, term)
+			}
+		}
+	}
+	// A unit by itself cannot establish the subject of a longer question.
+	if len(terms) > 1 {
+		for _, unit := range []string{"小时", "分钟", "秒钟", "千米", "公里", "厘米", "公斤", "千克", "毫升"} {
+			delete(terms, unit)
+		}
+	}
+	if len(terms) == 0 {
+		// A literal search for e.g. “如何” remains possible.
+		return lexicalTerms(query)
+	}
+	return terms
+}
 
 // Rank is deterministic lexical retrieval, not embedding or semantic search.
 // It considers the complete query using Latin words and Han character bigrams.
@@ -18,7 +60,7 @@ func Rank(query string, candidates []agenttypes.KnowledgeChunk, topK, maxChars i
 	if topK < 1 || topK > 8 || maxChars < 1 {
 		return result
 	}
-	terms := lexicalTerms(query)
+	terms := lexicalQueryTerms(query)
 	if len(terms) == 0 {
 		return result
 	}
@@ -30,7 +72,8 @@ func Rank(query string, candidates []agenttypes.KnowledgeChunk, topK, maxChars i
 	rows := make([]scored, 0, len(candidates))
 	frequency := map[string]int{}
 	for _, candidate := range candidates {
-		words := lexicalTerms(candidate.Content + "\n" + candidate.Heading)
+		name := strings.TrimSuffix(candidate.DocumentName, path.Ext(candidate.DocumentName))
+		words := lexicalTerms(candidate.Content + "\n" + candidate.Heading + "\n" + name)
 		matches := map[string]int{}
 		for term, count := range words {
 			if terms[term] > 0 {
@@ -88,7 +131,7 @@ func lexicalTerms(text string) map[string]int {
 	terms := map[string]int{}
 	var word strings.Builder
 	var previousHan rune
-	for _, character := range strings.ToLower(text) {
+	for _, character := range strings.ToLower(norm.NFKC.String(text)) {
 		if unicode.Is(unicode.Han, character) {
 			terms[string(character)]++
 			if word.Len() > 0 {

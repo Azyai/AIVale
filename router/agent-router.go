@@ -61,6 +61,7 @@ func SetAgentRouter(apiRouter *gin.RouterGroup) {
 	knowledge := workspaces.Group("/:workspace_id/knowledge-bases")
 	knowledge.GET("", controller.AgentKnowledgeEndpoint)
 	knowledge.POST("", controller.AgentKnowledgeEndpoint)
+	knowledge.POST("/preview-retrieval", controller.AgentKnowledgeEndpoint)
 	knowledge.GET("/:knowledge_base_id", controller.AgentKnowledgeEndpoint)
 	knowledge.PATCH("/:knowledge_base_id", controller.AgentKnowledgeEndpoint)
 	knowledge.DELETE("/:knowledge_base_id", controller.AgentKnowledgeEndpoint)

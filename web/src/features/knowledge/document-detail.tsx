@@ -40,6 +40,7 @@ export function DocumentDetail(props: {
   onBack: () => void
   onChanged: () => void
   onAskQuestion?: () => void
+  onTestRetrieval?: () => void
 }) {
   const { t } = useTranslation()
   const detail = useKnowledgeQuery(
@@ -138,6 +139,17 @@ export function DocumentDetail(props: {
               )}
             </div>
             <div className='flex flex-wrap gap-2'>
+              {props.onTestRetrieval &&
+                detail.data.document.status === 'ready' &&
+                detail.data.document.chunk_count > 0 && (
+                  <Button
+                    variant='outline'
+                    disabled={!scope.enabled || !scope.canWrite}
+                    onClick={props.onTestRetrieval}
+                  >
+                    {t('Test retrieval')}
+                  </Button>
+                )}
               {props.onAskQuestion &&
                 detail.data.document.status === 'ready' &&
                 detail.data.document.chunk_count > 0 && (

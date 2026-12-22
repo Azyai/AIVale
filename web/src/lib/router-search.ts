@@ -27,7 +27,12 @@ export function parseAppSearch(searchString: string): Record<string, unknown> {
   }
   // Asset and workspace IDs are signed-int64 decimal strings. Router JSON parsing
   // would turn small IDs into numbers and round large IDs before validation.
-  for (const field of ['workspace_id', 'dataset_id', 'version_id']) {
+  for (const field of [
+    'workspace_id',
+    'knowledge_id',
+    'dataset_id',
+    'version_id',
+  ]) {
     if (!Object.hasOwn(search, field)) continue
     const values = new URLSearchParams(searchString).getAll(field)
     if (values.length === 1) {

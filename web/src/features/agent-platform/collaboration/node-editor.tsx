@@ -1,4 +1,3 @@
-import { randomUUID } from '@/lib/random-id'
 import { Bot, Check, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -19,6 +18,7 @@ import type { AgentSummary } from '../agents/schemas'
 import type { WorkspaceWriteSession } from '../lib/workspace-write-transport'
 import { useResources } from '../library/queries'
 import type { WorkflowGraph, WorkflowNode } from './api'
+import { canConnectNodes, connectNodes } from './graph-edit'
 import { WorkflowInputMapping } from './input-mapping'
 import { WorkflowKnowledgeField } from './knowledge-field'
 
@@ -510,35 +510,20 @@ export function WorkflowNodeEditor(props: {
               value=''
               disabled={props.disabled || props.graph.edges.length >= 32}
               onChange={(event) => {
-                if (!event.target.value) return
-                props.onChange({
-                  ...props.graph,
-                  edges: [
-                    ...props.graph.edges,
-                    {
-                      id: `edge_${randomUUID().slice(0, 8)}`,
-                      source: props.node.id,
-                      target: event.target.value,
-                      ...(props.node.kind === 'router'
-                        ? { route: event.target.value }
-                        : {}),
-                    },
-                  ],
-                })
+                const next = connectNodes(
+                  props.graph,
+                  props.node.id,
+                  event.target.value
+                )
+                if (next !== props.graph) props.onChange(next)
               }}
             >
               <NativeSelectOption value=''>
                 {t('Add a connection')}
               </NativeSelectOption>
               {props.graph.nodes
-                .filter(
-                  (node) =>
-                    node.id !== props.node.id &&
-                    node.kind !== 'start' &&
-                    !props.graph.edges.some(
-                      (edge) =>
-                        edge.source === props.node.id && edge.target === node.id
-                    )
+                .filter((node) =>
+                  canConnectNodes(props.graph, props.node.id, node.id)
                 )
                 .map((node) => (
                   <NativeSelectOption key={node.id} value={node.id}>

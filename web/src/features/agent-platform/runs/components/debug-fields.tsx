@@ -9,6 +9,7 @@ import {
   FieldLabel,
   FieldTitle,
 } from '@/components/ui/field'
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Textarea } from '@/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 /*
@@ -31,6 +32,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { WalletBillingNote } from '@/features/agent-platform/components/wallet-billing-note'
 
+import { agentRolePresets, parseAgentRole } from '../../agents/role-presets'
 import type { RunDebugValues } from '../hooks/use-run-admission'
 
 export function DebugRunFields(props: {
@@ -125,11 +127,40 @@ export function DebugRunFields(props: {
             </ToggleGroup>
           </>
         )}
-        <FieldLabel htmlFor='agent-run-input'>
-          {inputFormat === 'text'
-            ? t('Your question or task')
-            : t('Run input (JSON object)')}
-        </FieldLabel>
+        <div className='flex flex-wrap items-center justify-between gap-2'>
+          <FieldLabel htmlFor='agent-run-input'>
+            {inputFormat === 'text'
+              ? t('Your question or task')
+              : t('Run input (JSON object)')}
+          </FieldLabel>
+          {inputFormat === 'text' && (
+            <NativeSelect
+              size='sm'
+              className='max-w-full'
+              aria-label={t('Use an example task')}
+              disabled={props.disabled || !!props.form.watch('input').trim()}
+              value=''
+              onChange={(event) => {
+                const role = parseAgentRole(event.target.value)
+                if (!role || props.form.getValues('input').trim()) return
+                props.form.setValue('input', agentRolePresets[role].example, {
+                  shouldDirty: true,
+                  shouldValidate: true,
+                })
+                props.form.setFocus('input')
+              }}
+            >
+              <NativeSelectOption disabled value=''>
+                {t('Use an example task')}
+              </NativeSelectOption>
+              {Object.values(agentRolePresets).map((role) => (
+                <NativeSelectOption key={role.key} value={role.key}>
+                  {t(role.titleKey)}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+          )}
+        </div>
         <Textarea
           id='agent-run-input'
           rows={props.publishedOnly ? 4 : 8}

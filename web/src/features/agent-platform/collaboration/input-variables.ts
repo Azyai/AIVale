@@ -21,6 +21,9 @@ export function checkInputTemplate(
 ): string | undefined {
   const template = node.input_template
   if (template === undefined) return
+  if (node.kind === 'knowledge' && !template.trim()) {
+    return 'Enter a query or insert an input variable.'
+  }
   if (node.kind === 'start' || node.tool_input !== undefined) {
     return 'Choose one input mode for this node.'
   }

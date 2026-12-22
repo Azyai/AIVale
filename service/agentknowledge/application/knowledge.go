@@ -8,6 +8,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/service/agentknowledge/retrieval"
 	agenttypes "github.com/QuantumNous/new-api/types/agent"
 	"gorm.io/gorm"
@@ -20,6 +21,8 @@ const (
 	MaxBaseChunks     = 1000
 	MaxBaseDocuments  = 50
 	MaxWorkspaceBases = 20
+	AgentTopK         = 4
+	AgentMaxChars     = 6000
 )
 
 type PreparedDocument struct {
@@ -43,7 +46,7 @@ type Repository interface {
 	Upload(context.Context, int64, int64, PreparedDocument, string) (agenttypes.KnowledgeDocumentDetail, error)
 	Reprocess(context.Context, int64, int64, int64, int64, agenttypes.KnowledgeSplitOptions) (agenttypes.KnowledgeDocumentDetail, error)
 	DeleteDocument(context.Context, int64, int64, int64) error
-	Candidates(context.Context, int64, int64) ([]agenttypes.KnowledgeChunk, error)
+	Candidates(context.Context, int64, []int64) ([]agenttypes.KnowledgeChunk, error)
 }
 
 type Service struct {
@@ -118,23 +121,42 @@ func (s *Service) Reprocess(ctx context.Context, workspaceID, id, documentID, re
 	return s.repo.Reprocess(ctx, workspaceID, id, documentID, revision, options)
 }
 func (s *Service) Search(ctx context.Context, workspaceID, id int64, query string, topK int) (agenttypes.KnowledgeSearchResult, error) {
+	return s.search(ctx, workspaceID, []int64{id}, query, topK, 12000)
+}
+
+// PreviewAgentRetrieval ranks the complete selection at once and returns the
+// exact bounded JSON that would accompany this question in a standalone run.
+func (s *Service) PreviewAgentRetrieval(ctx context.Context, workspaceID int64, refs []string, query string) (common.RawMessage, error) {
+	ids, err := agenttypes.ParseKnowledgeBaseIDs(refs)
+	if err != nil {
+		return nil, err
+	}
+	result, err := s.search(ctx, workspaceID, ids, query, AgentTopK, AgentMaxChars)
+	if err != nil {
+		return nil, err
+	}
+	wire, err := EncodeRunRetrieval(result)
+	return common.RawMessage(wire), err
+}
+
+func (s *Service) search(ctx context.Context, workspaceID int64, ids []int64, query string, topK, maxChars int) (agenttypes.KnowledgeSearchResult, error) {
 	query = strings.TrimSpace(query)
 	if query == "" || !utf8.ValidString(query) || len(query) > 2000 || topK < 1 || topK > 8 {
 		return agenttypes.KnowledgeSearchResult{}, agenttypes.NewInvalidArgument("query", "Provide a query up to 2000 bytes and top_k between 1 and 8")
 	}
-	candidates, err := s.repo.Candidates(ctx, workspaceID, id)
+	candidates, err := s.repo.Candidates(ctx, workspaceID, ids)
 	if err != nil {
 		return agenttypes.KnowledgeSearchResult{}, err
 	}
-	result := Retrieve(ctx, s.indexDB, workspaceID, query, candidates, topK, 12000)
+	result := Retrieve(ctx, s.indexDB, workspaceID, query, candidates, topK, maxChars)
 	if !retrieval.Enabled() {
 		return result, nil
 	}
-	current, err := s.repo.Candidates(ctx, workspaceID, id)
+	current, err := s.repo.Candidates(ctx, workspaceID, ids)
 	if err != nil {
 		return agenttypes.KnowledgeSearchResult{}, err
 	}
-	return CurrentRetrieval(result, query, candidates, current, topK, 12000), nil
+	return CurrentRetrieval(result, query, candidates, current, topK, maxChars), nil
 }
 
 func Preview(doc PreparedDocument) agenttypes.KnowledgePreview {

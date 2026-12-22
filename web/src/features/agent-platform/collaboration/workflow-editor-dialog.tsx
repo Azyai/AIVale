@@ -16,6 +16,7 @@ export function WorkflowEditorDialog(props: {
   workspaceId: string
   workflowId?: string
   name?: string
+  exampleTask?: string
   onClose: () => void
   onSaved: () => void
 }) {
@@ -117,6 +118,7 @@ export function WorkflowEditorDialog(props: {
                   workspaceId={props.workspaceId}
                   session={context.session}
                   initial={current}
+                  exampleTask={props.exampleTask}
                   canWrite={writable}
                   canPublish={
                     writable && context.canPublish && context.verified
