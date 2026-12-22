@@ -68,6 +68,7 @@ func SetApiRouter(router *gin.Engine) {
 		{
 			perfMetricsRoute.GET("/summary", controller.GetPerfMetricsSummary)
 			perfMetricsRoute.GET("", controller.GetPerfMetrics)
+		apiRouter.GET("/pricing/categories", middleware.HeaderNavModuleAuth("pricing"), controller.GetPricingCategories)
 		}
 		apiRouter.GET("/rankings", middleware.HeaderNavModuleAuth("rankings"), controller.GetRankings)
 		apiRouter.GET("/rankings/regions", middleware.HeaderNavModuleAuth("rankings"), controller.GetRankingRegions)

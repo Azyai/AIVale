@@ -29,7 +29,8 @@ import { MAX_FEATURED_MODELS } from '../lib/featured'
 import { parseTags } from '../lib/filters'
 import { getModelPriceDisplay, type ModelPriceValue } from '../lib/price-pair'
 import type { PricingModel, TokenUnit } from '../types'
-import { CatalogPriceRate } from './catalog-price-discount'
+import { CatalogPriceRate, TaskFreeUnitsNote } from './catalog-price-discount'
+import { ModelCategoryBadge } from './model-category'
 
 export interface FeaturedModelsProps {
   models: PricingModel[]
@@ -191,6 +192,13 @@ function FeaturedCard({
                 offer={row.offer}
                 className='text-primary'
               />
+              {row.taskField && (
+                <TaskFreeUnitsNote
+                  field={row.taskField}
+                  count={row.freeUnits}
+                  variable={row.variableFreeUnits}
+                />
+              )}
             </div>
           ))}
         </div>
@@ -200,9 +208,15 @@ function FeaturedCard({
           {t('Unavailable')}
         </span>
       )}
+      {priceDisplay.currentPeriod && (
+        <span className='text-muted-foreground text-xs'>
+          {t('Current period price')}
+        </span>
+      )}
 
-      {tags.length > 0 && (
+      {(model.model_category || tags.length > 0) && (
         <div className='flex min-h-5 flex-wrap gap-1'>
+          <ModelCategoryBadge category={model.model_category} />
           {tags.map((tag) => (
             <span
               key={tag}

@@ -19,6 +19,8 @@ For commercial licensing, please contact support@quantumnous.com
 import type { ModelListPrices } from '@/features/model-pricing/list-prices'
 import type { VideoPricingConfig } from '@/features/model-pricing/video-pricing'
 
+import type { ModelPricingCategory } from './constants'
+
 // ----------------------------------------------------------------------------
 // Pricing Types
 // ----------------------------------------------------------------------------
@@ -50,6 +52,7 @@ export type BillingUsageExample = {
 
 export type BillingPluginVariant = {
   plugin_key: string
+  inherits_model_pricing?: boolean
   plugin_name: string
   icon?: string
   billing_expr: string
@@ -62,6 +65,7 @@ export type PricingModel = {
   billing_plugin_variants?: BillingPluginVariant[]
   id: number
   model_name: string
+  model_category?: ModelPricingCategory
   description?: string
   icon?: string
   vendor_id?: number
@@ -130,6 +134,7 @@ export type PricingData = {
   success: boolean
   message?: string
   data: PricingModel[]
+  category_counts?: Record<ModelPricingCategory, number>
   vendors: PricingVendor[]
   group_ratio: Record<string, number>
   usable_group: Record<string, { desc: string; ratio: number }>

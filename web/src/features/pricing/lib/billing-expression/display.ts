@@ -33,6 +33,7 @@ export type TokenTierCondition = {
   value: number
 }
 export type TokenTier = {
+  listPriceSelector?: string
   conditionText?: string
   imageCount?: boolean
   billingUnit?: 'token' | 'request'
@@ -101,7 +102,8 @@ function nonnegativePriceLiteral(node: ExpressionNode): number | null {
 
 function tokenTier(
   node: ExpressionNode,
-  conditions: TokenTierCondition[]
+  conditions: TokenTierCondition[],
+  listPath?: TimeTokenTier['timeConditions']
 ): TokenTier | null {
   if (
     node.kind !== 'call' ||
@@ -178,11 +180,40 @@ function tokenTier(
     prices[variable] = price
   }
   if (Object.keys(prices).length === 0) return null
-  return { label: node.args[0].value, conditions, prices }
+  // The entire decision path identifies a tariff, including earlier branches
+  // skipped to reach a fallback. Formatting, tier names and rates can change.
+  const listPriceSelector =
+    listPath &&
+    JSON.stringify(
+      listPath.map(({ matches, condition }) => [matches, condition]),
+      [
+        'kind',
+        'name',
+        'value',
+        'integer',
+        'operator',
+        'operand',
+        'args',
+        'left',
+        'right',
+        'condition',
+        'yes',
+        'no',
+      ]
+    )
+  return {
+    label: node.args[0].value,
+    conditions,
+    prices,
+    ...(listPriceSelector ? { listPriceSelector } : {}),
+  }
 }
 
 /** Legacy token summary contract: ordered linear chain, never a minimum or partial price extraction. */
-export function readTokenTierChain(node: ExpressionNode): TokenTier[] | null {
+export function readTokenTierChain(
+  node: ExpressionNode,
+  listPath?: TimeTokenTier['timeConditions']
+): TokenTier[] | null {
   if (
     node.kind === 'conditional' &&
     node.condition.kind === 'binary' &&
@@ -203,8 +234,16 @@ export function readTokenTierChain(node: ExpressionNode): TokenTier[] | null {
       }
     }
     if (present.size === 2) {
-      const audio = tokenTier(node.yes, [])
-      const text = tokenTier(node.no, [])
+      const audio = tokenTier(
+        node.yes,
+        [],
+        listPath && [...listPath, { condition: node.condition, matches: true }]
+      )
+      const text = tokenTier(
+        node.no,
+        [],
+        listPath && [...listPath, { condition: node.condition, matches: false }]
+      )
       if (audio && text) {
         return [
           { ...audio, conditionText: 'Audio requests' },
@@ -220,7 +259,7 @@ export function readTokenTierChain(node: ExpressionNode): TokenTier[] | null {
     ]) {
       if (factor.kind === 'variable' && factor.name === 'image_count') {
         return (
-          readTokenTierChain(pricing)?.map((tier) => ({
+          readTokenTierChain(pricing, listPath)?.map((tier) => ({
             ...tier,
             imageCount: true,
           })) ?? null
@@ -229,16 +268,22 @@ export function readTokenTierChain(node: ExpressionNode): TokenTier[] | null {
     }
   }
   const tiers: TokenTier[] = []
+  const path = listPath && [...listPath]
   let remaining = node
   while (remaining.kind === 'conditional') {
     const conditions = tokenConditions(remaining.condition)
     if (!conditions) return null
-    const tier = tokenTier(remaining.yes, conditions)
+    const tier = tokenTier(
+      remaining.yes,
+      conditions,
+      path && [...path, { condition: remaining.condition, matches: true }]
+    )
     if (!tier) return null
     tiers.push(tier)
+    path?.push({ condition: remaining.condition, matches: false })
     remaining = remaining.no
   }
-  const fallback = tokenTier(remaining, [])
+  const fallback = tokenTier(remaining, [], path)
   if (!fallback) return null
   return [...tiers, fallback]
 }
@@ -259,21 +304,26 @@ export function isTimeCondition(node: ExpressionNode): boolean {
 function timeTierBranches(
   compiled: CompiledBillingExpression,
   node: ExpressionNode,
-  path: TimeTokenTier['timeConditions']
+  path: TimeTokenTier['timeConditions'],
+  includeSelectors: boolean
 ): TimeTokenTier[] | null {
   if (node.kind === 'conditional' && isTimeCondition(node.condition)) {
-    const yes = timeTierBranches(compiled, node.yes, [
-      ...path,
-      { condition: node.condition, matches: true },
-    ])
-    const no = timeTierBranches(compiled, node.no, [
-      ...path,
-      { condition: node.condition, matches: false },
-    ])
+    const yes = timeTierBranches(
+      compiled,
+      node.yes,
+      [...path, { condition: node.condition, matches: true }],
+      includeSelectors
+    )
+    const no = timeTierBranches(
+      compiled,
+      node.no,
+      [...path, { condition: node.condition, matches: false }],
+      includeSelectors
+    )
     if (!yes || !no) return null
     return [...yes, ...no]
   }
-  const tiers = readTokenTierChain(node)
+  const tiers = readTokenTierChain(node, includeSelectors ? path : undefined)
   if (!tiers || path.length === 0) return null
   const timeDescription = path
     .map(({ condition, matches }) => {
@@ -295,11 +345,12 @@ function timeTierBranches(
 
 export function readTimeTokenPricing(
   source: string,
-  now?: Date
+  now?: Date,
+  includeSelectors = false
 ): { tiers: TimeTokenTier[]; currentTiers: TimeTokenTier[] } | null {
   const compiled = compileBillingExpression(source)
   if (compiled.status !== 'ready') return null
-  const tiers = timeTierBranches(compiled, compiled.ast, [])
+  const tiers = timeTierBranches(compiled, compiled.ast, [], includeSelectors)
   if (!tiers) return null
   const currentTiers = now
     ? tiers.filter((tier) =>
@@ -314,6 +365,7 @@ export function readTimeTokenPricing(
 
 export type TaskTier = {
   conditionText?: string
+  freeUnits?: Record<string, number>
   label: string
   conditions: { field: string; value: string }[]
   constant: number

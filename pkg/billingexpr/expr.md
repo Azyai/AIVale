@@ -168,6 +168,12 @@ OpenAI 已于 2026-05-12 下线 DALL·E 2/3；其校验、默认值和倍率保�
 `estimated_image_count` 保存本次发送前的数量；JSON/multipart 图片参数上下文只保留计费需要的标量，不保留图片或提示词内容。
 结算使用独立的实际数量，不修改被冻结的 `param("n")`。正常结束
 的 SSE 可以减少数量，客户端提前断开不能减少应收数量。最终消费日志记录 `image_count`。
+
+普通图片中继可用 `param("image_operation")` 区分 `/v1/images/generations` 的 `generate`
+和 `/v1/images/edits` 的 `edit`。该值取自服务端路由，JSON 或 multipart 的同名字段无法覆盖。
+预扣与结算共用请求时的操作类型。可用 `param("image_operation") == "edit"` 选择编辑价格分支，
+按张收费时各固定价分支乘 `image_count`，按 token 收费时沿用 token 用量。已有表达式无需修改。
+
 阿里百炼图片模型（万相、Qwen-Image、Z-Image）由 alibaba 任务插件通过 `openai_image` 宿主协议承接：
 其数量是任务用量事实 `u("image_count")`，提交时按请求数量预留，完成时按上游 `usage.image_count`
 （Qwen-Image-3.0 为 `usage.output_image_count`）或按各 `choices[].message.content[]` / `results[]`

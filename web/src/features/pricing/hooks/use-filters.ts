@@ -24,18 +24,22 @@ import { useDebounce } from '@/hooks/use-debounce'
 import {
   FILTER_ALL,
   DEFAULT_PRICING_SORT,
+  SORT_OPTIONS,
   QUOTA_TYPES,
   ENDPOINT_TYPES,
   DEFAULT_TOKEN_UNIT,
   VIEW_MODES,
+  type ModelCategoryFilter,
   type ViewMode,
 } from '../constants'
 import { filterAndSortModels, extractAllTags } from '../lib/filters'
 import type { PricingModel, TokenUnit } from '../types'
+import { useBillingClock, usesBillingTime } from './use-billing-time'
 
 type FilterState = {
   search?: string
   sort?: string
+  category?: ModelCategoryFilter
   vendor?: string
   group?: string
   quotaType?: string
@@ -77,6 +81,7 @@ export function useFilters(models: PricingModel[]) {
   const searchInput = filterState.search || ''
   const debouncedSearchInput = useDebounce(searchInput, 200)
   const sortBy = filterState.sort || DEFAULT_PRICING_SORT
+  const categoryFilter = filterState.category ?? FILTER_ALL
   const vendorFilter = filterState.vendor || FILTER_ALL
   const groupFilter = filterState.group || FILTER_ALL
   const quotaTypeFilter = filterState.quotaType || QUOTA_TYPES.ALL
@@ -120,6 +125,11 @@ export function useFilters(models: PricingModel[]) {
   const setSortBy = useCallback(
     (v: string) =>
       updateFilters({ sort: v === DEFAULT_PRICING_SORT ? undefined : v }),
+    [updateFilters]
+  )
+  const setCategoryFilter = useCallback(
+    (v: ModelCategoryFilter) =>
+      updateFilters({ category: v === FILTER_ALL ? undefined : v }),
     [updateFilters]
   )
   const setVendorFilter = useCallback(
@@ -181,11 +191,23 @@ export function useFilters(models: PricingModel[]) {
     return extractAllTags(models)
   }, [models])
 
+  const timedOffers = useMemo(
+    () =>
+      sortBy === SORT_OPTIONS.OFFERS_FIRST &&
+      models.some(
+        (model) =>
+          model.model_list_prices && usesBillingTime(model.billing_expr)
+      ),
+    [models, sortBy]
+  )
+  const billingTime = useBillingClock(timedOffers)
+
   const filteredModels = useMemo(() => {
     if (!models || models.length === 0) return []
 
     return filterAndSortModels(models, {
       search: debouncedSearchInput,
+      category: categoryFilter,
       vendor: vendorFilter,
       group: groupFilter,
       quotaType: quotaTypeFilter,
@@ -194,10 +216,12 @@ export function useFilters(models: PricingModel[]) {
       sortBy,
       priceRange,
       freeOnly,
+      now: billingTime === undefined ? undefined : new Date(billingTime),
     })
   }, [
     models,
     debouncedSearchInput,
+    categoryFilter,
     vendorFilter,
     groupFilter,
     quotaTypeFilter,
@@ -206,30 +230,12 @@ export function useFilters(models: PricingModel[]) {
     sortBy,
     priceRange,
     freeOnly,
+    billingTime,
   ])
-
-  const hasActiveFilters = useMemo(
-    () =>
-      vendorFilter !== FILTER_ALL ||
-      groupFilter !== FILTER_ALL ||
-      quotaTypeFilter !== QUOTA_TYPES.ALL ||
-      endpointTypeFilter !== ENDPOINT_TYPES.ALL ||
-      tagFilter !== FILTER_ALL ||
-      priceRangeActive ||
-      freeOnly,
-    [
-      vendorFilter,
-      groupFilter,
-      quotaTypeFilter,
-      endpointTypeFilter,
-      tagFilter,
-      priceRangeActive,
-      freeOnly,
-    ]
-  )
 
   const activeFilterCount = useMemo(
     () =>
+      (categoryFilter !== FILTER_ALL ? 1 : 0) +
       (vendorFilter !== FILTER_ALL ? 1 : 0) +
       (groupFilter !== FILTER_ALL ? 1 : 0) +
       (quotaTypeFilter !== QUOTA_TYPES.ALL ? 1 : 0) +
@@ -238,6 +244,7 @@ export function useFilters(models: PricingModel[]) {
       (priceRangeActive ? 1 : 0) +
       (freeOnly ? 1 : 0),
     [
+      categoryFilter,
       vendorFilter,
       groupFilter,
       quotaTypeFilter,
@@ -250,6 +257,7 @@ export function useFilters(models: PricingModel[]) {
 
   const clearFilters = useCallback(() => {
     updateFilters({
+      category: undefined,
       vendor: undefined,
       group: undefined,
       quotaType: undefined,
@@ -268,6 +276,7 @@ export function useFilters(models: PricingModel[]) {
   return {
     searchInput,
     sortBy,
+    categoryFilter,
     vendorFilter,
     groupFilter,
     quotaTypeFilter,
@@ -280,6 +289,7 @@ export function useFilters(models: PricingModel[]) {
     freeOnly,
     setSearchInput,
     setSortBy,
+    setCategoryFilter,
     setVendorFilter,
     setGroupFilter,
     setQuotaTypeFilter,
@@ -291,7 +301,7 @@ export function useFilters(models: PricingModel[]) {
     setPriceRange,
     setFreeOnly,
     filteredModels,
-    hasActiveFilters,
+    hasActiveFilters: activeFilterCount > 0,
     activeFilterCount,
     availableTags,
     clearFilters,

@@ -70,6 +70,7 @@ import {
 import {
   modelListPricesEqual,
   MODEL_LIST_PRICE_UNITS,
+  setTaskListPrice,
   type ModelListPrices,
 } from '@/features/model-pricing/list-prices'
 import {
@@ -103,7 +104,10 @@ import { cn } from '@/lib/utils'
 import { usePricingPreferencesStore } from '@/stores/pricing-preferences-store'
 import { useSystemConfigStore } from '@/stores/system-config-store'
 
-import { ModelListPriceEditor } from './model-list-price-editor'
+import {
+  ModelListPriceEditor,
+  TokenTierListPriceEditor,
+} from './model-list-price-editor'
 import {
   buildPreviewRows,
   createInitialLaneState,
@@ -232,6 +236,36 @@ export const ModelPricingEditorPanel = forwardRef<
       : USD_PRICING_CURRENCY
   const [pricingMode, setPricingMode] = useState<PricingMode>('tiered_expr')
   const [listPrices, setListPrices] = useState<ModelListPrices>({})
+  const updateTaskListPrice = useCallback(
+    (
+      conditions: Record<string, string>,
+      field: string,
+      value: number | undefined,
+      plugin?: string
+    ) => {
+      setListPrices((current) => {
+        const next = { ...current }
+        const tiers = setTaskListPrice(
+          current.task_tiers,
+          conditions,
+          field,
+          value,
+          plugin
+        )
+        if (tiers.length > 0) next.task_tiers = tiers
+        else delete next.task_tiers
+        return next
+      })
+    },
+    []
+  )
+  const taskOriginalPrices = useMemo(
+    () => ({
+      tiers: listPrices.task_tiers,
+      onChange: updateTaskListPrice,
+    }),
+    [listPrices.task_tiers, updateTaskListPrice]
+  )
   const [videoDraft, setVideoDraft] = useState<VideoPricingDraft | null>(null)
   const {
     promptPrice,
@@ -577,9 +611,20 @@ export const ModelPricingEditorPanel = forwardRef<
 
   const buildSubmitData = useCallback(
     (values: ModelPricingFormValues) => {
+      const savedListPrices = { ...listPrices }
+      if (savedListPrices.task_tiers) {
+        const tiers = savedListPrices.task_tiers.filter(
+          (tier) =>
+            !tier.plugin ||
+            !Object.hasOwn(editData?.pluginBillingExpr ?? {}, tier.plugin) ||
+            Object.hasOwn(pluginExpressions, tier.plugin)
+        )
+        if (tiers.length) savedListPrices.task_tiers = tiers
+        else delete savedListPrices.task_tiers
+      }
       const data: ModelRatioData = {
         name: values.name.trim(),
-        listPrices,
+        listPrices: savedListPrices,
         videoPricing:
           videoConfig ?? (editData?.videoPricing ? null : undefined),
         ...(editData?.pluginBillingExpr ||
@@ -760,6 +805,7 @@ export const ModelPricingEditorPanel = forwardRef<
       requestRuleExpr={requestRuleExpr}
       usageSchema={taskUsageSchema}
       usageExamples={taskUsageExamples}
+      originalPrices={taskOriginalPrices}
       onBillingExprChange={setBillingExpr}
       onRequestRuleExprChange={setRequestRuleExpr}
     />
@@ -878,6 +924,7 @@ export const ModelPricingEditorPanel = forwardRef<
                     pricingMode === 'tiered_expr' ? 'tiered_expr' : 'ratio'
                   }
                   currency={currency}
+                  originalPrices={taskOriginalPrices}
                 >
                   <section
                     aria-label={t('Billing expression')}
@@ -983,6 +1030,17 @@ export const ModelPricingEditorPanel = forwardRef<
                   currentPrices={expressionListPrices}
                   currency={currency}
                 />
+                {pricingMode === 'tiered_expr' &&
+                  !isVideoPricing &&
+                  !taskUsageSchema && (
+                    <TokenTierListPriceEditor
+                      expression={resolvedBillingExpr}
+                      value={listPrices}
+                      onChange={setListPrices}
+                      currency={currency}
+                      modelUnits={listPriceUnits}
+                    />
+                  )}
               </FieldGroup>
 
               <aside

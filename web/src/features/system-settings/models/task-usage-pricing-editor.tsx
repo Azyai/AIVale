@@ -17,7 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { AlertTriangle } from 'lucide-react'
-import { memo, useId, useRef, useState } from 'react'
+import { memo, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { ConfirmDialog } from '@/components/confirm-dialog'
@@ -48,7 +48,12 @@ import {
   USD_PRICING_CURRENCY,
   type PricingCurrency,
 } from '@/features/model-pricing/currency'
+import {
+  findTaskListPriceTier,
+  type TaskListPriceTier,
+} from '@/features/model-pricing/list-prices'
 import { PricingAmountInput } from '@/features/model-pricing/pricing-amount-input'
+import { TaskFreeUnitsNote } from '@/features/pricing/components/catalog-price-discount'
 import {
   buildRequestRuleExpr,
   combineBillingExpr,
@@ -75,6 +80,7 @@ import {
   type TaskMatrixRow,
   type TaskVisualConfig,
 } from '@/features/pricing/lib/task-expr'
+import { getTaskListPriceDisplayTiers } from '@/features/pricing/lib/task-matrix-display'
 import {
   taskPriceLabel,
   taskUsageUnitLabel,
@@ -86,10 +92,24 @@ import type {
   BillingUsageSchema,
 } from '@/features/pricing/types'
 
+import {
+  OriginalPriceField,
+  OriginalPriceSection,
+} from './model-list-price-editor'
 import { formatPricingNumber } from './pricing-format'
 import { RequestSimulation } from './request-simulation'
 import { TaskPricingMatrix } from './task-pricing-matrix'
 import { RequestPricingRuleGroups } from './tiered-pricing-editor'
+
+export type TaskOriginalPrices = {
+  tiers?: TaskListPriceTier[]
+  onChange: (
+    conditions: Record<string, string>,
+    field: string,
+    value: number | undefined,
+    plugin?: string
+  ) => void
+}
 
 type TaskUsagePricingEditorProps = {
   currency?: PricingCurrency
@@ -99,6 +119,8 @@ type TaskUsagePricingEditorProps = {
   usageExamples?: BillingUsageExample[]
   onBillingExprChange: (next: string) => void
   onRequestRuleExprChange: (next: string) => void
+  originalPrices?: TaskOriginalPrices
+  plugin?: string
 }
 
 type EditorMode = 'visual' | 'raw'
@@ -348,6 +370,15 @@ export const TaskUsagePricingEditor = memo(function TaskUsagePricingEditor(
       </TabsList>
       <TabsContent value='usage'>
         <TaskUsageRuleEditor {...props} />
+        {props.originalPrices && (
+          <TaskTierOriginalPrices
+            expression={props.billingExpr}
+            schema={props.usageSchema}
+            currency={props.currency ?? USD_PRICING_CURRENCY}
+            settings={props.originalPrices}
+            plugin={props.plugin}
+          />
+        )}
       </TabsContent>
       <TabsContent value='fixed'>
         <div
@@ -422,6 +453,89 @@ export const TaskUsagePricingEditor = memo(function TaskUsagePricingEditor(
     </Tabs>
   )
 })
+
+function TaskTierOriginalPrices(props: {
+  expression: string
+  schema: BillingUsageSchema
+  currency: PricingCurrency
+  settings: TaskOriginalPrices
+  plugin?: string
+}) {
+  const { t, i18n } = useTranslation()
+  const tiers = useMemo(
+    () =>
+      getTaskListPriceDisplayTiers(props.expression, props.schema).filter(
+        (tier) => !tier.conditionText && Object.keys(tier.unitPrices).length > 0
+      ),
+    [props.expression, props.schema]
+  )
+  if (tiers.length === 0) return null
+  return (
+    <OriginalPriceSection>
+      {tiers.map((tier) => {
+        const conditions = Object.fromEntries(
+          tier.conditions.map(({ field, value }) => [field, value])
+        )
+        const original = findTaskListPriceTier(
+          props.settings.tiers,
+          conditions,
+          props.plugin
+        )
+        return (
+          <fieldset
+            key={JSON.stringify(conditions)}
+            className='min-w-0 space-y-2'
+          >
+            {tier.conditions.length > 0 && (
+              <legend className='text-sm font-medium'>
+                {taskPricingConditions(
+                  tier.conditions,
+                  props.schema,
+                  i18n.language,
+                  t
+                )}
+              </legend>
+            )}
+            <div className='grid gap-3 sm:grid-cols-2'>
+              {Object.entries(tier.unitPrices).map(([field, current]) => {
+                const definition = props.schema[field]
+                if (!definition?.unit) return null
+                return (
+                  <OriginalPriceField
+                    key={field}
+                    label={`${taskPriceLabel(definition.description, field, i18n.language)} · ${t('Original price')}`}
+                    suffix={taskUsageUnitLabel(
+                      definition,
+                      i18n.language,
+                      t(getTaskUsagePriceUnitLabelKey(definition.unit))
+                    )}
+                    currency={props.currency}
+                    current={current}
+                    original={original?.prices[field]}
+                    note={
+                      <TaskFreeUnitsNote
+                        field={field}
+                        count={tier.freeUnits?.[field]}
+                      />
+                    }
+                    onChange={(value) =>
+                      props.settings.onChange(
+                        conditions,
+                        field,
+                        value,
+                        props.plugin
+                      )
+                    }
+                  />
+                )
+              })}
+            </div>
+          </fieldset>
+        )
+      })}
+    </OriginalPriceSection>
+  )
+}
 
 const TaskUsageRuleEditor = memo(function TaskUsageRuleEditor(
   props: TaskUsagePricingEditorProps

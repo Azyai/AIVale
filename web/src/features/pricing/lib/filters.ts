@@ -24,6 +24,7 @@ import {
   QUOTA_TYPES,
   QUOTA_TYPE_VALUES,
   ENDPOINT_TYPES,
+  type ModelCategoryFilter,
 } from '../constants'
 import type { PricingModel } from '../types'
 import { getCatalogBillingTypes } from './billing-mode'
@@ -38,6 +39,7 @@ import {
   type DynamicPriceOptions,
 } from './dynamic-price'
 import {
+  dynamicModelListDiscount,
   getComparableModelListRates,
   modelListDiscount,
   videoCatalogPrice,
@@ -173,13 +175,15 @@ export function isCatalogModelFree(model: PricingModel): boolean {
 
 function hasVisibleCatalogOffer(
   model: PricingModel,
-  selectedGroup?: string
+  selectedGroup?: string,
+  now?: Date
 ): boolean {
   if (!model.video_pricing?.tiers.length && !model.model_list_prices) {
     return false
   }
   const options: DynamicPriceOptions = {
     tokenUnit: 'M',
+    now,
     groupRatioMultiplier: getDynamicDisplayGroupRatio(model, selectedGroup),
   }
   if (model.video_pricing?.tiers.length) {
@@ -188,6 +192,12 @@ function hasVisibleCatalogOffer(
   if (isUnconfiguredTaskUsageModel(model)) return false
   const summary = getDynamicPricingSummary(model, options)
   const rates = getComparableModelListRates(model, summary)
+  if (summary) {
+    return summary.primaryEntries.some(
+      (entry) =>
+        dynamicModelListDiscount(model, rates, entry, options) !== undefined
+    )
+  }
   return MODEL_LIST_PRICE_UNITS.some(
     (unit) => modelListDiscount(model, rates, unit, options) !== undefined
   )
@@ -199,7 +209,8 @@ function hasVisibleCatalogOffer(
 export function sortModels(
   models: PricingModel[],
   sortBy: string,
-  selectedGroup?: string
+  selectedGroup?: string,
+  now?: Date
 ): PricingModel[] {
   const sorted = [...models]
   if (sortBy === SORT_OPTIONS.PRICE_LOW || sortBy === SORT_OPTIONS.PRICE_HIGH) {
@@ -218,7 +229,9 @@ export function sortModels(
 
   const offers = new Set(
     sortBy === SORT_OPTIONS.OFFERS_FIRST
-      ? sorted.filter((model) => hasVisibleCatalogOffer(model, selectedGroup))
+      ? sorted.filter((model) =>
+          hasVisibleCatalogOffer(model, selectedGroup, now)
+        )
       : []
   )
   return sorted.sort((a, b) => {
@@ -267,6 +280,7 @@ export function filterAndSortModels(
   models: PricingModel[],
   filters: {
     search: string
+    category?: ModelCategoryFilter
     vendor: string
     group: string
     quotaType: string
@@ -275,9 +289,13 @@ export function filterAndSortModels(
     sortBy: string
     priceRange?: [number, number]
     freeOnly?: boolean
+    now?: Date
   }
 ): PricingModel[] {
   let result = filterBySearch(models, filters.search)
+  if (filters.category && filters.category !== FILTER_ALL) {
+    result = result.filter((model) => model.model_category === filters.category)
+  }
   result = filterByVendor(result, filters.vendor)
   result = filterByGroup(result, filters.group)
   result = filterByQuotaType(result, filters.quotaType)
@@ -288,7 +306,8 @@ export function filterAndSortModels(
   result = sortModels(
     result,
     filters.sortBy,
-    filters.group === FILTER_ALL ? undefined : filters.group
+    filters.group === FILTER_ALL ? undefined : filters.group,
+    filters.now
   )
 
   return result

@@ -60,19 +60,28 @@ function getNoTime(): undefined {
   return undefined
 }
 
-/** One minute clock for active time-dependent previews; never used by settlement logs. */
-export function useBillingTime(
-  expression: string | null | undefined,
-  enabled = true
-): number | undefined {
-  const compiled =
-    expression && enabled ? compileBillingExpression(expression) : null
-  const needsTime =
+export function usesBillingTime(
+  expression: string | null | undefined
+): boolean {
+  const compiled = expression ? compileBillingExpression(expression) : null
+  return (
     compiled?.status === 'ready' &&
     TIME_FUNCTIONS.some((name) => compiled.functions.has(name))
+  )
+}
+
+/** One minute clock for active time-dependent previews; never used by settlement logs. */
+export function useBillingClock(needsTime: boolean): number | undefined {
   return useSyncExternalStore(
     needsTime ? subscribeBillingTime : subscribeWithoutTime,
     needsTime ? getBillingTime : getNoTime,
     getNoTime
   )
+}
+
+export function useBillingTime(
+  expression: string | null | undefined,
+  enabled = true
+): number | undefined {
+  return useBillingClock(enabled && usesBillingTime(expression))
 }

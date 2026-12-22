@@ -38,9 +38,12 @@ import {
 } from '../lib/model-discount'
 import { isTokenBasedModel } from '../lib/model-helpers'
 import { formatPrice, formatRequestPrice } from '../lib/price'
-import { taskUsageUnitLabel } from '../lib/task-price-display'
+import { taskPriceLabel, taskUsageUnitLabel } from '../lib/task-price-display'
 import type { PricingModel, TokenUnit } from '../types'
-import { CatalogPriceDiscount } from './catalog-price-discount'
+import {
+  CatalogPriceDiscount,
+  TaskFreeUnitsNote,
+} from './catalog-price-discount'
 import { VideoCatalogPriceSummary } from './video-catalog-pricing'
 
 export type ModelPriceCellOptions = {
@@ -115,6 +118,9 @@ export function ModelPriceCell(props: {
     label: string
     value: string
     offer?: CatalogPriceComparison
+    field?: string
+    freeUnits?: number
+    variableFreeUnits?: boolean
   }>
   const providerCaption = dynamic?.providerCount
     ? t('{{count}} providers', { count: dynamic.providerCount })
@@ -141,7 +147,7 @@ export function ModelPriceCell(props: {
                 .join(' · ')}
             </span>
           )}
-          {props.showExpression !== false && (
+          {props.showExpression === true && (
             <code className='text-muted-foreground mt-1 line-clamp-2 block text-xs break-all whitespace-normal'>
               {dynamic.rawExpression}
             </code>
@@ -168,8 +174,15 @@ export function ModelPriceCell(props: {
         return {
           label:
             entry.labelKind === 'schema'
-              ? entry.shortLabel
+              ? taskPriceLabel(
+                  entry.description,
+                  entry.shortLabel,
+                  i18n.language
+                )
               : t(entry.shortLabel),
+          field: entry.field,
+          freeUnits: entry.freeUnits,
+          variableFreeUnits: entry.variableFreeUnits,
           value: `${entry.formattedRange ?? entry.formatted}${suffix}`,
           offer: dynamicModelListPriceComparison(
             props.model,
@@ -315,6 +328,13 @@ export function ModelPriceCell(props: {
               <span className='basis-full'>
                 <CatalogPriceDiscount offer={metric.offer} showOriginalLabel />
               </span>
+            )}
+            {metric.field && (
+              <TaskFreeUnitsNote
+                field={metric.field}
+                count={metric.freeUnits}
+                variable={metric.variableFreeUnits}
+              />
             )}
           </span>
         ))}

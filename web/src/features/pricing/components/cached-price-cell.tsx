@@ -28,9 +28,11 @@ import {
   getDynamicPricingSummary,
   isUnconfiguredTaskUsageModel,
 } from '../lib/dynamic-price'
+import { tokenTierPriceComparison } from '../lib/model-discount'
 import { isTokenBasedModel } from '../lib/model-helpers'
 import { formatPrice, stripTrailingZeros } from '../lib/price'
 import type { PricingModel } from '../types'
+import { CatalogPriceDiscount } from './catalog-price-discount'
 import type { ModelPriceCellOptions } from './model-price-cell'
 
 export function CachedPriceCell(props: {
@@ -109,6 +111,23 @@ export function CachedPriceCell(props: {
             <span className='font-mono text-sm tabular-nums'>
               {stripTrailingZeros(entry.formatted)}
             </span>
+            <CatalogPriceDiscount
+              showOriginalLabel
+              offer={tokenTierPriceComparison(
+                entry.tokenOriginalPrice,
+                entry.value,
+                {
+                  tokenUnit,
+                  priceRate,
+                  usdExchangeRate,
+                  showRechargePrice,
+                  groupRatioMultiplier: getDynamicDisplayGroupRatio(
+                    model,
+                    selectedGroup
+                  ),
+                }
+              )}
+            />
           </div>
         ))}
         <div className='text-muted-foreground/50 text-[10px]'>

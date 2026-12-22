@@ -121,6 +121,9 @@ func runProgram(prog *vm.Program, requestRules []RequestRuleTrace, usedVars map[
 		},
 		"param": func(path string) any {
 			path = strings.TrimSpace(path)
+			if path == "image_operation" && request.ImageOperation != "" {
+				return request.ImageOperation
+			}
 			if path == "" || len(request.Body) == 0 {
 				return nil
 			}

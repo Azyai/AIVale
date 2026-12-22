@@ -14,6 +14,8 @@ type RequestInput struct {
 	// ImageCount is a validated billing quantity, separate from the frozen
 	// request's n. Settlement can replace it with the actual returned count.
 	ImageCount *int
+	// ImageOperation is frozen from the image relay mode, never from the body.
+	ImageOperation string `json:"-"`
 	// A settled task may have a verified zero delivered output count.
 	allowZeroImageCount bool
 }

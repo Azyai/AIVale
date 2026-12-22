@@ -19,6 +19,8 @@ For commercial licensing, please contact support@quantumnous.com
 import { useTranslation } from 'react-i18next'
 
 import { formatPriceSavings } from '@/features/model-pricing/list-prices'
+import { toIntlLocale } from '@/i18n/languages'
+import { formatNumber } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
 import type { CatalogPriceComparison } from '../lib/model-discount'
@@ -46,8 +48,12 @@ export function CatalogPriceDiscount(props: {
       </span>
       {discounted && (
         <span className='rounded-sm bg-emerald-500/10 px-1.5 py-0.5 font-medium text-emerald-700 dark:text-emerald-300'>
-          {t('{{percent}} off', {
-            percent: formatPriceSavings(savings, i18n.language),
+          {t('{{savings}} off', {
+            savings: formatPriceSavings(savings, i18n.language),
+            discount: formatNumber(
+              (1 - savings) * 10,
+              toIntlLocale(i18n.language)
+            ),
           })}
         </span>
       )}
@@ -85,6 +91,27 @@ export function CatalogPriceRate(props: {
         </span>
       </span>
       <CatalogPriceDiscount offer={props.offer} showOriginalLabel />
+    </span>
+  )
+}
+
+export function TaskFreeUnitsNote(props: {
+  field: string
+  count?: number
+  variable?: boolean
+}) {
+  const { t } = useTranslation()
+  if (!props.count && !props.variable) return null
+  let label = t('See included units in pricing details')
+  if (!props.variable && props.count) {
+    label =
+      props.field === 'input_images' && props.count === 1
+        ? t('First reference image free per request')
+        : t('Free units per request: {{count}}', { count: props.count })
+  }
+  return (
+    <span className='text-muted-foreground block text-xs font-normal'>
+      {label}
     </span>
   )
 }

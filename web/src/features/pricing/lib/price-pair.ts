@@ -32,7 +32,7 @@ import {
   type CatalogPriceComparison,
 } from './model-discount'
 import { formatPrice, formatRequestPrice } from './price'
-import { taskUsageUnitLabel } from './task-price-display'
+import { taskPriceLabel, taskUsageUnitLabel } from './task-price-display'
 
 export type ModelPriceValue = {
   /** Currency-formatted price string. */
@@ -40,9 +40,13 @@ export type ModelPriceValue = {
   /** Localized unit label (e.g. "1M", "request"). */
   unit: string
   offer?: CatalogPriceComparison
+  freeUnits?: number
+  variableFreeUnits?: boolean
+  taskField?: string
 }
 
 export type ModelPriceDisplay = {
+  currentPeriod?: boolean
   /** Model is usable at zero cost — render a free badge instead of prices. */
   free: boolean
   /** Price cannot be determined (special/unconfigured expressions). */
@@ -138,16 +142,17 @@ export function getModelPriceDisplay(
     )
     if (inputEntry || outputEntry || requestEntry || imageEntry) {
       return {
+        ...(dynamicSummary.isTimePricing ? { currentPeriod: true } : {}),
         free: false,
         unavailable: false,
         input: inputEntry
           ? {
               formatted: inputEntry.formattedRange ?? inputEntry.formatted,
               unit: tokenUnitLabel,
-              offer: modelListPriceComparison(
+              offer: dynamicModelListPriceComparison(
                 model,
                 listRates,
-                'input',
+                inputEntry,
                 displayOptions
               ),
             }
@@ -156,10 +161,10 @@ export function getModelPriceDisplay(
           ? {
               formatted: outputEntry.formattedRange ?? outputEntry.formatted,
               unit: tokenUnitLabel,
-              offer: modelListPriceComparison(
+              offer: dynamicModelListPriceComparison(
                 model,
                 listRates,
-                'output',
+                outputEntry,
                 displayOptions
               ),
             }
@@ -200,13 +205,18 @@ export function getModelPriceDisplay(
       unitLabelKey ? t(unitLabelKey) : tokenUnitLabel
     )
     const label =
-      first.labelKind === 'i18n' ? t(first.shortLabel) : first.shortLabel
+      first.labelKind === 'i18n'
+        ? t(first.shortLabel)
+        : taskPriceLabel(first.description, first.shortLabel, language)
     return {
       free: false,
       unavailable: false,
       primary: {
         label,
         formatted: first.formattedRange ?? first.formatted,
+        taskField: first.field,
+        freeUnits: first.freeUnits,
+        variableFreeUnits: first.variableFreeUnits,
         unit,
         offer: dynamicModelListPriceComparison(
           model,

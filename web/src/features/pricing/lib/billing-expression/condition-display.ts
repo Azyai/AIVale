@@ -25,10 +25,14 @@ import { compileBillingExpression } from './parser'
 import { TIME_FUNCTIONS, type ExpressionNode, type TimeFunction } from './types'
 
 type Translate = (key: string, options?: TOptions) => string
-type Description = {
+type BillingConditionPresentation = {
   text: string
+  certainty?: 'always' | 'never'
+}
+type Description = BillingConditionPresentation & {
   kind: 'calendar' | 'clock' | 'combined'
   timezone: string
+  timezonesInline?: boolean
   disjunction?: boolean
 }
 type TimeComparison = {
@@ -94,7 +98,16 @@ function describeTimeRange(
         break
     }
   }
-  if (start >= end) return null
+  if (
+    start >= end ||
+    (start === DOMAINS[first.name][0] && end === DOMAINS[first.name][1])
+  ) {
+    return timeConditionResult(
+      start >= end ? 'never' : 'always',
+      first.timezone,
+      t
+    )
+  }
   let text: string
   let kind: Description['kind'] = 'calendar'
   if (first.name === 'hour') {
@@ -130,14 +143,40 @@ function describeTimeRange(
   return { text, kind, timezone: first.timezone }
 }
 
+function timeConditionResult(
+  certainty: 'always' | 'never',
+  timezone: string,
+  t: Translate
+): Description {
+  return {
+    certainty,
+    timezone,
+    kind: 'combined',
+    text:
+      certainty === 'always'
+        ? t('All times')
+        : t('No matching time: the time conditions do not overlap'),
+  }
+}
+
 function describeBillingCondition(
   node: ExpressionNode,
   t: Translate,
   locale: string
 ): Description | null {
   if (node.kind === 'unary' && node.operator === '!') {
+    if (node.operand.kind === 'unary' && node.operand.operator === '!') {
+      return describeBillingCondition(node.operand.operand, t, locale)
+    }
     const description = describeBillingCondition(node.operand, t, locale)
     if (!description) return null
+    if (description.certainty) {
+      return timeConditionResult(
+        description.certainty === 'never' ? 'always' : 'never',
+        description.timezone,
+        t
+      )
+    }
     return {
       ...description,
       text: t('Outside these times: {{condition}}', {
@@ -172,7 +211,7 @@ function describeBillingCondition(
     return null
   }
   const nodes = flattenBinary(node, node.operator)
-  const parts: Description[] = []
+  let parts: Description[] = []
   if (node.operator === '&&') {
     const ranges = new Map<string, TimeComparison[]>()
     for (const part of nodes) {
@@ -201,13 +240,42 @@ function describeBillingCondition(
     }
   }
   const zones = [...new Set(parts.map((part) => part.timezone).filter(Boolean))]
-  if (parts.length === 0 || zones.length > 1) return null
+  if (parts.length === 0) return null
   const timezone = zones[0] ?? ''
+  const decisive = node.operator === '&&' ? 'never' : 'always'
+  if (parts.some((part) => part.certainty === decisive)) {
+    return timeConditionResult(decisive, zones.length === 1 ? timezone : '', t)
+  }
+  // Remaining constant operands are neutral (true for AND, false for OR).
+  parts = parts.filter((part) => !part.certainty)
+  if (!parts.length) {
+    return timeConditionResult(
+      decisive === 'never' ? 'always' : 'never',
+      zones.length === 1 ? timezone : '',
+      t
+    )
+  }
   if (parts.length === 1) return parts[0]
+  const timezonesInline =
+    zones.length > 1 || parts.some((part) => part.timezonesInline)
+  if (timezonesInline) {
+    parts = parts.map((part) =>
+      part.timezone
+        ? {
+            ...part,
+            text: t('{{condition}} ({{timezone}})', {
+              condition: part.text,
+              timezone: part.timezone,
+            }),
+          }
+        : part
+    )
+  }
   const calendars = parts.filter((part) => part.kind === 'calendar')
   const clocks = parts.filter((part) => part.kind === 'clock')
   if (
     node.operator === '&&' &&
+    !timezonesInline &&
     parts.length === 2 &&
     calendars.length === 1 &&
     clocks.length === 1
@@ -234,17 +302,18 @@ function describeBillingCondition(
   return {
     text,
     kind: clocks.length === parts.length ? 'clock' : 'combined',
-    timezone,
+    timezone: timezonesInline ? '' : timezone,
+    timezonesInline,
     disjunction: node.operator === '||',
   }
 }
 
-/** Presentation only. Unknown conditions retain their source; this never changes tier selection. */
-export function formatBillingCondition(
+/** Recognized conditions only. Tier selection is evaluated by the billing engine. */
+export function getBillingConditionPresentation(
   source: string,
   t: Translate,
   locale = 'en'
-): string | null {
+): BillingConditionPresentation | null {
   const compiled = compileBillingExpression(source)
   if (compiled.status !== 'ready') return null
   try {
@@ -257,12 +326,35 @@ export function formatBillingCondition(
       locale
     )
     if (!description) return null
-    if (!description.timezone) return description.text
-    return translate('{{condition}} ({{timezone}})', {
-      condition: description.text,
-      timezone: description.timezone,
-    })
+    const text = description.timezone
+      ? translate('{{condition}} ({{timezone}})', {
+          condition: description.text,
+          timezone: description.timezone,
+        })
+      : description.text
+    return description.certainty
+      ? { text, certainty: description.certainty }
+      : { text }
   } catch {
     return null
   }
+}
+
+export function formatBillingCondition(
+  source: string,
+  t: Translate,
+  locale = 'en'
+): string | null {
+  return getBillingConditionPresentation(source, t, locale)?.text ?? null
+}
+
+/** Public summaries never substitute an unrecognized expression's source text. */
+export function formatCatalogBillingCondition(
+  source: string,
+  t: Translate,
+  locale = 'en'
+): string {
+  return (
+    formatBillingCondition(source, t, locale) ?? t('Custom pricing conditions')
+  )
 }

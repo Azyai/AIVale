@@ -18,6 +18,7 @@ import (
 type PricingPluginVariant struct {
 	PluginKey            string                               `json:"plugin_key"`
 	PluginName           string                               `json:"plugin_name"`
+	InheritsModelPricing bool                                 `json:"inherits_model_pricing,omitempty"`
 	Icon                 string                               `json:"icon,omitempty"`
 	BillingExpr          string                               `json:"billing_expr"`
 	BillingMode          string                               `json:"billing_mode"`
@@ -28,6 +29,7 @@ type PricingPluginVariant struct {
 type Pricing struct {
 	BillingPluginVariants  []PricingPluginVariant               `json:"billing_plugin_variants,omitempty"`
 	ModelName              string                               `json:"model_name"`
+	ModelCategory          ModelCategory                        `json:"model_category"`
 	Description            string                               `json:"description,omitempty"`
 	Icon                   string                               `json:"icon,omitempty"`
 	Tags                   string                               `json:"tags,omitempty"`
@@ -409,14 +411,13 @@ func updatePricing() {
 			pricing.BillingUsageExamples = jsplugin.CloneUsageExamples(usageExamples)
 		}
 		providers := pluginGeneration.PluginsByModel(model)
-		hasProviderOverride := false
+		overridden := make(map[string]bool)
 		for _, provider := range providers {
 			if _, configured := billing_setting.GetPluginBillingExpr(provider.Meta.Key, model); configured {
-				hasProviderOverride = true
-				break
+				overridden[provider.Meta.Key] = true
 			}
 		}
-		if hasProviderOverride || (len(providers) >= 2 && pricing.BillingMode == billing_setting.BillingModeTieredExpr) {
+		if len(overridden) > 0 || (len(providers) >= 2 && pricing.BillingMode == billing_setting.BillingModeTieredExpr) {
 			for _, provider := range providers {
 				schema, examples := provider.Meta.UsageForModel(model)
 				if schema == nil {
@@ -432,11 +433,13 @@ func updatePricing() {
 				}
 				pricing.BillingPluginVariants = append(pricing.BillingPluginVariants, PricingPluginVariant{
 					PluginKey: provider.Meta.Key, PluginName: provider.Meta.Name, Icon: provider.Meta.Icon,
-					BillingExpr: expression, BillingMode: mode,
+					InheritsModelPricing: !overridden[provider.Meta.Key] && (mode == billing_setting.BillingModeRatio || expression != ""),
+					BillingExpr:          expression, BillingMode: mode,
 					BillingUsageSchema: jsplugin.CloneUsageSchema(schema), BillingUsageExamples: jsplugin.CloneUsageExamples(examples),
 				})
 			}
 		}
+		pricing.ModelCategory = pricing.category(pluginGeneration, usageModel)
 		pricingMap = append(pricingMap, pricing)
 	}
 

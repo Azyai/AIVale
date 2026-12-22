@@ -328,7 +328,7 @@
       "get": {
         "summary": "获取定价信息",
         "deprecated": false,
-        "description": "🔓 无需鉴权（可选登录）",
+        "description": "按模型广场的访问设置与当前用户可用分组返回列表。data 每项的 model_category 为模型主类别，顶层 category_counts 与 GET /api/pricing/categories 的 data.counts 口径一致。",
         "tags": [
           "系统"
         ],
@@ -347,6 +347,60 @@
             "Combination1243": []
           }
         ]
+      }
+    },
+    "/api/pricing/categories": {
+      "get": {
+        "summary": "获取模型广场的分类数量和模型类别",
+        "description": "沿用 /api/pricing 的访问设置和分组可见范围。公开时可匿名请求，要求登录时使用面板身份。同名模型跨渠道、分组只计一次。每个模型归入一个主类别，六类数量之和等于 total。models 的键是对外模型名，值是类别。该接口不校验单个模型调用密钥的限制。",
+        "tags": ["系统"],
+        "parameters": [],
+        "security": [{}, {"AccessToken1": []}],
+        "responses": {
+          "200": {
+            "description": "当前可见的模型分类",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["success", "data"],
+                  "properties": {
+                    "success": {"type": "boolean"},
+                    "data": {
+                      "type": "object",
+                      "required": ["total", "counts", "models"],
+                      "properties": {
+                        "total": {"type": "integer", "minimum": 0},
+                        "counts": {
+                          "type": "object",
+                          "required": ["text", "multimodal", "image", "audio", "video", "other"],
+                          "additionalProperties": {"type": "integer", "minimum": 0}
+                        },
+                        "models": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "string",
+                            "enum": ["text", "multimodal", "image", "audio", "video", "other"]
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "data": {
+                    "total": 3,
+                    "counts": {"text": 1, "multimodal": 0, "image": 1, "audio": 0, "video": 1, "other": 0},
+                    "models": {"demo-chat": "text", "gpt-image-1": "image", "sora-2": "video"}
+                  }
+                }
+              }
+            }
+          },
+          "401": {"description": "模型广场要求登录"},
+          "403": {"description": "模型广场已关闭或无权访问"}
+        }
       }
     },
     "/api/models": {

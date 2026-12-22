@@ -34,11 +34,12 @@ import { requireServerSuccess } from '@/lib/server-error-message'
 import { cn } from '@/lib/utils'
 
 import { DEFAULT_TOKEN_UNIT } from '../constants'
+import { useBillingClock, usesBillingTime } from '../hooks/use-billing-time'
 import { getCatalogBillingTypes } from '../lib/billing-mode'
 import { parseTags } from '../lib/filters'
-import { formatPrice } from '../lib/price'
 import { getModelPriceDisplay, type ModelPriceValue } from '../lib/price-pair'
 import type { PricingModel, TokenUnit } from '../types'
+import { CachedPriceCell } from './cached-price-cell'
 import { CatalogPriceDiscount } from './catalog-price-discount'
 import { ModelBillingModeBadge } from './model-billing-mode-badge'
 
@@ -80,7 +81,6 @@ function ComparedPrice(props: { price?: ModelPriceValue; showUnit?: boolean }) {
 export function CompareDialog(props: CompareDialogProps) {
   const { t, i18n } = useTranslation()
   const tokenUnit = props.tokenUnit ?? DEFAULT_TOKEN_UNIT
-  const tokenUnitLabel = tokenUnit === 'K' ? '1K' : '1M'
 
   const perfQuery = useQuery({
     queryKey: ['perf-metrics-summary', 24],
@@ -108,14 +108,17 @@ export function CompareDialog(props: CompareDialogProps) {
     showRechargePrice: props.showRechargePrice ?? false,
   }
 
-  // Same dynamic-then-static basis as the model cards, so compared prices
-  // match what users see in the grid. The dialog is transient, so evaluating
-  // time tiers at render time (instead of the reactive useBillingTime hook)
-  // is sufficient.
+  const billingTime = useBillingClock(
+    props.open &&
+      props.models.some((model) => usesBillingTime(model.billing_expr))
+  )
   const priceDisplay = (model: PricingModel) =>
     getModelPriceDisplay(
       model,
-      { ...priceOptions, now: new Date() },
+      {
+        ...priceOptions,
+        now: billingTime === undefined ? undefined : new Date(billingTime),
+      },
       t,
       i18n.language
     )
@@ -133,7 +136,14 @@ export function CompareDialog(props: CompareDialogProps) {
         key: 'billing',
         label: t('Billing Type'),
         render: (model) => (
-          <ModelBillingModeBadge model={model} appearance='caption' />
+          <span className='flex flex-col items-start gap-1'>
+            <ModelBillingModeBadge model={model} appearance='caption' />
+            {priceDisplay(model).currentPeriod && (
+              <span className='text-muted-foreground text-xs'>
+                {t('Current period price')}
+              </span>
+            )}
+          </span>
         ),
       },
       {
@@ -154,20 +164,8 @@ export function CompareDialog(props: CompareDialogProps) {
         key: 'cache',
         label: t('Cached Price'),
         render: (model) =>
-          getCatalogBillingTypes(model).token && model.cache_ratio != null ? (
-            <span className='font-mono text-sm font-semibold tabular-nums'>
-              {formatPrice(
-                model,
-                'cache',
-                priceOptions.tokenUnit,
-                priceOptions.showRechargePrice,
-                priceOptions.priceRate,
-                priceOptions.usdExchangeRate
-              )}
-              <span className='text-muted-foreground ml-1 text-xs font-normal'>
-                / {tokenUnitLabel}
-              </span>
-            </span>
+          getCatalogBillingTypes(model).token ? (
+            <CachedPriceCell model={model} options={priceOptions} />
           ) : (
             <span className='text-muted-foreground text-sm'>—</span>
           ),
@@ -247,6 +245,7 @@ export function CompareDialog(props: CompareDialogProps) {
       t,
       tokenUnit,
       perfMap,
+      billingTime,
       props.models,
       props.priceRate,
       props.usdExchangeRate,

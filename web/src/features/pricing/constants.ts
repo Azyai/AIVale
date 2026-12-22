@@ -48,6 +48,21 @@ export function getSortLabels(t: TFunction): Record<SortOption, string> {
 /** Filter values */
 export const FILTER_ALL = 'all'
 
+export const MODEL_CATEGORY_LABELS = {
+  text: 'Text',
+  multimodal: 'Multimodal',
+  image: 'Image Generation',
+  audio: 'Audio',
+  video: 'Video generation',
+  other: 'Other',
+} as const
+
+export type ModelPricingCategory = keyof typeof MODEL_CATEGORY_LABELS
+export type ModelCategoryFilter = ModelPricingCategory | typeof FILTER_ALL
+export const MODEL_PRICING_CATEGORIES = Object.keys(
+  MODEL_CATEGORY_LABELS
+) as ModelPricingCategory[]
+
 /** Quota type options */
 export const QUOTA_TYPES = {
   ALL: 'all',

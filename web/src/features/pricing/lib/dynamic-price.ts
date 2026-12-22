@@ -16,6 +16,10 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import {
+  getTokenTierOriginalPrice,
+  type ModelListPrices,
+} from '@/features/model-pricing/list-prices'
 import { formatBillingCurrencyFromUSD } from '@/lib/currency'
 
 import { TOKEN_UNIT_DIVISORS } from '../constants'
@@ -43,7 +47,11 @@ import {
   getTaskNumberFields,
   tryParseTaskVisualConfig,
 } from './task-expr'
-import { getTaskPricingDisplayTiers } from './task-matrix-display'
+import {
+  getTaskListPriceDisplayTiers,
+  getTaskPricingDisplayTiers,
+} from './task-matrix-display'
+import { getTaskTierOriginalPrice } from './task-price-display'
 
 export type DynamicPriceOptions = {
   tokenUnit: TokenUnit
@@ -53,6 +61,7 @@ export type DynamicPriceOptions = {
   usdExchangeRate?: number
   groupRatioMultiplier?: number
   usageSchema?: BillingUsageSchema
+  tokenListPrices?: ModelListPrices
   now?: Date
 }
 
@@ -70,6 +79,10 @@ export type DynamicPriceEntry = {
   formattedRange?: string
   minValue?: number
   maxValue?: number
+  taskOriginalPrice?: number
+  tokenOriginalPrice?: number
+  freeUnits?: number
+  variableFreeUnits?: boolean
   unit: 'token' | BillingUsageUnit | 'request' | 'image'
   unitLabel?: string | Record<string, string>
   variable?: BillingVar
@@ -249,9 +262,11 @@ export function formatTaskUsageUnitPrice(
 
 export function getSchemaAwarePricingTiers(
   billingExpr: string,
-  schema?: BillingUsageSchema
+  schema?: BillingUsageSchema,
+  expandTaskListPrices = false,
+  includeTokenSelectors = false
 ): DynamicPricingTier[] {
-  const ordinaryTiers = parseTiersFromExpr(billingExpr)
+  const ordinaryTiers = parseTiersFromExpr(billingExpr, includeTokenSelectors)
   if (
     !schema ||
     (ordinaryTiers.length > 0 &&
@@ -259,7 +274,9 @@ export function getSchemaAwarePricingTiers(
   ) {
     return ordinaryTiers
   }
-  return getTaskPricingDisplayTiers(billingExpr, schema)
+  return expandTaskListPrices
+    ? getTaskListPriceDisplayTiers(billingExpr, schema)
+    : getTaskPricingDisplayTiers(billingExpr, schema)
 }
 
 export function getDynamicPricingTiers(
@@ -276,7 +293,9 @@ export function getDynamicPricingTiers(
   )
   return getSchemaAwarePricingTiers(
     billingExpr,
-    isTaskUsagePricingModel(model) ? model.billing_usage_schema : undefined
+    isTaskUsagePricingModel(model) ? model.billing_usage_schema : undefined,
+    model.model_list_prices?.task_tiers?.some((row) => !row.plugin),
+    Boolean(model.model_list_prices?.token_tiers?.length)
   )
 }
 
@@ -365,7 +384,12 @@ export function getDynamicPriceEntries(
     if (
       variable.key === 'cr' &&
       value !== 0 &&
-      value === (tier as ParsedTier).inputPrice
+      value === (tier as ParsedTier).inputPrice &&
+      getTokenTierOriginalPrice(
+        options.tokenListPrices,
+        (tier as ParsedTier).listPriceSelector,
+        variable.key
+      ) === undefined
     ) {
       return []
     }
@@ -442,6 +466,15 @@ export function getDynamicPricingSummary(
         const key = `${entry.field}:${entry.unit}`
         const range = ranges.get(key)
         const merged = range?.entry ?? { ...entry, key }
+        // A combined headline cannot identify the provider or its included units.
+        if (variants.length > 1) {
+          merged.taskOriginalPrice = undefined
+          merged.tokenOriginalPrice = undefined
+          merged.variableFreeUnits ||= Boolean(
+            entry.freeUnits || entry.variableFreeUnits
+          )
+          merged.freeUnits = undefined
+        }
         if (
           !merged.unitLabel ||
           (typeof merged.unitLabel === 'object' &&
@@ -523,15 +556,22 @@ export function getDynamicPricingSummary(
   const baseExpression = splitBillingExprAndRequestRules(
     model.billing_expr || ''
   ).billingExpr
+  const hasRequestRules = hasDynamicRequestRules(model)
+  const tokenListPrices = model.model_list_prices
+  const tokenOptions = { ...options, tokenListPrices }
   const timeTiers = isTaskUsage
     ? null
-    : getCurrentTimePricingTiers(baseExpression, options.now ?? new Date())
+    : getCurrentTimePricingTiers(
+        baseExpression,
+        options.now ?? new Date(),
+        Boolean(tokenListPrices?.token_tiers?.length)
+      )
   const summaryTiers = timeTiers ?? tiers
   const tier = isTaskUsage
     ? (summaryTiers.at(-1) ?? null)
     : (summaryTiers[0] ?? null)
   let entries = getDynamicPriceEntries(tier, {
-    ...options,
+    ...tokenOptions,
     usageSchema: model.billing_usage_schema,
   })
   let isMixedBilling = false
@@ -545,7 +585,7 @@ export function getDynamicPricingSummary(
     if (tokenTier && requestTier) {
       isMixedBilling = true
       entries = [
-        ...getDynamicPriceEntries(tokenTier, options),
+        ...getDynamicPriceEntries(tokenTier, tokenOptions),
         ...getDynamicPriceEntries(requestTier, options),
       ]
     }
@@ -553,7 +593,40 @@ export function getDynamicPricingSummary(
       (item): item is ParsedTier =>
         !isTaskPricingTier(item) && item.billingUnit === 'request'
     )
+    // A time headline identifies the current time band. Sub-tiers within it
+    // (e.g. input length) still have to agree before advertising an original.
+    const tokenTiers = summaryTiers.filter(
+      (item): item is ParsedTier =>
+        !isTaskPricingTier(item) && item.billingUnit !== 'request'
+    )
     entries = entries.map((entry) => {
+      if (
+        entry.variable &&
+        tokenListPrices &&
+        !hasRequestRules &&
+        tokenTiers.length
+      ) {
+        const key = entry.variable.key
+        const original = getTokenTierOriginalPrice(
+          tokenListPrices,
+          tokenTiers[0].listPriceSelector,
+          key
+        )
+        if (
+          original !== undefined &&
+          tokenTiers.every(
+            (item) =>
+              item[entry.field] === entry.value &&
+              getTokenTierOriginalPrice(
+                tokenListPrices,
+                item.listPriceSelector,
+                key
+              ) === original
+          )
+        ) {
+          return { ...entry, tokenOriginalPrice: original }
+        }
+      }
       if (entry.field !== 'fixedPrice') return entry
       const alternatives = fixedTiers.flatMap((item) =>
         !!item.imageCount === (entry.unit === 'image') &&
@@ -592,8 +665,38 @@ export function getDynamicPricingSummary(
     entries = entries.map((entry) => {
       const range = priceRanges.get(entry.field)
       if (!range) return entry
+      // A headline without conditions is comparable only if every tier quotes
+      // the same unit, included quantity, selling price and original price.
+      const taskTiers = tiers.filter(isTaskPricingTier)
+      const first = taskTiers[0]
+      const listTiers = model.model_list_prices?.task_tiers
+      const freeUnits = first?.freeUnits?.[entry.field]
+      const original =
+        first && getTaskTierOriginalPrice(first, entry.field, listTiers)
+      const sameTerms =
+        taskTiers.length === tiers.length &&
+        taskTiers.every(
+          (row) =>
+            !row.conditionText &&
+            row.unitPrices[entry.field] !== undefined &&
+            row.freeUnits?.[entry.field] === freeUnits
+        )
+      const sameOriginal =
+        !hasRequestRules &&
+        original !== undefined &&
+        sameTerms &&
+        range.min === range.max &&
+        taskTiers.every(
+          (row) =>
+            getTaskTierOriginalPrice(row, entry.field, listTiers) === original
+        )
       return {
         ...entry,
+        freeUnits: sameTerms ? freeUnits : undefined,
+        variableFreeUnits:
+          !sameTerms &&
+          taskTiers.some((row) => Boolean(row.freeUnits?.[entry.field])),
+        taskOriginalPrice: sameOriginal ? original : undefined,
         minValue: range.min,
         maxValue: range.max,
         formattedRange:
@@ -609,7 +712,7 @@ export function getDynamicPricingSummary(
     tiers,
     tier,
     tierCount: tiers.length,
-    hasRequestRules: hasDynamicRequestRules(model),
+    hasRequestRules,
     isSpecialExpression: rawExpression.trim().length > 0 && tiers.length === 0,
     rawExpression,
     entries,

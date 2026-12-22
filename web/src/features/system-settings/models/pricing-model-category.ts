@@ -1,22 +1,18 @@
+import type { ModelPricingCategory } from '@/features/pricing/constants'
 import { compileBillingExpression } from '@/features/pricing/lib/billing-expression/parser'
 import { parseTags } from '@/features/pricing/lib/filters'
 import type { PricingModel } from '@/features/pricing/types'
 
-export const MODEL_PRICING_CATEGORIES = [
-  'text',
-  'multimodal',
-  'image',
-  'audio',
-  'video',
-  'other',
-] as const
-
-export type ModelPricingCategory = (typeof MODEL_PRICING_CATEGORIES)[number]
+export {
+  MODEL_PRICING_CATEGORIES,
+  type ModelPricingCategory,
+} from '@/features/pricing/constants'
 
 export function getModelPricingCategory(
   model?: PricingModel
 ): ModelPricingCategory {
   if (!model) return 'other'
+  if (model.model_category) return model.model_category
 
   const endpoints = model.supported_endpoint_types ?? []
   const tags = new Set(parseTags(model.tags).map((tag) => tag.toLowerCase()))

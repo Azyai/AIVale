@@ -384,7 +384,15 @@ export function VisualConditionTree(props: ConditionProps) {
               { value: 'any', label: t('Any condition') },
             ]}
             value={node.kind}
-            onValueChange={(kind) => kind && props.onChange({ ...node, kind })}
+            onValueChange={(kind) => {
+              if (!kind || kind === node.kind) return
+              // Keep each displayed range together when the operator between rows changes.
+              const children =
+                node.kind === 'all' && !range
+                  ? conditionRows(node).map((row) => row.node)
+                  : node.children
+              props.onChange({ ...node, kind, children })
+            }}
           >
             <SelectTrigger
               aria-label={t('Condition group')}

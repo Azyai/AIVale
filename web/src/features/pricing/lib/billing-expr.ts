@@ -32,6 +32,7 @@ import {
   readTokenTierChain,
   readTaskTierChain,
   readTimeTokenPricing,
+  type TaskTier,
   type TokenTier,
 } from './billing-expression/display'
 import { compileBillingExpression } from './billing-expression/parser'
@@ -295,6 +296,7 @@ export type TierCondition = {
 }
 
 export type ParsedTier = {
+  listPriceSelector?: string
   billingUnit?: 'token' | 'request'
   fixedPrice?: number
   conditionText?: string
@@ -308,12 +310,22 @@ export type TaskTierCondition = {
   value: string
 }
 
-export type ParsedTaskTier = {
-  conditionText?: string
-  label: string
-  conditions: TaskTierCondition[]
-  constant: number
-  unitPrices: Record<string, number>
+export type ParsedTaskTier = TaskTier
+
+export function billingTierLabel(
+  label: string,
+  t: (key: string) => string
+): string {
+  switch (label) {
+    case 'peak':
+      return t('Peak hours')
+    case 'off_peak':
+      return t('Off-peak prices')
+    case 'base':
+      return t('Base tier')
+    default:
+      return label || t('Default')
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -325,6 +337,9 @@ function mapTokenTier(
 ): ParsedTier {
   return {
     label: tier.label,
+    ...(tier.listPriceSelector
+      ? { listPriceSelector: tier.listPriceSelector }
+      : {}),
     ...(tier.imageCount ? { imageCount: true } : {}),
     conditions: tier.conditions,
     ...(tier.billingUnit === 'request'
@@ -340,22 +355,45 @@ function mapTokenTier(
   }
 }
 
-export function parseTiersFromExpr(exprStr: string): ParsedTier[] {
+export function parseTiersFromExpr(
+  exprStr: string,
+  includeSelectors = false
+): ParsedTier[] {
   if (!exprStr) return []
   const compiled = compileBillingExpression(exprStr)
   if (compiled.status !== 'ready') return []
-  const canonical = readTokenTierChain(compiled.ast)
+  const canonical = readTokenTierChain(
+    compiled.ast,
+    includeSelectors ? [] : undefined
+  )
   if (canonical) return canonical.map(mapTokenTier)
-  return readTimeTokenPricing(exprStr)?.tiers.map(mapTokenTier) ?? []
+  return (
+    readTimeTokenPricing(exprStr, undefined, includeSelectors)?.tiers.map(
+      mapTokenTier
+    ) ?? []
+  )
+}
+
+export function getTokenListPriceTiers(
+  expression: string | null | undefined
+): ParsedTier[] {
+  if (!expression) return []
+  return parseTiersFromExpr(
+    splitBillingExprAndRequestRules(expression).billingExpr,
+    true
+  ).filter((tier) => tier.listPriceSelector)
 }
 
 /** Current-time selection is exclusively for summaries; detail and log callers retain all rows. */
 export function getCurrentTimePricingTiers(
   exprStr: string,
-  now: Date
+  now: Date,
+  includeSelectors = false
 ): ParsedTier[] | null {
   return (
-    readTimeTokenPricing(exprStr, now)?.currentTiers.map(mapTokenTier) ?? null
+    readTimeTokenPricing(exprStr, now, includeSelectors)?.currentTiers.map(
+      mapTokenTier
+    ) ?? null
   )
 }
 

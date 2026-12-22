@@ -1,7 +1,7 @@
 package controller
 
 import (
-	"maps"
+	"net/http"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/model"
@@ -35,38 +35,53 @@ func filterPricingByUsableGroups(pricing []model.Pricing, usableGroup map[string
 	return filtered
 }
 
-func GetPricing(c *gin.Context) {
-	pricing := model.GetPricing()
-	userId, exists := c.Get("id")
-	usableGroup := map[string]string{}
-	groupRatio := map[string]float64{}
-	maps.Copy(groupRatio, ratio_setting.GetGroupRatioCopy())
+// Both catalog endpoints must apply the same viewer scope before counting.
+func visiblePricing(c *gin.Context) ([]model.Pricing, string, map[string]string) {
 	var group string
-	if exists {
-		user, err := model.GetUserCache(userId.(int))
-		if err == nil {
+	if userID := c.GetInt("id"); userID > 0 {
+		if user, err := model.GetUserCache(userID); err == nil {
 			group = user.Group
-			for g := range groupRatio {
-				ratio, ok := ratio_setting.GetGroupGroupRatio(group, g)
-				if ok {
-					groupRatio[g] = ratio
-				}
+		}
+	}
+	usableGroup := service.GetUserUsableGroups(group)
+	return filterPricingByUsableGroups(model.GetPricing(), usableGroup), group, usableGroup
+}
+
+func GetPricingCategories(c *gin.Context) {
+	pricing, _, _ := visiblePricing(c)
+	models := make(map[string]model.ModelCategory, len(pricing))
+	for i := range pricing {
+		models[pricing[i].ModelName] = pricing[i].ModelCategory
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"success": true,
+		"data": gin.H{
+			"total":  len(pricing),
+			"counts": model.PricingCategoryCounts(pricing),
+			"models": models,
+		},
+	})
+}
+
+func GetPricing(c *gin.Context) {
+	pricing, group, usableGroup := visiblePricing(c)
+	groupRatio := ratio_setting.GetGroupRatioCopy()
+	for g := range groupRatio {
+		if _, ok := usableGroup[g]; !ok {
+			delete(groupRatio, g)
+			continue
+		}
+		if group != "" {
+			if ratio, ok := ratio_setting.GetGroupGroupRatio(group, g); ok {
+				groupRatio[g] = ratio
 			}
 		}
 	}
 
-	usableGroup = service.GetUserUsableGroups(group)
-	pricing = filterPricingByUsableGroups(pricing, usableGroup)
-	// check groupRatio contains usableGroup
-	for group := range ratio_setting.GetGroupRatioCopy() {
-		if _, ok := usableGroup[group]; !ok {
-			delete(groupRatio, group)
-		}
-	}
-
-	c.JSON(200, gin.H{
+	c.JSON(http.StatusOK, gin.H{
 		"success":            true,
 		"data":               pricing,
+		"category_counts":    model.PricingCategoryCounts(pricing),
 		"vendors":            model.GetVendors(),
 		"group_ratio":        groupRatio,
 		"usable_group":       usableGroup,

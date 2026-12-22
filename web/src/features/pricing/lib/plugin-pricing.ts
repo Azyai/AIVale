@@ -65,8 +65,23 @@ export function withPluginPricing(
   model: PricingModel,
   variant: BillingPluginVariant
 ): PricingModel {
+  const listPrices = model.model_list_prices
+  // Resolve provider-specific rows before dropping the provider selector.
+  const priceScope = variant.inherits_model_pricing
+    ? undefined
+    : variant.plugin_key
+  const scopedRows = listPrices?.task_tiers
+    ?.filter((row) => row.plugin === priceScope)
+    .map((row) => ({ conditions: row.conditions, prices: row.prices }))
   return {
     ...model,
+    model_list_prices: listPrices && {
+      ...listPrices,
+      task_tiers: scopedRows,
+      token_tiers: variant.inherits_model_pricing
+        ? listPrices.token_tiers
+        : undefined,
+    },
     quota_type: variant.billing_mode === 'ratio' ? model.quota_type : 0,
     billing_mode: variant.billing_mode ?? 'tiered_expr',
     billing_expr: variant.billing_expr,

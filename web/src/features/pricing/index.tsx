@@ -36,6 +36,7 @@ import {
   FeaturedModels,
   CompareBar,
 } from './components'
+import { ModelCategoryTabs } from './components/model-category'
 import { EXCLUDED_GROUPS, VIEW_MODES } from './constants'
 import { useFilters } from './hooks/use-filters'
 import { usePricingData } from './hooks/use-pricing-data'
@@ -53,6 +54,7 @@ export function Pricing() {
 
   const {
     models,
+    categoryCounts,
     vendors,
     groupRatio,
     usableGroup,
@@ -66,6 +68,7 @@ export function Pricing() {
   const {
     searchInput,
     sortBy,
+    categoryFilter,
     vendorFilter,
     groupFilter,
     quotaTypeFilter,
@@ -78,6 +81,7 @@ export function Pricing() {
     freeOnly,
     setSearchInput,
     setSortBy,
+    setCategoryFilter,
     setVendorFilter,
     setGroupFilter,
     setQuotaTypeFilter,
@@ -257,6 +261,14 @@ export function Pricing() {
             />
 
             <main className='min-w-0 space-y-5'>
+              {categoryCounts && (
+                <ModelCategoryTabs
+                  counts={categoryCounts}
+                  total={models.length}
+                  value={categoryFilter}
+                  onChange={setCategoryFilter}
+                />
+              )}
               <PricingToolbar
                 filteredCount={filteredModels.length}
                 totalCount={models?.length}

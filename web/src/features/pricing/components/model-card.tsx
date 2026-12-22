@@ -48,8 +48,9 @@ import { isTokenBasedModel } from '../lib/model-helpers'
 import { formatPrice, formatRequestPrice } from '../lib/price'
 import { taskPriceLabel, taskUsageUnitLabel } from '../lib/task-price-display'
 import type { PricingModel, TokenUnit } from '../types'
-import { CatalogPriceRate } from './catalog-price-discount'
+import { CatalogPriceRate, TaskFreeUnitsNote } from './catalog-price-discount'
 import { ModelBillingModeBadge } from './model-billing-mode-badge'
+import { ModelCategoryBadge } from './model-category'
 import { ModelPerfBadge, type ModelPerfBadgeData } from './model-perf-badge'
 import { VideoCatalogPriceSummary } from './video-catalog-pricing'
 
@@ -152,9 +153,6 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
           <span className='text-warning'>
             {t('Special billing expression')}
           </span>
-          <code className='text-muted-foreground mt-1 line-clamp-2 block font-mono text-xs break-all'>
-            {dynamicSummary.rawExpression}
-          </code>
         </div>
       )
     } else if (dynamicSummary.primaryEntries.length > 0) {
@@ -202,6 +200,11 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
                       entry,
                       dynamicPriceOptions
                     )}
+                  />
+                  <TaskFreeUnitsNote
+                    field={entry.field}
+                    count={entry.freeUnits}
+                    variable={entry.variableFreeUnits}
                   />
                 </div>
               )
@@ -336,7 +339,8 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
             >
               {props.model.model_name}
             </h3>
-            <div className='mt-1 flex min-h-4 items-center gap-1.5'>
+            <div className='mt-1 flex min-h-4 flex-wrap items-center gap-1.5'>
+              <ModelCategoryBadge category={props.model.model_category} />
               {freeModel ? (
                 <span className='rounded-full bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-600 dark:text-emerald-400'>
                   {t('Free to use')}

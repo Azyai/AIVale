@@ -66,6 +66,7 @@ export function usePricingData(enabled = true) {
 
   return {
     models,
+    categoryCounts: data?.category_counts,
     vendors: data?.vendors ?? [],
     groupRatio: data?.group_ratio ?? {},
     usableGroup: data?.usable_group ?? {},

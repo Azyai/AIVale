@@ -141,13 +141,20 @@ export function modelListPriceComparison(
   unit: ModelListPriceUnit,
   options: DynamicPriceOptions
 ): CatalogPriceComparison | undefined {
+  if (unit === 'input' || unit === 'output') {
+    const current = rates[unit]
+    return current === undefined
+      ? undefined
+      : tokenTierPriceComparison(
+          model.model_list_prices?.[unit],
+          current,
+          options
+        )
+  }
   return catalogPriceComparison(
     model.model_list_prices?.[unit],
     rates[unit],
-    (amount) =>
-      unit === 'input' || unit === 'output'
-        ? formatDynamicUnitPrice(amount, options)
-        : formatTaskUsageUnitPrice(amount, options)
+    (amount) => formatTaskUsageUnitPrice(amount, options)
   )
 }
 
@@ -157,10 +164,51 @@ export function dynamicModelListPriceComparison(
   entry: DynamicPriceEntry,
   options: DynamicPriceOptions
 ): CatalogPriceComparison | undefined {
+  if (entry.variable) {
+    return tokenTierPriceComparison(
+      entry.tokenOriginalPrice,
+      entry.value,
+      options
+    )
+  }
+  if (entry.taskOriginalPrice !== undefined) {
+    return taskTierPriceComparison(
+      entry.taskOriginalPrice,
+      entry.value,
+      options
+    )
+  }
   const unit = entryListUnit(entry)
   return unit
     ? modelListPriceComparison(model, rates, unit, options)
     : undefined
+}
+
+export function tokenTierPriceComparison(
+  original: number | undefined,
+  sellingPrice: number,
+  options: DynamicPriceOptions
+): CatalogPriceComparison | undefined {
+  return catalogPriceComparison(
+    original,
+    sellingPrice * (options.groupRatioMultiplier ?? 1),
+    (amount) =>
+      formatDynamicUnitPrice(amount, { ...options, groupRatioMultiplier: 1 })
+  )
+}
+
+/** A catalog original is the published unit rate; only the selling price is group-adjusted. */
+export function taskTierPriceComparison(
+  original: number | undefined,
+  sellingPrice: number,
+  options: DynamicPriceOptions
+): CatalogPriceComparison | undefined {
+  return catalogPriceComparison(
+    original,
+    sellingPrice * (options.groupRatioMultiplier ?? 1),
+    (amount) =>
+      formatTaskUsageUnitPrice(amount, { ...options, groupRatioMultiplier: 1 })
+  )
 }
 
 export function modelListDiscount(

@@ -42,7 +42,10 @@ import {
 import { PluginIcon } from '@/features/task-plugins/components/plugin-icon'
 
 import { SettingsSwitchField } from '../components/settings-form-layout'
-import { TaskUsagePricingEditor } from './task-usage-pricing-editor'
+import {
+  TaskUsagePricingEditor,
+  type TaskOriginalPrices,
+} from './task-usage-pricing-editor'
 
 type TaskPluginPricingEditorProps = {
   variants: ModelPricingPluginVariant[]
@@ -51,6 +54,7 @@ type TaskPluginPricingEditorProps = {
   modelExpression: string
   modelBillingMode?: 'ratio' | 'tiered_expr'
   currency: PricingCurrency
+  originalPrices?: TaskOriginalPrices
   children: ReactNode
 }
 
@@ -245,6 +249,8 @@ export function TaskPluginPricingEditor(props: TaskPluginPricingEditorProps) {
             {separate ? (
               <TaskUsagePricingEditor
                 currency={props.currency}
+                plugin={key}
+                originalPrices={props.originalPrices}
                 billingExpr={split.billingExpr}
                 requestRuleExpr={split.requestRuleExpr}
                 usageSchema={variant.usage_schema}

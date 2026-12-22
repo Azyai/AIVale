@@ -16,17 +16,21 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { Tag as TagIcon } from 'lucide-react'
 import { useMemo, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { StaticDataTable } from '@/components/data-table'
 import { Badge } from '@/components/ui/badge'
+import {
+  getTokenTierOriginalPrice,
+  type ModelListPrices,
+  type TaskListPriceTier,
+} from '@/features/model-pricing/list-prices'
 import { cn } from '@/lib/utils'
-import { useSystemConfigStore } from '@/stores/system-config-store'
 
 import {
   BILLING_PRICING_VARS,
+  billingTierLabel,
   MATCH_CONTAINS,
   MATCH_EQ,
   MATCH_EXISTS,
@@ -42,24 +46,34 @@ import {
   type RequestCondition,
   type RequestRuleGroup,
   type RequestRuleTrace,
-  type TierCondition,
 } from '../lib/billing-expr'
-import { formatBillingCondition } from '../lib/billing-expression/condition-display'
+import { formatCatalogBillingCondition } from '../lib/billing-expression/condition-display'
 import { compileBillingExpression } from '../lib/billing-expression/parser'
 import { isBreakdownTierMatched } from '../lib/breakdown-tier-match'
 import {
   formatTaskUsageUnitPrice,
+  formatDynamicUnitPrice,
   getSchemaAwarePricingTiers,
   type DynamicPriceLabelKind,
   type DynamicPriceOptions,
 } from '../lib/dynamic-price'
 import {
+  taskTierPriceComparison,
+  tokenTierPriceComparison,
+} from '../lib/model-discount'
+import {
+  getTaskTierOriginalPrice,
   taskPriceLabel,
   taskUsageUnitLabel,
   taskTierConditions,
+  tokenTierConditions,
   pricingDisplayFallbackKey,
 } from '../lib/task-price-display'
 import type { BillingUsageSchema, BillingUsageUnit } from '../types'
+import {
+  CatalogPriceDiscount,
+  TaskFreeUnitsNote,
+} from './catalog-price-discount'
 
 type DynamicPricingBreakdownProps = {
   billingExpr: string | null | undefined
@@ -86,6 +100,8 @@ type DynamicPricingBreakdownProps = {
    */
   compact?: boolean
   usageSchema?: BillingUsageSchema
+  taskListTiers?: TaskListPriceTier[]
+  listPrices?: ModelListPrices
   taskPriceOptions?: Pick<
     DynamicPriceOptions,
     'showRechargePrice' | 'priceRate' | 'usdExchangeRate'
@@ -102,6 +118,7 @@ type BreakdownTier = ParsedTier | ParsedTaskTier
 
 type BreakdownPriceField = {
   id: string
+  tokenKey?: string
   label: string
   labelKind: DynamicPriceLabelKind
   unit: BillingUsageUnit | 'request' | 'token' | 'image'
@@ -122,49 +139,12 @@ function breakdownPriceFieldLabel(
     : t(field.label)
 }
 
-const VAR_LABELS: Record<string, string> = {
-  p: 'Input',
-  c: 'Output',
-  len: 'Full input length',
-}
-const OP_LABELS: Record<string, string> = {
-  '<': '<',
-  '<=': '≤',
-  '>': '>',
-  '>=': '≥',
-}
 const TIME_FUNC_LABELS: Record<string, string> = {
   hour: 'Hour',
   minute: 'Minute',
   weekday: 'Weekday',
   month: 'Month',
   day: 'Day',
-}
-
-function formatTokenHint(value: string | number): string {
-  const n = Number(value)
-  if (!Number.isFinite(n) || n === 0) return ''
-  if (n >= 1_000_000) {
-    return `${(n / 1_000_000).toFixed(n % 1_000_000 === 0 ? 0 : 1)}M`
-  }
-  if (n >= 1000) {
-    return `${(n / 1000).toFixed(n % 1000 === 0 ? 0 : 1)}K`
-  }
-  return String(n)
-}
-
-function formatConditionSummary(
-  conditions: TierCondition[],
-  t: (key: string) => string
-): string {
-  return conditions
-    .map((c) => {
-      const varLabel = t(VAR_LABELS[c.var] || c.var)
-      const hint = formatTokenHint(c.value)
-      return `${varLabel} ${OP_LABELS[c.op] || c.op} ${hint || c.value}`
-    })
-    .filter(Boolean)
-    .join(' && ')
 }
 
 function isTaskBreakdownTier(tier: BreakdownTier): tier is ParsedTaskTier {
@@ -179,13 +159,7 @@ function formatBreakdownConditionSummary(
   tierCount: number
 ): string {
   if (!isTaskBreakdownTier(tier)) {
-    if (tier.conditionText) {
-      return (
-        formatBillingCondition(tier.conditionText, t, language) ??
-        t(tier.conditionText)
-      )
-    }
-    return formatConditionSummary(tier.conditions, t)
+    return tokenTierConditions(tier, t, language, tierCount)
   }
   return (
     taskTierConditions(tier, schema, language, t) ||
@@ -196,8 +170,6 @@ function formatBreakdownConditionSummary(
 function formatBreakdownPrice(
   value: number,
   field: BreakdownPriceField,
-  symbol: string,
-  rate: number,
   t: (key: string) => string,
   taskPriceOptions: DynamicPricingBreakdownProps['taskPriceOptions'],
   language: string
@@ -207,7 +179,7 @@ function formatBreakdownPrice(
     field.unit === 'request' ||
     field.unit === 'image'
       ? formatTaskUsageUnitPrice(value, { tokenUnit: 'M', ...taskPriceOptions })
-      : `${symbol}${(value * rate).toFixed(4)}`
+      : formatDynamicUnitPrice(value, { tokenUnit: 'M', ...taskPriceOptions })
   if (field.unit === 'second') return `${amount}/${t('s')}`
   if (field.unit === 'count') {
     return `${amount}/${taskUsageUnitLabel(field, language, t('unit'))}`
@@ -260,13 +232,12 @@ function describeGroup(
   locale: string
 ): string {
   if (group.conditionText) {
-    const formatted = formatBillingCondition(group.conditionText, t, locale)
-    if (formatted) return formatted
+    return formatCatalogBillingCondition(group.conditionText, t, locale)
   }
   const description = (group.conditions || [])
     .map((condition) => describeCondition(condition, t))
-    .join(' && ')
-  return description || group.conditionText || ''
+    .join(` ${t('and')} `)
+  return description
 }
 
 function nextOccurrenceKey(
@@ -278,6 +249,24 @@ function nextOccurrenceKey(
   return `${baseKey}:${occurrence}`
 }
 
+export function BillingExpressionDetails({
+  expression,
+}: {
+  expression: string
+}) {
+  const { t } = useTranslation()
+  return (
+    <details className='mt-2 min-w-0'>
+      <summary className='text-muted-foreground cursor-pointer text-xs'>
+        {t('Raw expression')}
+      </summary>
+      <code className='bg-muted/30 mt-1 block max-h-28 overflow-auto rounded-md p-2 text-xs break-all'>
+        {expression}
+      </code>
+    </details>
+  )
+}
+
 export function DynamicPricingBreakdown({
   billingExpr,
   matchedTierLabel,
@@ -287,31 +276,21 @@ export function DynamicPricingBreakdown({
   hideCacheColumns = false,
   compact = false,
   usageSchema: configuredUsageSchema,
+  taskListTiers,
+  listPrices,
   taskPriceOptions,
   usageFacts,
 }: DynamicPricingBreakdownProps) {
   const { t, i18n } = useTranslation()
   const expr = billingExpr || ''
-  const currency = useSystemConfigStore((s) => s.config.currency)
-
-  const { symbol, rate } = useMemo(() => {
-    if (currency.quotaDisplayType === 'CNY') {
-      return { symbol: '¥', rate: currency.usdExchangeRate || 7 }
-    }
-    if (currency.quotaDisplayType === 'CUSTOM') {
-      return {
-        symbol: currency.customCurrencySymbol || '¤',
-        rate: currency.customCurrencyExchangeRate || 1,
-      }
-    }
-    return { symbol: '$', rate: 1 }
-  }, [currency])
 
   const { tiers, ruleGroups, usageSchema } = useMemo(() => {
     const split = splitBillingExprAndRequestRules(expr)
     const parsedTiers = getSchemaAwarePricingTiers(
       split.billingExpr,
-      configuredUsageSchema
+      configuredUsageSchema,
+      taskListTiers?.some((row) => !row.plugin),
+      Boolean(listPrices?.token_tiers?.length)
     )
     let parsedRules =
       requestRules != null
@@ -337,7 +316,7 @@ export function DynamicPricingBreakdown({
           ? configuredUsageSchema
           : undefined,
     }
-  }, [expr, configuredUsageSchema, requestRules])
+  }, [expr, configuredUsageSchema, requestRules, taskListTiers, listPrices])
 
   const hasTiers = tiers.length > 0
   const hasRules = ruleGroups.length > 0
@@ -349,9 +328,6 @@ export function DynamicPricingBreakdown({
       <section className={cn('min-w-0', !compact && 'py-4')}>
         {!compact && (
           <div className='mb-3 flex items-center gap-2'>
-            <span className='inline-flex size-6 items-center justify-center rounded-lg bg-amber-100 text-amber-700 shadow-sm dark:bg-amber-500/20 dark:text-amber-300'>
-              <TagIcon className='size-3.5' />
-            </span>
             <div>
               <div className='text-foreground text-base font-medium'>
                 {t('Special billing expression')}
@@ -362,12 +338,7 @@ export function DynamicPricingBreakdown({
             </div>
           </div>
         )}
-        <div className='text-muted-foreground mb-1 text-[10px] font-medium tracking-wider uppercase'>
-          {t('Raw expression')}
-        </div>
-        <code className='text-muted-foreground block text-xs break-all'>
-          {expr}
-        </code>
+        <BillingExpressionDetails expression={expr} />
       </section>
     )
   }
@@ -383,7 +354,10 @@ export function DynamicPricingBreakdown({
             tiers.some(
               (tier) =>
                 isTaskBreakdownTier(tier) &&
-                Number(tier.unitPrices[field] || 0) > 0
+                (Number(tier.unitPrices[field] || 0) > 0 ||
+                  getTaskTierOriginalPrice(tier, field, taskListTiers) !==
+                    undefined ||
+                  Boolean(tier.freeUnits?.[field]))
             )
         )
         .sort(([left], [right]) => left.localeCompare(right))
@@ -416,18 +390,21 @@ export function DynamicPricingBreakdown({
         return tiers.some(
           (tier) =>
             !isTaskBreakdownTier(tier) &&
-            Number(tier[variable.field as string as keyof ParsedTier] || 0) > 0
+            variable.field &&
+            typeof tier[variable.field] === 'number'
         )
       }
     ).map((variable, index) => ({
       id: variable.field ?? `price-${index}`,
+      tokenKey: variable.key,
+      showTokenUnit: true,
       label: variable.shortLabel,
       labelKind: 'i18n' as const,
       unit: 'token',
       value: (tier: BreakdownTier) =>
         isTaskBreakdownTier(tier)
           ? 0
-          : Number(tier[variable.field as string as keyof ParsedTier] || 0),
+          : Number(tier[variable.field as string as keyof ParsedTier]),
     }))
     if (
       tiers.some(
@@ -459,24 +436,60 @@ export function DynamicPricingBreakdown({
   const mobileTierKeyOccurrences = new Map<string, number>()
   const requestRuleKeyOccurrences = new Map<string, number>()
 
+  const renderPrice = (tier: BreakdownTier, field: BreakdownPriceField) => {
+    const value = field.value(tier)
+    const taskTier = isTaskBreakdownTier(tier) ? tier : undefined
+    const hasTaskRate = Boolean(
+      taskTier && Object.hasOwn(taskTier.unitPrices, field.id)
+    )
+    if (
+      !Number.isFinite(value) ||
+      (value <= 0 &&
+        !hasTaskRate &&
+        !field.tokenKey &&
+        field.unit !== 'request' &&
+        field.unit !== 'image')
+    ) {
+      return '-'
+    }
+    const options = { tokenUnit: 'M' as const, ...taskPriceOptions }
+    let offer
+    if (taskTier) {
+      offer = taskTierPriceComparison(
+        getTaskTierOriginalPrice(taskTier, field.id, taskListTiers),
+        value,
+        options
+      )
+    } else if (field.tokenKey && !isTaskBreakdownTier(tier)) {
+      offer = tokenTierPriceComparison(
+        getTokenTierOriginalPrice(
+          listPrices,
+          tier.listPriceSelector,
+          field.tokenKey
+        ),
+        value,
+        options
+      )
+    }
+    return (
+      <>
+        {offer && (
+          <span className='text-muted-foreground mr-1 text-xs font-normal'>
+            {t('Catalog current price')}
+          </span>
+        )}
+        {formatBreakdownPrice(value, field, t, taskPriceOptions, i18n.language)}
+        <CatalogPriceDiscount showOriginalLabel offer={offer} />
+        <TaskFreeUnitsNote
+          field={field.id}
+          count={taskTier?.freeUnits?.[field.id]}
+        />
+      </>
+    )
+  }
+
   return (
     <section className={cn('min-w-0', !compact && 'py-3 sm:py-4')}>
-      {!compact && !usageSchema && (
-        <div className='mb-3 flex items-start gap-2 sm:mb-4'>
-          <span className='mt-0.5 inline-flex size-6 items-center justify-center rounded-lg bg-amber-100 text-amber-700 shadow-sm dark:bg-amber-500/20 dark:text-amber-300'>
-            <TagIcon className='size-3.5' />
-          </span>
-          <div>
-            <div className='text-foreground text-base font-medium'>
-              {t('Dynamic Pricing')}
-            </div>
-            <div className='text-muted-foreground text-xs'>
-              {t('Prices vary by usage tier and request conditions')}
-            </div>
-          </div>
-        </div>
-      )}
-
       {hasTiers && (
         <div className={cn(compact ? cn(hasRules && 'mb-2') : 'mb-3 sm:mb-4')}>
           {!usageSchema && (
@@ -525,7 +538,7 @@ export function DynamicPricingBreakdown({
                         variant='secondary'
                         className='bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300'
                       >
-                        {tier.label || t('Default')}
+                        {billingTierLabel(tier.label, t)}
                       </Badge>
                     )}
                     {isMatched && (
@@ -549,7 +562,6 @@ export function DynamicPricingBreakdown({
                     )}
                   >
                     {visiblePriceFields.map((field) => {
-                      const value = field.value(tier)
                       return (
                         <div key={field.id} className='min-w-0'>
                           <div className='text-muted-foreground text-xs font-medium break-words whitespace-normal'>
@@ -561,20 +573,7 @@ export function DynamicPricingBreakdown({
                               compact ? 'text-xs' : 'text-sm font-semibold'
                             )}
                           >
-                            {value > 0 ||
-                            ((field.unit === 'request' ||
-                              field.unit === 'image') &&
-                              Number.isFinite(value))
-                              ? formatBreakdownPrice(
-                                  value,
-                                  field,
-                                  symbol,
-                                  rate,
-                                  t,
-                                  taskPriceOptions,
-                                  i18n.language
-                                )
-                              : '-'}
+                            {renderPrice(tier, field)}
                           </div>
                         </div>
                       )
@@ -644,7 +643,7 @@ export function DynamicPricingBreakdown({
                             variant='secondary'
                             className='bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300'
                           >
-                            {tier.label || t('Default')}
+                            {billingTierLabel(tier.label, t)}
                           </Badge>
                         )}
                         {isMatched && (
@@ -676,26 +675,11 @@ export function DynamicPricingBreakdown({
                   'text-right align-top font-mono',
                   compact ? 'py-2' : 'py-2.5'
                 ),
-                cell: (tier: BreakdownTier) => {
-                  const value = field.value(tier)
-                  return value > 0 ||
-                    ((field.unit === 'request' || field.unit === 'image') &&
-                      Number.isFinite(value)) ? (
-                    <span className={cn(!compact && 'font-semibold')}>
-                      {formatBreakdownPrice(
-                        value,
-                        field,
-                        symbol,
-                        rate,
-                        t,
-                        taskPriceOptions,
-                        i18n.language
-                      )}
-                    </span>
-                  ) : (
-                    '-'
-                  )
-                },
+                cell: (tier: BreakdownTier) => (
+                  <span className={cn(!compact && 'font-semibold')}>
+                    {renderPrice(tier, field)}
+                  </span>
+                ),
               })),
             ]}
           />

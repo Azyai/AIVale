@@ -26,6 +26,7 @@ type PriceBranch = {
   constant: number
   // Actual USD per unit; token display scaling happens only at the boundary.
   prices: Record<string, number>
+  freeUnits?: Record<string, number>
   times: Map<string, boolean>
 }
 type TaskDisplayContext = {
@@ -44,6 +45,12 @@ function taskDisplayCondition(
   if (--context.remaining < 0) return null
   if (node.kind === 'literal' && typeof node.value === 'boolean') {
     return node.value
+  }
+  if (node.kind === 'call' && node.name === 'u') {
+    const key = node.args[0]
+    if (key.kind !== 'literal' || typeof key.value !== 'string') return null
+    const value = context.facts[key.value]
+    return typeof value === 'boolean' ? value : null
   }
   if (node.kind === 'unary' && node.operator === '!') {
     const value = taskDisplayCondition(node.operand, context)
@@ -108,12 +115,60 @@ function taskDisplayCondition(
   return null
 }
 
-/** Symbolic linear prices, never sample-and-fit or partial coefficient extraction. */
+/** Recognize a count billed only after an included allowance, e.g. the first reference image. */
+function taskCountAllowance(node: ExpressionNode, schema: BillingUsageSchema) {
+  if (node.kind !== 'call' || node.name !== 'max') return null
+  const [first, second] = node.args
+  const zeroFirst = first.kind === 'literal' && first.value === 0
+  const zero = zeroFirst ? first : second
+  const count = zeroFirst ? second : first
+  if (
+    zero.kind !== 'literal' ||
+    zero.value !== 0 ||
+    count.kind !== 'binary' ||
+    count.operator !== '-'
+  ) {
+    return null
+  }
+  const { left, right } = count
+  if (
+    left.kind !== 'call' ||
+    left.name !== 'u' ||
+    right.kind !== 'literal' ||
+    typeof right.value !== 'number' ||
+    !Number.isSafeInteger(right.value) ||
+    right.value <= 0
+  ) {
+    return null
+  }
+  const key = left.args[0]
+  if (
+    key.kind !== 'literal' ||
+    typeof key.value !== 'string' ||
+    schema[key.value]?.unit !== 'count'
+  ) {
+    return null
+  }
+  return { field: key.value, free: right.value }
+}
+
+/** Resolve the whole expression symbolically; unknown quantity transforms have no comparable rate. */
 function taskPriceBranches(
   node: ExpressionNode,
   context: TaskDisplayContext
 ): PriceBranch[] | null {
   if (--context.remaining < 0) return null
+  const allowance = taskCountAllowance(node, context.schema)
+  if (allowance) {
+    return [
+      {
+        constant: 0,
+        prices: { [allowance.field]: 1 },
+        freeUnits: { [allowance.field]: allowance.free },
+        times: new Map(),
+      },
+    ]
+  }
   if (
     node.kind === 'literal' &&
     typeof node.value === 'number' &&
@@ -203,6 +258,13 @@ function taskPriceBranches(
           ...Object.keys(a.prices),
           ...Object.keys(b.prices),
         ])) {
+          if (
+            a.prices[field] > 0 &&
+            b.prices[field] > 0 &&
+            a.freeUnits?.[field] !== b.freeUnits?.[field]
+          ) {
+            return null
+          }
           prices[field] = (a.prices[field] ?? 0) + (b.prices[field] ?? 0)
         }
       } else {
@@ -230,10 +292,18 @@ function taskPriceBranches(
       ) {
         return null
       }
+      const freeUnits = Object.fromEntries(
+        Object.keys(prices).flatMap((field) => {
+          const free =
+            a.prices[field] > 0 ? a.freeUnits?.[field] : b.freeUnits?.[field]
+          return prices[field] > 0 && free ? [[field, free]] : []
+        })
+      )
       branches.push({
         label: a.label ?? b.label,
         constant,
         prices,
+        freeUnits,
         times: new Map([...a.times, ...b.times]),
       })
     }
@@ -322,6 +392,9 @@ export function readConditionalTaskPricing(
         })),
         ...(conditionText ? { conditionText } : {}),
         constant: branch.constant,
+        ...(branch.freeUnits && Object.keys(branch.freeUnits).length
+          ? { freeUnits: branch.freeUnits }
+          : {}),
         unitPrices,
       })
     }

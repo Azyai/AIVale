@@ -7,30 +7,41 @@ import (
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/pkg/billingexpr"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
+	relayconstant "github.com/QuantumNous/new-api/relay/constant"
 	"github.com/QuantumNous/new-api/relaykit/dto"
 	"github.com/gin-gonic/gin"
 )
 
 func ResolveIncomingBillingExprRequestInput(c *gin.Context, info *relaycommon.RelayInfo) (billingexpr.RequestInput, error) {
+	input := billingexpr.RequestInput{}
 	if info != nil && info.BillingRequestInput != nil {
-		input := cloneRequestInput(*info.BillingRequestInput)
+		input = cloneRequestInput(*info.BillingRequestInput)
+	} else {
+		bodyBytes, err := readIncomingBillingExprBody(c)
+		if err != nil {
+			return billingexpr.RequestInput{}, err
+		}
+		input.Body = bodyBytes
+	}
+	if info != nil {
 		merged := cloneStringMap(info.RequestHeaders)
 		maps.Copy(merged, input.Headers)
 		input.Headers = merged
-		return input, nil
+		if input.ImageOperation == "" {
+			input.ImageOperation = imageBillingOperation(info)
+		}
 	}
-
-	input := billingexpr.RequestInput{}
-	if info != nil {
-		input.Headers = cloneStringMap(info.RequestHeaders)
-	}
-
-	bodyBytes, err := readIncomingBillingExprBody(c)
-	if err != nil {
-		return billingexpr.RequestInput{}, err
-	}
-	input.Body = bodyBytes
 	return input, nil
+}
+
+func imageBillingOperation(info *relaycommon.RelayInfo) string {
+	switch info.RelayMode {
+	case relayconstant.RelayModeImagesGenerations:
+		return "generate"
+	case relayconstant.RelayModeImagesEdits:
+		return "edit"
+	}
+	return ""
 }
 
 // ResolveImageBillingRequestInput freezes only the validated scalar image
@@ -55,6 +66,9 @@ func ResolveImageBillingRequestInput(c *gin.Context, info *relaycommon.RelayInfo
 	}
 	input.Body = encoded
 	input.ImageCount = &count
+	if input.ImageOperation == "" {
+		input.ImageOperation = imageBillingOperation(info)
+	}
 	return input, nil
 }
 
@@ -87,7 +101,8 @@ func readIncomingBillingExprBody(c *gin.Context) ([]byte, error) {
 
 func cloneRequestInput(src billingexpr.RequestInput) billingexpr.RequestInput {
 	input := billingexpr.RequestInput{
-		Headers: cloneStringMap(src.Headers),
+		Headers:        cloneStringMap(src.Headers),
+		ImageOperation: src.ImageOperation,
 	}
 	if src.ImageCount != nil {
 		count := *src.ImageCount

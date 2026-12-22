@@ -105,3 +105,36 @@ export function getTaskPricingDisplayTiers(
   if (remaining.length !== 1) return tiers
   return [...previous, { ...fallback, conditions: remaining[0] }]
 }
+
+/** Match list prices by the actual categorical facts, even when multiple combinations share a sale price. */
+export function getTaskListPriceDisplayTiers(
+  expression: string | null | undefined,
+  schema: BillingUsageSchema | null | undefined
+): ParsedTaskTier[] {
+  const tiers = getTaskPricingDisplayTiers(expression, schema)
+  if (!schema || !tiers.length || tiers.some((tier) => tier.conditionText)) {
+    return tiers
+  }
+  let combinations: TaskTierCondition[][] = [[]]
+  for (const [field, definition] of Object.entries(schema)) {
+    const values =
+      definition.type === 'boolean' ? ['false', 'true'] : definition.enum
+    if (!values?.length) continue
+    if (values.length * combinations.length > 256) return tiers
+    combinations = combinations.flatMap((conditions) =>
+      values.map((value) => [...conditions, { field, value }])
+    )
+  }
+  if (!combinations[0].length) return tiers
+  return combinations.flatMap((conditions) => {
+    const tier = tiers.find((candidate) =>
+      candidate.conditions.every((condition) =>
+        conditions.some(
+          (item) =>
+            item.field === condition.field && item.value === condition.value
+        )
+      )
+    )
+    return tier ? [{ ...tier, conditions }] : []
+  })
+}

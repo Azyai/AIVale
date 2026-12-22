@@ -17,6 +17,10 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import {
+  findTaskListPriceTier,
+  type TaskListPriceTier,
+} from '@/features/model-pricing/list-prices'
+import {
   resolveLocalizedText,
   type LocalizedTextValue,
 } from '@/lib/localized-text'
@@ -29,12 +33,32 @@ import type {
 import {
   splitBillingExprAndRequestRules,
   type ParsedTaskTier,
+  type ParsedTier,
+  type TierCondition,
   type TaskTierCondition,
 } from './billing-expr'
-import { formatBillingCondition } from './billing-expression/condition-display'
+import { formatCatalogBillingCondition } from './billing-expression/condition-display'
 import { compileBillingExpression } from './billing-expression/parser'
 import { visitExpression } from './billing-expression/types'
 import { getTaskPricingDisplayTiers } from './task-matrix-display'
+
+export function getTaskTierOriginalPrice(
+  tier: ParsedTaskTier,
+  field: string,
+  listTiers?: TaskListPriceTier[]
+): number | undefined {
+  if (
+    !listTiers?.length ||
+    tier.conditionText ||
+    !Object.hasOwn(tier.unitPrices, field)
+  ) {
+    return undefined
+  }
+  const conditions = Object.fromEntries(
+    tier.conditions.map(({ field, value }) => [field, value])
+  )
+  return findTaskListPriceTier(listTiers, conditions)?.prices[field]
+}
 
 export function taskPriceLabel(
   description: LocalizedTextValue | undefined,
@@ -101,6 +125,64 @@ export function hasSimpleTaskPricing(model: PricingModel): boolean {
   return tiers.length === 1 && !tiers[0].conditionText
 }
 
+const VAR_LABELS: Record<string, string> = {
+  p: 'Input',
+  c: 'Output',
+  len: 'Full input length',
+}
+const OP_LABELS: Record<string, string> = {
+  '<': '<',
+  '<=': '≤',
+  '>': '>',
+  '>=': '≥',
+}
+function formatTokenHint(value: string | number): string {
+  const n = Number(value)
+  if (!Number.isFinite(n) || n === 0) return ''
+  if (n >= 1_000_000 && n % 1_000_000 === 0) {
+    return `${n / 1_000_000}M`
+  }
+  if (n >= 1000 && n % 1000 === 0) {
+    return `${n / 1000}K`
+  }
+  return String(n)
+}
+
+function formatConditionSummary(
+  conditions: TierCondition[],
+  t: (key: string) => string
+): string {
+  return conditions
+    .map((c) => {
+      const varLabel = t(VAR_LABELS[c.var] || c.var)
+      const hint = formatTokenHint(c.value)
+      return `${varLabel} ${OP_LABELS[c.op] || c.op} ${hint || c.value}`
+    })
+    .filter(Boolean)
+    .join(` ${t('and')} `)
+}
+
+export function tokenTierConditions(
+  tier: ParsedTier,
+  t: (key: string) => string,
+  language: string,
+  tierCount: number
+): string {
+  if (tier.conditionText) {
+    if (
+      tier.conditionText === 'Audio requests' ||
+      tier.conditionText === 'Text-only requests'
+    ) {
+      return t(tier.conditionText)
+    }
+    return formatCatalogBillingCondition(tier.conditionText, t, language)
+  }
+  return (
+    formatConditionSummary(tier.conditions, t) ||
+    t(tierCount > 1 ? 'Other cases' : 'All requests')
+  )
+}
+
 export function taskTierConditions(
   tier: ParsedTaskTier,
   schema: BillingUsageSchema | undefined,
@@ -109,8 +191,7 @@ export function taskTierConditions(
 ): string {
   const usage = taskPricingConditions(tier.conditions, schema, language, t)
   const time = tier.conditionText
-    ? (formatBillingCondition(tier.conditionText, t, language) ??
-      tier.conditionText)
+    ? formatCatalogBillingCondition(tier.conditionText, t, language)
     : ''
   return [usage, time].filter(Boolean).join(' · ')
 }

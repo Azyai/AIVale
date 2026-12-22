@@ -40,7 +40,7 @@ import {
   BILLING_VARS,
   COMMON_TIMEZONES,
 } from '@/features/pricing/lib/billing-expr'
-import { formatBillingCondition } from '@/features/pricing/lib/billing-expression/condition-display'
+import { getBillingConditionPresentation } from '@/features/pricing/lib/billing-expression/condition-display'
 import {
   visualConditionExpression,
   visualNodeId,
@@ -287,8 +287,8 @@ function PricingRuleCard(
       ? visualConditionExpression(node.condition, props.source)
       : null
   const description =
-    condition && formatBillingCondition(condition, t, i18n.language)
-  let matchDescription = description || t('Tier conditions')
+    condition && getBillingConditionPresentation(condition, t, i18n.language)
+  let matchDescription = description ? description.text : t('Tier conditions')
   if (node.kind === 'tier') {
     matchDescription = props.fallback
       ? t('No preceding rule matched')
@@ -430,6 +430,19 @@ function PricingRuleCard(
                   </Button>
                 )}
               </div>
+              {description &&
+                description.certainty === 'never' &&
+                node.condition.kind === 'all' &&
+                node.condition.children.every(
+                  (child) =>
+                    child.kind === 'comparison' && child.probe === 'hour'
+                ) && (
+                  <p className='text-muted-foreground text-xs'>
+                    {t(
+                      'To match either of two time ranges, combine the ranges with OR.'
+                    )}
+                  </p>
+                )}
               {period && !advancedConditions ? (
                 <PeakPeriodFields
                   period={period}
