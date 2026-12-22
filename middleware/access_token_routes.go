@@ -241,6 +241,7 @@ var accessTokenRouteRules = map[string]accessTokenRouteRule{
 	"POST /api/user/topup/alipay-manual/complete":      accessTokenSessionRule,
 	"POST /api/user/topup/alipay-manual/inspect":       accessTokenSessionRule,
 	"GET /api/user/search":                             accessTokenScopeRule("user:read"),
+	"GET /api/user/usage":                              accessTokenScopeRule("user:read"),
 	"GET /api/user/quota-transfers":                    accessTokenScopeRule("user:read"),
 	"GET /api/user/:id/oauth/bindings":                 accessTokenScopeRule("user:read"),
 	"DELETE /api/user/:id/oauth/bindings/:provider_id": accessTokenScopeRule("user:write"),

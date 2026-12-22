@@ -252,26 +252,12 @@ func buildRankingsSnapshot(config rankingPeriodConfig, now time.Time, siteID int
 	}, nil
 }
 
-// Ranking periods use Beijing calendar boundaries regardless of the server timezone.
-var rankingLocation = time.FixedZone("Asia/Shanghai", 8*60*60)
-
 func rankingTimeRange(config rankingPeriodConfig, now time.Time) (int64, int64) {
-	local := now.In(rankingLocation)
-	year, month, day := local.Date()
-	start := time.Date(year, month, day, 0, 0, 0, 0, rankingLocation)
-	switch config.id {
-	case "week":
-		start = start.AddDate(0, 0, -(int(start.Weekday())+6)%7)
-	case "month":
-		start = time.Date(year, month, 1, 0, 0, 0, 0, rankingLocation)
-	case "year":
-		start = time.Date(year, time.January, 1, 0, 0, 0, 0, rankingLocation)
-	}
-	return start.Unix(), now.Unix()
+	return beijingPeriodStart(config.id, now).Unix(), now.Unix()
 }
 
 func previousRankingTimeRange(config rankingPeriodConfig, currentStart, currentEnd int64) (int64, int64) {
-	start := time.Unix(currentStart, 0).In(rankingLocation)
+	start := time.Unix(currentStart, 0).In(beijingLocation)
 	var previous time.Time
 	switch config.id {
 	case "today":
@@ -292,9 +278,9 @@ func previousRankingTimeRange(config rankingPeriodConfig, currentStart, currentE
 
 // Even caches for longer periods contain a calendar-day detail and cannot cross midnight.
 func rankingCacheExpiry(now time.Time, ttl time.Duration) time.Time {
-	local := now.In(rankingLocation)
+	local := now.In(beijingLocation)
 	year, month, day := local.Date()
-	midnight := time.Date(year, month, day+1, 0, 0, 0, 0, rankingLocation)
+	midnight := time.Date(year, month, day+1, 0, 0, 0, 0, beijingLocation)
 	expiry := now.Add(ttl)
 	if midnight.Before(expiry) {
 		return midnight
@@ -633,7 +619,7 @@ func rankingBucketTs(bucket int64) string {
 }
 
 func rankingBucketLabel(bucket int64, config rankingPeriodConfig) string {
-	return time.Unix(bucket, 0).In(rankingLocation).Format(config.labelLayout)
+	return time.Unix(bucket, 0).In(beijingLocation).Format(config.labelLayout)
 }
 
 func rankingRankMap(totals []model.RankingQuotaTotal) map[string]int {

@@ -24,9 +24,12 @@ import { formatQuotaWithCurrency, getCurrencyDisplay } from '@/lib/currency'
 import { cn } from '@/lib/utils'
 import { useSystemConfigStore } from '@/stores/system-config-store'
 
+import type { UserPeriodUsage } from '../types'
+
 type UserQuotaCellProps = {
   remaining: number
   used: number
+  usage?: UserPeriodUsage | 'loading' | 'error'
 }
 
 export function UserQuotaCell(props: UserQuotaCellProps) {
@@ -35,26 +38,45 @@ export function UserQuotaCell(props: UserQuotaCellProps) {
 
   const { meta: currency } = getCurrencyDisplay()
   const quotaUnit = currency.kind === 'tokens' ? t('Tokens') : currency.symbol
-  const hasQuota = props.remaining !== 0 || props.used !== 0
-  const formattedRemaining = formatQuotaWithCurrency(props.remaining, {
-    showSymbol: false,
-  })
-  const formattedUsed = formatQuotaWithCurrency(props.used, {
-    showSymbol: false,
-  })
+  const { usage } = props
+  const hasQuota = props.remaining !== 0 || props.used !== 0 || !!usage
+  const format = (quota: number) =>
+    formatQuotaWithCurrency(quota, { showSymbol: false })
+  const formattedRemaining = format(props.remaining)
+  const formattedUsed = format(props.used)
+  const usageLabel = usage ? t('Net spend') : t('Used amount')
+  const details = [
+    { label: t('Available Balance'), value: formattedRemaining },
+    { label: t('Total Used'), value: formattedUsed },
+  ]
+  let usageValue = formattedUsed
+  if (usage === 'loading') {
+    usageValue = t('Loading...')
+  } else if (usage === 'error') {
+    usageValue = t('Not available')
+  } else if (usage) {
+    usageValue = format(usage.net_quota)
+    details.push(
+      { label: t('Usage charges'), value: format(usage.consumed_quota) },
+      { label: t('Refund'), value: format(usage.refunded_quota) },
+      { label: usageLabel, value: usageValue }
+    )
+  }
 
   return (
     <QuotaDetailsPopover
       title={`${t('Quota')} (${quotaUnit})`}
       triggerLabel={
         hasQuota
-          ? `${t('Available Balance')} ${formattedRemaining}; ${t('Used amount')} ${formattedUsed}`
+          ? `${t('Available Balance')} ${formattedRemaining}; ${usageLabel} ${usageValue}`
           : t('No Quota')
       }
-      details={[
-        { label: t('Available Balance'), value: formattedRemaining },
-        { label: t('Total Used'), value: formattedUsed },
-      ]}
+      details={details}
+      description={
+        usage
+          ? t('Based on retained logs. Refunds count when posted (UTC+8).')
+          : undefined
+      }
     >
       {hasQuota ? (
         <span className='grid min-w-0 grid-cols-1 gap-y-1 text-sm tabular-nums'>
@@ -70,8 +92,8 @@ export function UserQuotaCell(props: UserQuotaCellProps) {
             data-table-text='secondary'
             className='text-muted-foreground flex items-baseline gap-1 text-xs font-normal'
           >
-            <span>{t('Used amount')}</span>
-            <span>{formattedUsed}</span>
+            <span>{usageLabel}</span>
+            <span>{usageValue}</span>
           </span>
         </span>
       ) : (

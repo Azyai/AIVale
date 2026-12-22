@@ -73,6 +73,27 @@ export type User = z.infer<typeof userSchema>
 
 export const userListSchema = z.array(userSchema)
 
+export const usagePeriodSchema = z.enum(['week', 'month', 'quarter'])
+export type UsagePeriod = z.infer<typeof usagePeriodSchema>
+
+const userPeriodUsageSchema = z.object({
+  consumed_quota: z.int().nonnegative(),
+  refunded_quota: z.int().nonnegative(),
+  net_quota: z.int(),
+})
+export type UserPeriodUsage = z.infer<typeof userPeriodUsageSchema>
+
+export const managedUsageSchema = z.object({
+  period: usagePeriodSchema,
+  start_date: z.iso.date(),
+  end_date: z.iso.date(),
+  as_of_date: z.iso.date(),
+  current: z.boolean(),
+  logging_enabled: z.boolean(),
+  users: z.record(z.string(), userPeriodUsageSchema),
+})
+export type ManagedUsage = z.infer<typeof managedUsageSchema>
+
 // ============================================================================
 // API Request/Response Types
 // ============================================================================

@@ -256,9 +256,9 @@ func regionSeriesBuckets(startTime int64, endTime int64, bucketSize int64, provi
 }
 
 func calendarRegionRanges(now time.Time) (todayStart int64, monthStart int64, yearStart int64) {
-	now = now.In(rankingLocation)
+	now = now.In(beijingLocation)
 	year, month, day := now.Date()
-	location := rankingLocation
+	location := beijingLocation
 	todayStart = time.Date(year, month, day, 0, 0, 0, 0, location).Unix()
 	monthStart = time.Date(year, month, 1, 0, 0, 0, 0, location).Unix()
 	yearStart = time.Date(year, time.January, 1, 0, 0, 0, 0, location).Unix()

@@ -17,7 +17,8 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { Calendar as CalendarIcon } from 'lucide-react'
-import { enUS, fr, ja, ru, vi, zhCN } from 'react-day-picker/locale'
+import { useState } from 'react'
+import { enUS, fr, ja, ru, vi, zhCN, zhTW } from 'react-day-picker/locale'
 import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/components/ui/button'
@@ -27,11 +28,15 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '@/components/ui/popover'
+import { toIntlLocale } from '@/i18n/languages'
 import dayjs from '@/lib/dayjs'
+import { cn } from '@/lib/utils'
 
 const calendarLocales = {
   en: enUS,
   zh: zhCN,
+  'zh-CN': zhCN,
+  'zh-TW': zhTW,
   fr,
   ru,
   ja,
@@ -42,30 +47,45 @@ type DatePickerProps = {
   selected: Date | undefined
   onSelect: (date: Date | undefined) => void
   placeholder?: string
+  triggerLabel?: string
+  minDate?: Date
+  maxDate?: Date
+  weekStartsOn?: 0 | 1
+  className?: string
 }
 
 export function DatePicker({
   selected,
   onSelect,
   placeholder,
+  triggerLabel,
+  minDate,
+  maxDate,
+  weekStartsOn,
+  className,
 }: DatePickerProps) {
+  const [open, setOpen] = useState(false)
   const { t, i18n } = useTranslation()
   const placeholderText = placeholder ?? t('Pick a date')
+  const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
   const calendarLocale =
-    calendarLocales[i18n.language as keyof typeof calendarLocales] ?? enUS
+    calendarLocales[locale as keyof typeof calendarLocales] ?? enUS
   return (
-    <Popover>
+    <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
         render={
           <Button
             variant='outline'
             data-empty={!selected}
-            className='data-[empty=true]:text-muted-foreground w-[240px] justify-start text-start font-normal'
+            className={cn(
+              'data-[empty=true]:text-muted-foreground w-[240px] justify-start text-start font-normal',
+              className
+            )}
           />
         }
       >
         {selected ? (
-          dayjs(selected).format('YYYY-MM-DD')
+          (triggerLabel ?? dayjs(selected).format('YYYY-MM-DD'))
         ) : (
           <span>{placeholderText}</span>
         )}
@@ -75,11 +95,19 @@ export function DatePicker({
         <Calendar
           mode='single'
           captionLayout='dropdown'
+          defaultMonth={selected}
+          weekStartsOn={weekStartsOn}
+          startMonth={minDate}
+          endMonth={maxDate}
           selected={selected}
-          onSelect={onSelect}
+          onSelect={(date) => {
+            onSelect(date)
+            setOpen(false)
+          }}
           locale={calendarLocale}
           disabled={(date: Date) =>
-            date > new Date() || date < new Date('1900-01-01')
+            date > (maxDate ?? new Date()) ||
+            date < (minDate ?? new Date(1900, 0, 1))
           }
         />
       </PopoverContent>

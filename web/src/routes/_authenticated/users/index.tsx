@@ -20,6 +20,7 @@ import { createFileRoute, redirect } from '@tanstack/react-router'
 import z from 'zod'
 
 import { Users } from '@/features/users'
+import { usagePeriodSchema } from '@/features/users/types'
 import { ROLE } from '@/lib/roles'
 import { useAuthStore } from '@/stores/auth-store'
 
@@ -36,6 +37,8 @@ const usersSearchSchema = z.object({
     .optional()
     .catch([]),
   group: z.array(z.string()).optional().catch([]),
+  usage: usagePeriodSchema.optional().catch(undefined),
+  usageDate: z.iso.date().optional().catch(undefined),
 })
 
 export const Route = createFileRoute('/_authenticated/users/')({

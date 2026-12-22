@@ -195,6 +195,7 @@ func SetApiRouter(router *gin.Engine) {
 			adminRoute.Use(middleware.AccountManagementAuth())
 			{
 				adminRoute.GET("/", controller.GetAllUsers)
+				adminRoute.GET("/usage", middleware.DisableCache(), controller.GetManagedUserUsage)
 				adminRoute.GET("/quota-transfers", controller.GetQuotaTransfers)
 				adminRoute.GET("/topup", middleware.RootAuth(), controller.GetAllTopUps)
 				adminRoute.POST("/topup/complete", middleware.RootAuth(), controller.AdminCompleteTopUp)

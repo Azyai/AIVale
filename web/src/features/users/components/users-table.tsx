@@ -16,7 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { useQuery } from '@tanstack/react-query'
+import { skipToken, useQuery } from '@tanstack/react-query'
 import { getRouteApi } from '@tanstack/react-router'
 import type { OnChangeFn, SortingState } from '@tanstack/react-table'
 import { useMemo, useState } from 'react'
@@ -35,17 +35,19 @@ import {
   createServerError,
   requireServerSuccess,
 } from '@/lib/server-error-message'
+import { documentSiteId } from '@/lib/site-identity'
 import { useAuthStore } from '@/stores/auth-store'
 
-import { getGroups, getUsers, searchUsers } from '../api'
+import { getGroups, getManagedUserUsage, getUsers, searchUsers } from '../api'
 import {
   USER_STATUS,
   getUserStatusOptions,
   getUserRoleOptions,
   isUserDeleted,
 } from '../constants'
-import type { User, UserSortBy } from '../types'
+import type { UsagePeriod, User, UserSortBy } from '../types'
 import { DataTableBulkActions } from './data-table-bulk-actions'
+import { UserUsageFilter } from './user-usage-filter'
 import { useUsersColumns } from './users-columns'
 import { useUsers } from './users-provider'
 
@@ -67,7 +69,9 @@ function isDisabledUserRow(user: User) {
 export function UsersTable() {
   const { t } = useTranslation()
   const operator = useAuthStore((state) => state.auth.user)
-  const columns = useUsersColumns()
+  const siteId = documentSiteId()
+  const search = route.useSearch()
+  const navigate = route.useNavigate()
   const { refreshTrigger } = useUsers()
   const isMobile = useMediaQuery('(max-width: 640px)')
   const [sorting, setSorting] = useState<SortingState>([])
@@ -81,8 +85,8 @@ export function UsersTable() {
     onPaginationChange,
     ensurePageInRange,
   } = useTableUrlState({
-    search: route.useSearch(),
-    navigate: route.useNavigate(),
+    search,
+    navigate,
     pagination: { defaultPage: 1, defaultPageSize: isMobile ? 10 : 20 },
     globalFilter: { enabled: true, key: 'filter' },
     columnFilters: [
@@ -134,10 +138,12 @@ export function UsersTable() {
   }
 
   // Fetch data with React Query
-  const { data, isLoading, isFetching } = useQuery({
+  const { data, isLoading, isFetching, isPlaceholderData } = useQuery({
     queryKey: [
       'users',
       operator?.id,
+      operator?.role,
+      siteId,
       pagination.pageIndex + 1,
       pagination.pageSize,
       globalFilter,
@@ -183,10 +189,46 @@ export function UsersTable() {
       }
     },
     placeholderData: (previousData, previousQuery) =>
-      previousQuery?.queryKey[1] === operator?.id ? previousData : undefined,
+      previousQuery?.queryKey[1] === operator?.id &&
+      previousQuery?.queryKey[2] === operator?.role &&
+      previousQuery?.queryKey[3] === siteId
+        ? previousData
+        : undefined,
   })
 
   const users = data?.items || []
+  const { usage: period, usageDate } = search
+  const userIds = users.map((user) => user.id)
+  const usage = useQuery({
+    queryKey: [
+      'users',
+      operator?.id,
+      operator?.role,
+      siteId,
+      'usage',
+      period,
+      usageDate,
+      userIds,
+      refreshTrigger,
+    ],
+    queryFn:
+      period && operator && userIds.length > 0 && !isPlaceholderData
+        ? ({ signal }) =>
+            getManagedUserUsage(period, usageDate, userIds, signal)
+        : skipToken,
+    retry: false,
+    gcTime: 0,
+  })
+  const summary = usage.isError || isPlaceholderData ? undefined : usage.data
+  const usageFallback = usage.isError ? 'error' : 'loading'
+  const columns = useUsersColumns(
+    period ? (summary?.users ?? usageFallback) : undefined
+  )
+  function setUsagePeriod(usage?: UsagePeriod, date?: string) {
+    void navigate({
+      search: (prev) => ({ ...prev, usage, usageDate: date }),
+    })
+  }
 
   const { table } = useDataTable({
     data: users,
@@ -235,6 +277,18 @@ export function UsersTable() {
       toolbarProps={{
         searchPlaceholder: t('Filter by username, name or email...'),
         searchDebounceMs: 500,
+        leftActions: (
+          <UserUsageFilter
+            period={period}
+            date={usageDate}
+            data={summary}
+            failed={usage.isError}
+            onRetry={() => void usage.refetch()}
+            onChange={setUsagePeriod}
+          />
+        ),
+        hasAdditionalFilters: !!period,
+        onReset: () => void navigate({ search: { pageSize: search.pageSize } }),
         filters: [
           {
             columnId: 'status',

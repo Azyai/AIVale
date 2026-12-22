@@ -23,16 +23,18 @@ import { api } from '@/lib/api'
 import type { CustomOAuthBinding } from '@/lib/oauth'
 import { requireServerSuccess } from '@/lib/server-error-message'
 
-import type {
-  User,
-  GetUsersParams,
-  GetUsersResponse,
-  SearchUsersParams,
-  UserFormData,
-  ManageUserAction,
-  ManageUserQuotaPayload,
-  QuotaTransferReceipt,
-  ApiResponse,
+import {
+  managedUsageSchema,
+  type UsagePeriod,
+  type User,
+  type GetUsersParams,
+  type GetUsersResponse,
+  type SearchUsersParams,
+  type UserFormData,
+  type ManageUserAction,
+  type ManageUserQuotaPayload,
+  type QuotaTransferReceipt,
+  type ApiResponse,
 } from './types'
 
 // A step-up proof is single-use, so the request carrying it must never be
@@ -65,6 +67,30 @@ export async function getUsers(
     },
   })
   return res.data
+}
+
+export async function getManagedUserUsage(
+  period: UsagePeriod,
+  date: string | undefined,
+  userIds: number[],
+  signal: AbortSignal
+) {
+  const res = await api.get('/api/user/usage', {
+    params: { period, date, user_ids: userIds.join(',') },
+    signal,
+  })
+  const data = managedUsageSchema.parse(requireServerSuccess(res.data).data)
+  // Never fill missing accounts with zero or render a stale period.
+  const anchor = date ?? data.as_of_date
+  if (
+    data.period !== period ||
+    anchor < data.start_date ||
+    anchor > data.end_date ||
+    userIds.some((id) => !data.users[id])
+  ) {
+    throw new Error('Incomplete usage summary')
+  }
+  return data
 }
 
 /**
