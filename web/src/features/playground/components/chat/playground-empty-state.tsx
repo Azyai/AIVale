@@ -16,7 +16,9 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { Link } from '@tanstack/react-router'
 import {
+  PanelsTopLeft,
   BarChartIcon,
   CodeSquareIcon,
   GraduationCapIcon,
@@ -26,6 +28,7 @@ import {
 import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/components/ui/button'
+import { useIsSidebarModuleVisible } from '@/hooks/use-sidebar-config'
 
 type PlaygroundEmptyStateProps = {
   onSelectPrompt: (prompt: string) => void
@@ -42,6 +45,7 @@ export function PlaygroundEmptyState({
   onSelectPrompt,
 }: PlaygroundEmptyStateProps) {
   const { t } = useTranslation()
+  const canvasVisible = useIsSidebarModuleVisible('/canvas')
 
   return (
     <div className='flex min-h-[min(520px,calc(100svh-18rem))] items-center justify-center px-1 py-8 md:py-12'>
@@ -78,6 +82,15 @@ export function PlaygroundEmptyState({
             )
           })}
         </div>
+        {canvasVisible && (
+          <div className='text-muted-foreground flex flex-wrap items-center justify-center gap-2 text-sm'>
+            {t('Create images, videos and editable 3D scenes')}
+            <Button variant='outline' size='sm' render={<Link to='/canvas' />}>
+              <PanelsTopLeft />
+              {t('Infinite canvas')}
+            </Button>
+          </div>
+        )}
       </div>
     </div>
   )

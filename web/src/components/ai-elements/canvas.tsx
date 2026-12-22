@@ -24,20 +24,25 @@ import { Controls } from './controls'
 
 type CanvasProps = ReactFlowProps & {
   children?: ReactNode
+  showControls?: boolean
 }
 
-export const Canvas = ({ children, ...props }: CanvasProps) => (
+export const Canvas = ({
+  children,
+  showControls = true,
+  ...props
+}: CanvasProps) => (
   <ReactFlow
     deleteKeyCode={['Backspace', 'Delete']}
     fitView
     panOnDrag={false}
     panOnScroll
-    selectionOnDrag={true}
+    selectionOnDrag
     zoomOnDoubleClick={false}
     {...props}
   >
     <Background bgColor='var(--sidebar)' />
-    <Controls />
+    {showControls && <Controls />}
     {children}
   </ReactFlow>
 )

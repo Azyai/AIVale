@@ -30,6 +30,7 @@ const PUBLIC_SITE_TITLE_KEYS: Readonly<Record<string, string>> = {
   '/compute-center': 'Compute Center',
   '/compute-market': 'Compute market',
   '/dataset-center': 'Dataset Center',
+  '/canvas': 'Infinite canvas',
   '/products/model-library/catalog': 'Model catalog',
   '/products/model-library/guide': 'Model selection guide',
   '/knowledge-base': 'Knowledge Base',

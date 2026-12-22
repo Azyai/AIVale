@@ -405,6 +405,8 @@ func migrateDB() error {
 		&Site{},
 		&SiteAudit{},
 		&SiteBrandAsset{},
+		&CanvasDocument{},
+		&CanvasAsset{},
 		&Team{},
 		&TeamMember{},
 		&AgentWorkspace{},

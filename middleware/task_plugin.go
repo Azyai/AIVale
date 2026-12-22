@@ -514,6 +514,18 @@ func PrepareTaskPluginEndpoint() gin.HandlerFunc {
 		pinnedValue, exists := c.Get(pluginruntime.ContextKeyPinnedEndpoint)
 		pinned, ok := pinnedValue.(pluginruntime.PinnedEndpoint)
 		if !exists {
+			// The legacy fallback has no decoder for canvas task references.
+			// Never silently charge for a generation that drops its input.
+			if IsPersonalTokenRelay(c) && c.FullPath() == "/pg/videos" && c.ContentType() == gin.MIMEJSON {
+				var request map[string]any
+				if err := common.UnmarshalBodyReusable(c, &request); err != nil {
+					abortWithOpenAiMessage(c, http.StatusBadRequest, "Invalid video request")
+					return
+				}
+				if !resolvePersonalVideoReferences(c, pinned, request) {
+					return
+				}
+			}
 			c.Next()
 			return
 		}
@@ -588,6 +600,16 @@ func PrepareTaskPluginEndpoint() gin.HandlerFunc {
 		stream := false
 		if body, bodyOK := requestContext.Body.(map[string]any); bodyOK && body["kind"] == string(pluginruntime.BodyJSON) {
 			requestBody, _ := body["value"].(map[string]any)
+			if IsPersonalTokenRelay(c) && pinned.Protocol == "openai_video" {
+				if !resolvePersonalVideoReferences(c, pinned, requestBody) {
+					return
+				}
+				if c.GetBool(PersonalVideoReferenceKey) {
+					// Both candidate and selected decoders must see the resolved
+					// request, including plugins opting into ordered JSON.
+					requestContext.BodyText = nil
+				}
+			}
 			if streamValue, present := requestBody["stream"]; present {
 				stream, ok = streamValue.(bool)
 				if !ok {

@@ -42,6 +42,7 @@ import { Route as AgentPlatformPersonalRouteImport } from './routes/agent-platfo
 import { Route as AgentPlatformSettingsRouteImport } from './routes/agent-platform/settings'
 import { Route as AgentPlatformWorkspacesRouteImport } from './routes/agent-platform/workspaces'
 import { Route as BusinessIndexRouteImport } from './routes/business/index'
+import { Route as CanvasIndexRouteImport } from './routes/canvas/index'
 import { Route as ComputeCenterIndexRouteImport } from './routes/compute-center/index'
 import { Route as ComputeMarketIndexRouteImport } from './routes/compute-market/index'
 import { Route as DatasetCenterIndexRouteImport } from './routes/dataset-center/index'
@@ -285,6 +286,11 @@ const AgentPlatformWorkspacesRoute = AgentPlatformWorkspacesRouteImport.update({
 const BusinessIndexRoute = BusinessIndexRouteImport.update({
   id: '/business/',
   path: '/business/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CanvasIndexRoute = CanvasIndexRouteImport.update({
+  id: '/canvas/',
+  path: '/canvas/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ComputeCenterIndexRoute = ComputeCenterIndexRouteImport.update({
@@ -773,6 +779,7 @@ export interface FileRoutesByFullPath {
   '/agent-demo/': typeof AgentDemoIndexRoute
   '/agent-platform/': typeof AgentPlatformIndexRoute
   '/business/': typeof BusinessIndexRoute
+  '/canvas/': typeof CanvasIndexRoute
   '/compute-center/': typeof ComputeCenterIndexRoute
   '/compute-market/': typeof ComputeMarketIndexRoute
   '/dataset-center/': typeof DatasetCenterIndexRoute
@@ -882,6 +889,7 @@ export interface FileRoutesByTo {
   '/agent-demo': typeof AgentDemoIndexRoute
   '/agent-platform': typeof AgentPlatformIndexRoute
   '/business': typeof BusinessIndexRoute
+  '/canvas': typeof CanvasIndexRoute
   '/compute-center': typeof ComputeCenterIndexRoute
   '/compute-market': typeof ComputeMarketIndexRoute
   '/dataset-center': typeof DatasetCenterIndexRoute
@@ -996,6 +1004,7 @@ export interface FileRoutesById {
   '/agent-demo/': typeof AgentDemoIndexRoute
   '/agent-platform/': typeof AgentPlatformIndexRoute
   '/business/': typeof BusinessIndexRoute
+  '/canvas/': typeof CanvasIndexRoute
   '/compute-center/': typeof ComputeCenterIndexRoute
   '/compute-market/': typeof ComputeMarketIndexRoute
   '/dataset-center/': typeof DatasetCenterIndexRoute
@@ -1110,6 +1119,7 @@ export interface FileRouteTypes {
     | '/agent-demo/'
     | '/agent-platform/'
     | '/business/'
+    | '/canvas/'
     | '/compute-center/'
     | '/compute-market/'
     | '/dataset-center/'
@@ -1219,6 +1229,7 @@ export interface FileRouteTypes {
     | '/agent-demo'
     | '/agent-platform'
     | '/business'
+    | '/canvas'
     | '/compute-center'
     | '/compute-market'
     | '/dataset-center'
@@ -1332,6 +1343,7 @@ export interface FileRouteTypes {
     | '/agent-demo/'
     | '/agent-platform/'
     | '/business/'
+    | '/canvas/'
     | '/compute-center/'
     | '/compute-market/'
     | '/dataset-center/'
@@ -1428,6 +1440,7 @@ export interface RootRouteChildren {
   AboutIndexRoute: typeof AboutIndexRoute
   AgentDemoIndexRoute: typeof AgentDemoIndexRoute
   BusinessIndexRoute: typeof BusinessIndexRoute
+  CanvasIndexRoute: typeof CanvasIndexRoute
   ComputeCenterIndexRoute: typeof ComputeCenterIndexRoute
   ComputeMarketIndexRoute: typeof ComputeMarketIndexRoute
   DatasetCenterIndexRoute: typeof DatasetCenterIndexRoute
@@ -1677,6 +1690,13 @@ declare module '@tanstack/react-router' {
       path: '/business'
       fullPath: '/business/'
       preLoaderRoute: typeof BusinessIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/canvas/': {
+      id: '/canvas/'
+      path: '/canvas'
+      fullPath: '/canvas/'
+      preLoaderRoute: typeof CanvasIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/compute-center/': {
@@ -2498,6 +2518,7 @@ const rootRouteChildren: RootRouteChildren = {
   AboutIndexRoute: AboutIndexRoute,
   AgentDemoIndexRoute: AgentDemoIndexRoute,
   BusinessIndexRoute: BusinessIndexRoute,
+  CanvasIndexRoute: CanvasIndexRoute,
   ComputeCenterIndexRoute: ComputeCenterIndexRoute,
   ComputeMarketIndexRoute: ComputeMarketIndexRoute,
   DatasetCenterIndexRoute: DatasetCenterIndexRoute,

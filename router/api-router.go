@@ -31,6 +31,11 @@ func SetApiRouter(router *gin.Engine) {
 	apiRouter.Use(middleware.AccessTokenAudit())
 	apiRouter.Use(middleware.BodyStorageCleanup()) // 清理请求体存储
 	apiRouter.Use(middleware.GlobalAPIRateLimit())
+	canvas := apiRouter.Group("/canvas", middleware.DisableCache(), middleware.UserAuth(), middleware.RequireSiteSession())
+	canvas.GET("", controller.GetCanvas)
+	canvas.PUT("", controller.SaveCanvas)
+	canvas.POST("/assets", controller.UploadCanvasAsset)
+	canvas.GET("/assets/:id", controller.GetCanvasAsset)
 	sites := apiRouter.Group("/sites", middleware.DisableCache(), middleware.RequireMainSite(), middleware.RootAuth(), middleware.RequireSiteSession())
 	sites.GET("", controller.GetSites)
 	sites.POST("", middleware.CriticalRateLimit(), controller.CreateSite)
@@ -63,12 +68,12 @@ func SetApiRouter(router *gin.Engine) {
 		// Must be registered before the UserAuth-guarded /subscription group.
 		apiRouter.GET("/subscription/plans/public", controller.GetPublicSubscriptionPlans)
 		apiRouter.GET("/pricing", middleware.HeaderNavModuleAuth("pricing"), controller.GetPricing)
+		apiRouter.GET("/pricing/categories", middleware.HeaderNavModuleAuth("pricing"), controller.GetPricingCategories)
 		perfMetricsRoute := apiRouter.Group("/perf-metrics")
 		perfMetricsRoute.Use(middleware.HeaderNavModulePublicOrUserAuth("pricing"))
 		{
 			perfMetricsRoute.GET("/summary", controller.GetPerfMetricsSummary)
 			perfMetricsRoute.GET("", controller.GetPerfMetrics)
-		apiRouter.GET("/pricing/categories", middleware.HeaderNavModuleAuth("pricing"), controller.GetPricingCategories)
 		}
 		apiRouter.GET("/rankings", middleware.HeaderNavModuleAuth("rankings"), controller.GetRankings)
 		apiRouter.GET("/rankings/regions", middleware.HeaderNavModuleAuth("rankings"), controller.GetRankingRegions)

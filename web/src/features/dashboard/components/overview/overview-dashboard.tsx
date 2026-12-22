@@ -29,6 +29,7 @@ import {
   CreditCard,
   FileText,
   KeyRound,
+  PanelsTopLeft,
   ListChecks,
   RadioTower,
   ShieldCheck,
@@ -51,6 +52,7 @@ import { IconBadge, type IconBadgeTone } from '@/components/ui/icon-badge'
 import { fetchTokenKey, getApiKeys } from '@/features/keys/api'
 import type { ApiKey } from '@/features/keys/types'
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard'
+import { useIsSidebarModuleVisible } from '@/hooks/use-sidebar-config'
 import { getUserModels } from '@/lib/api'
 import { handleServerError } from '@/lib/handle-server-error'
 import { MOTION_TRANSITION } from '@/lib/motion'
@@ -85,6 +87,7 @@ const SETUP_GUIDE_CODE_PATTERN = [
 ].join('\n')
 
 type DashboardActionPath =
+  | '/canvas'
   | '/keys'
   | '/wallet'
   | '/playground'
@@ -531,6 +534,7 @@ export function OverviewDashboard() {
     [preferredKey, remainQuota, requestCount, t, usedQuota]
   )
 
+  const canvasVisible = useIsSidebarModuleVisible('/canvas')
   const quickActions = useMemo<QuickAction[]>(
     () => [
       {
@@ -538,6 +542,12 @@ export function OverviewDashboard() {
         description: t('Create a key for your app or service'),
         to: '/keys',
         icon: KeyRound,
+      },
+      {
+        title: t('Infinite canvas'),
+        description: t('Create images, videos and editable 3D scenes'),
+        to: '/canvas',
+        icon: PanelsTopLeft,
       },
       {
         title: t('Channels'),
@@ -563,8 +573,13 @@ export function OverviewDashboard() {
   )
 
   const visibleQuickActions = useMemo(
-    () => quickActions.filter((action) => !action.adminOnly || isPlatformAdmin),
-    [isPlatformAdmin, quickActions]
+    () =>
+      quickActions.filter(
+        (action) =>
+          (action.to !== '/canvas' || canvasVisible) &&
+          (!action.adminOnly || isPlatformAdmin)
+      ),
+    [canvasVisible, isPlatformAdmin, quickActions]
   )
 
   const heroSignals = useMemo<HeroSignal[]>(
@@ -645,6 +660,12 @@ export function OverviewDashboard() {
             onClick={handleSetupGuideToggle}
           >
             {t('Setup guide')}
+          </Button>
+        )}
+        {canvasVisible && setupComplete && !setupGuideExpanded && (
+          <Button size='sm' variant='outline' render={<Link to='/canvas' />}>
+            <PanelsTopLeft data-icon='inline-start' />
+            <span className='max-w-32 truncate'>{t('Infinite canvas')}</span>
           </Button>
         )}
       </SectionPageLayout.Actions>

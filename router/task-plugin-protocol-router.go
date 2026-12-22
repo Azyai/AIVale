@@ -35,19 +35,15 @@ func taskPluginProtocolHandlers(protocol, operation string) ([]gin.HandlerFunc, 
 			},
 		}, nil
 	case "openai_image.generate", "openai_image.edit":
-		return []gin.HandlerFunc{
+		return imageProtocolHandlers(
 			middleware.RouteTag("relay"), middleware.SystemPerformanceCheck(), middleware.TokenAuth(),
-			middleware.ModelRequestRateLimit(), middleware.PinTaskPluginEndpoint(), middleware.PrepareTaskPluginEndpoint(), middleware.Distribute(),
-			func(c *gin.Context) {
-				controller.RelayTaskPluginEndpoint(c, func(c *gin.Context) { controller.Relay(c, types.RelayFormatOpenAIImage) })
-			},
-		}, nil
+			middleware.ModelRequestRateLimit(),
+		), nil
 	case "openai_video.create":
-		return []gin.HandlerFunc{
+		return videoProtocolHandlers(
 			middleware.RouteTag("relay"), middleware.TokenAuth(), middleware.SystemPerformanceCheck(),
-			middleware.PinTaskPluginEndpoint(), middleware.TaskPluginEndpointOnly(middleware.ModelRequestRateLimit()), middleware.PrepareTaskPluginEndpoint(), middleware.Distribute(),
-			func(c *gin.Context) { controller.RelayTaskPluginEndpoint(c, controller.RelayTask) },
-		}, nil
+			middleware.PinTaskPluginEndpoint(), middleware.TaskPluginEndpointOnly(middleware.ModelRequestRateLimit()),
+		), nil
 	case "openai_responses.retrieve":
 		return []gin.HandlerFunc{middleware.RouteTag("relay"), middleware.TokenAuth(), controller.RetrieveTaskPluginResponse}, nil
 	case "openai_video.retrieve":
@@ -57,4 +53,21 @@ func taskPluginProtocolHandlers(protocol, operation string) ([]gin.HandlerFunc, 
 	default:
 		return nil, fmt.Errorf("host protocol registry operation %s.%s has no handler", protocol, operation)
 	}
+}
+
+func videoProtocolHandlers(prefix ...gin.HandlerFunc) []gin.HandlerFunc {
+	return append(prefix,
+		middleware.PrepareTaskPluginEndpoint(), middleware.Distribute(),
+		func(c *gin.Context) { controller.RelayTaskPluginEndpoint(c, controller.RelayTask) },
+	)
+}
+
+// Both the API and the canvas enter here after authentication and rate limiting.
+func imageProtocolHandlers(prefix ...gin.HandlerFunc) []gin.HandlerFunc {
+	return append(prefix,
+		middleware.PinTaskPluginEndpoint(), middleware.PrepareTaskPluginEndpoint(), middleware.Distribute(),
+		func(c *gin.Context) {
+			controller.RelayTaskPluginEndpoint(c, func(c *gin.Context) { controller.Relay(c, types.RelayFormatOpenAIImage) })
+		},
+	)
 }

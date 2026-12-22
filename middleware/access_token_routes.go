@@ -440,8 +440,20 @@ var accessTokenRouteRules = map[string]accessTokenRouteRule{
 	"POST /api/deployments/:id/extend":                  accessTokenScopeRule("deployment:write"),
 	"DELETE /api/deployments/:id":                       accessTokenScopeRule("deployment:write"),
 
+	// Personal canvas documents and media require a dashboard session.
+	"GET /api/canvas":            accessTokenSessionRule,
+	"PUT /api/canvas":            accessTokenSessionRule,
+	"POST /api/canvas/assets":    accessTokenSessionRule,
+	"GET /api/canvas/assets/:id": accessTokenSessionRule,
+
 	// router/relay-router.go
-	"POST /pg/chat/completions": accessTokenSessionRule,
+	"POST /pg/chat/completions":        accessTokenSessionRule,
+	"POST /pg/canvas/chat/completions": accessTokenSessionRule,
+	"POST /pg/images/generations":      accessTokenSessionRule,
+	"POST /pg/images/edits":            accessTokenSessionRule,
+	"POST /pg/videos":                  accessTokenSessionRule,
+	"GET /pg/videos/:task_id":          accessTokenSessionRule,
+	"GET /pg/videos/:task_id/content":  accessTokenSessionRule,
 }
 
 var (

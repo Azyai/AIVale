@@ -1,0 +1,142 @@
+import { useQuery } from '@tanstack/react-query'
+import { CirclePlay, Film, RefreshCw } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+
+import { LoadingState } from '@/components/loading-state'
+import { Button } from '@/components/ui/button'
+import { useAuthStore } from '@/stores/auth-store'
+
+import type { VideoClip } from './document'
+import { downloadImage } from './image-files'
+import { getVideoContent, getVideoStatus } from './video'
+
+export function VideoPlayer({
+  clip,
+  preview = false,
+}: {
+  clip: VideoClip
+  preview?: boolean
+}) {
+  const { t } = useTranslation()
+  const { keyId, taskId: id } = clip
+  const sid = useAuthStore((s) => s.auth.session?.sid)
+  const [requested, setRequested] = useState(preview)
+  const scope = ['canvas-video', sid, keyId, id]
+  const task = useQuery({
+    queryKey: [...scope, 'status'],
+    enabled: !!sid,
+    queryFn: ({ signal }) => getVideoStatus({ keyId, id, signal }),
+    retry: false,
+    refetchInterval: (query) => {
+      const value = query.state.data?.status
+      return !query.state.error &&
+        (value === 'queued' || value === 'in_progress')
+        ? 5000
+        : false
+    },
+    staleTime: Infinity,
+    gcTime: 60_000,
+    meta: { errorToast: false },
+  })
+  const status = task.data?.status
+  // A canvas can hold many large videos. Fetch bytes only on explicit preview.
+  const media = useQuery({
+    queryKey: [...scope, 'media'],
+    enabled: !!sid && requested && status === 'completed',
+    queryFn: ({ signal }) => getVideoContent({ keyId, id, signal }),
+    retry: false,
+    staleTime: Infinity,
+    gcTime: 0,
+    meta: { errorToast: false },
+  })
+  const [url, setUrl] = useState('')
+  useEffect(() => {
+    if (!media.data) return
+    const source = URL.createObjectURL(media.data)
+    setUrl(source)
+    return () => URL.revokeObjectURL(source)
+  }, [media.data])
+
+  let view
+  if (task.isError || media.isError) {
+    view = (
+      <>
+        <span>
+          {t('Video unavailable. Check the original Key or task logs.')}
+        </span>
+        <Button
+          variant='ghost'
+          size='sm'
+          onClick={() => void (task.isError ? task.refetch() : media.refetch())}
+        >
+          <RefreshCw />
+          {t('Retry')}
+        </Button>
+      </>
+    )
+  } else if (status === 'failed') {
+    view = (
+      <span className='line-clamp-3'>
+        {task.data?.error || t('Generation failed')}
+      </span>
+    )
+  } else if (status !== 'completed') {
+    view = (
+      <>
+        <Film className='size-6' />
+        <span>
+          {status === 'queued' ? t('Queued') : t('Processing')}{' '}
+          {task.data?.progress !== undefined ? `${task.data.progress}%` : ''}
+        </span>
+      </>
+    )
+  } else if (!requested) {
+    view = (
+      <Button size='lg' variant='ghost' onClick={() => setRequested(true)}>
+        <CirclePlay className='size-6' />
+        {t('Play video')}
+      </Button>
+    )
+  } else if (!url || !media.data) {
+    view = <LoadingState inline size='sm' />
+  } else {
+    view = (
+      <video
+        aria-label={clip.prompt}
+        controls
+        playsInline
+        preload='metadata'
+        className='h-full max-h-[58dvh] w-full object-contain'
+        src={url}
+      />
+    )
+  }
+  return (
+    <>
+      <div className={preview ? 'ic-video min-h-48' : 'ic-video h-full'}>
+        <div
+          className='nodrag nopan contents'
+          onDoubleClick={(event) => event.stopPropagation()}
+        >
+          {view}
+        </div>
+      </div>
+      {preview && (
+        <div className='mt-3 flex flex-wrap items-center gap-3'>
+          <code className='text-muted-foreground min-w-0 flex-1 text-xs break-all'>
+            {id}
+          </code>
+          <Button
+            disabled={!media.data}
+            onClick={() => {
+              if (media.data) downloadImage(media.data)
+            }}
+          >
+            {t('Download')}
+          </Button>
+        </div>
+      )}
+    </>
+  )
+}

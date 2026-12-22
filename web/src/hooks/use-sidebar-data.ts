@@ -19,6 +19,7 @@ For commercial licensing, please contact support@quantumnous.com
 import {
   Activity,
   Box,
+  Brush,
   ClipboardList,
   FileText,
   FlaskConical,
@@ -62,6 +63,11 @@ export function useSidebarData(): SidebarData {
             title: t('Playground'),
             url: '/playground',
             icon: FlaskConical,
+          },
+          {
+            title: t('Infinite canvas'),
+            url: '/canvas',
+            icon: Brush,
           },
           {
             title: t('Chat'),
