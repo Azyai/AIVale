@@ -368,6 +368,9 @@ func InitResources() error {
 		common.FatalLog("failed to initialize database: " + err.Error())
 		return err
 	}
+	if err = model.InitReviewTokenQuota(); err != nil {
+		return err
+	}
 	if err = authz.Init(model.DB); err != nil {
 		common.FatalLog("failed to initialize authorization: " + err.Error())
 		return err
@@ -408,6 +411,11 @@ func InitResources() error {
 	err = common.InitRedisClient()
 	if err != nil {
 		return err
+	}
+	if common.IsMasterNode {
+		if err := model.RecoverReviewSharedCharges(); err != nil {
+			common.SysError("unable to recover shared account charges; reconcile pending decisions")
+		}
 	}
 
 	perfmetrics.Init()
