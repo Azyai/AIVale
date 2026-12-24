@@ -232,7 +232,7 @@ func ValidateUserToken(key string) (token *Token, err error) {
 			return token, ErrTokenInvalid
 		}
 		if token.ExpiredTime != -1 && token.ExpiredTime < common.GetTimestamp() {
-			if !common.RedisEnabled {
+			if !common.RedisEnabled && !skipLegacyTokenStatusWrite(token.Id) {
 				token.Status = common.TokenStatusExpired
 				err := token.SelectUpdate()
 				if err != nil {
@@ -242,7 +242,7 @@ func ValidateUserToken(key string) (token *Token, err error) {
 			return token, ErrTokenInvalid
 		}
 		if !token.UnlimitedQuota && token.RemainQuota <= 0 {
-			if !common.RedisEnabled {
+			if !common.RedisEnabled && !skipLegacyTokenStatusWrite(token.Id) {
 				token.Status = common.TokenStatusExhausted
 				err := token.SelectUpdate()
 				if err != nil {
@@ -258,6 +258,14 @@ func ValidateUserToken(key string) (token *Token, err error) {
 		return nil, ErrTokenInvalid
 	}
 	return nil, fmt.Errorf("%w: %v", ErrDatabase, err)
+}
+
+// The lazy cache status writer acts on an earlier authentication snapshot.
+// A refund may already have restored this Key. Never overwrite a fresh SQL
+// status if enrollment is present or cannot be confirmed.
+func skipLegacyTokenStatusWrite(id int) bool {
+	enrolled, err := ReviewTokenQuotaTx(DB, id)
+	return err != nil || enrolled
 }
 
 func GetTokenByIds(id int, userId int) (*Token, error) {
@@ -284,10 +292,16 @@ func GetTokenByKey(key string, fromDB bool) (token *Token, err error) {
 	if !fromDB && common.RedisEnabled {
 		// Try Redis first
 		token, err := cacheGetTokenByKey(key)
-		if err == nil {
-			return token, nil
+		if err == nil && token != nil && token.Id > 0 {
+			enrolled, scopeErr := ReviewTokenQuotaTx(DB, token.Id)
+			if scopeErr != nil {
+				return nil, scopeErr
+			}
+			if !enrolled {
+				return token, nil
+			}
 		}
-		// Don't return error - fall through to DB
+		// Ignore a pre-enrollment hash regardless of its remaining TTL.
 	}
 	token = &Token{}
 	// Authentication queries contain a usable credential. Do not allow SQL
@@ -296,6 +310,13 @@ func GetTokenByKey(key string, fromDB bool) (token *Token, err error) {
 		return nil, err
 	}
 	if common.RedisEnabled {
+		enrolled, scopeErr := ReviewTokenQuotaTx(DB, token.Id)
+		if scopeErr != nil {
+			return nil, scopeErr
+		}
+		if enrolled {
+			return token, nil
+		}
 		// 冷缓存时用数据库快照初始化；已存在的哈希只刷新 TTL，
 		// 避免快照覆盖 Redis 中已被原子预扣的余额。初始化失败不影响本次读取。
 		if _, cacheErr := cacheInitToken(*token); cacheErr != nil {
@@ -306,18 +327,51 @@ func GetTokenByKey(key string, fromDB bool) (token *Token, err error) {
 }
 
 func (token *Token) Insert() error {
-	var err error
-	err = DB.Create(token).Error
-	return err
+	if token.UnlimitedQuota && reviewScope != nil && reviewScope.personalAll && token.TeamId == 0 {
+		token.RemainQuota = 0
+	}
+	// Every node, including API replicas, publishes a new personal Key and
+	// its balance authority together. No negative enrollment cache exists.
+	return DB.Transaction(func(tx *gorm.DB) error {
+		if reviewScope != nil {
+			var active ReviewTokenPolicy
+			if err := lockForUpdate(tx).Where("id = ?", 1).Find(&active).Error; err != nil {
+				return err
+			}
+			if active != reviewScope.policy {
+				return errReviewPolicyChanged
+			}
+		}
+		if err := tx.Session(&gorm.Session{Logger: logger.Discard}).Create(token).Error; err != nil {
+			return err
+		}
+		if reviewScope != nil && reviewScope.personalAll && token.UserId > 0 && token.TeamId == 0 {
+			return tx.Create(&ReviewTokenEnrollment{TokenID: token.Id}).Error
+		}
+		return nil
+	})
 }
 
 // Update Make sure your token's fields is completed, because this will update non-zero values
 func (token *Token) Update() (err error) {
+	enrolled, err := ReviewTokenQuotaTx(DB, token.Id)
+	if err != nil {
+		return err
+	}
+	if enrolled {
+		// A full-row update without a confirmed snapshot can undo a hold.
+		return ErrReviewTokenChanged
+	}
+	if reviewScope != nil && reviewScope.personalAll && token.TeamId == 0 {
+		// A team Key may have pending Redis deltas on a different writer.
+		// It must not become a personal Key by changing only its team_id.
+		return errors.New("此团队令牌尚未切换到个人额度记账，请先完成额度核对或新建个人令牌")
+	}
 	// 写库前失效缓存并设置 fence，防止并发读者把过期快照重新写回缓存。
 	if cacheErr := invalidateTokenCacheForMutation(token.Key); cacheErr != nil {
 		common.SysLog("failed to invalidate token cache before update: " + cacheErr.Error())
 	}
-	return DB.Model(token).Select("name", "status", "expired_time", "remain_quota", "unlimited_quota",
+	return legacyTokenWrite(DB.Model(token), token.Id).Select("name", "status", "expired_time", "remain_quota", "unlimited_quota",
 		"model_limits_enabled", "model_limits", "allow_ips", "group", "cross_group_retry", "auto_groups", "team_id").Updates(token).Error
 }
 
@@ -326,7 +380,7 @@ func (token *Token) SelectUpdate() (err error) {
 		common.SysLog("failed to invalidate token cache before status update: " + cacheErr.Error())
 	}
 	// This can update zero values
-	return DB.Model(token).Select("accessed_time", "status").Updates(token).Error
+	return legacyTokenWrite(DB.Model(token), token.Id).Select("accessed_time", "status").Updates(token).Error
 }
 
 func (token *Token) Delete() (err error) {
@@ -357,6 +411,15 @@ func (token *Token) GetModelLimitsMap() map[string]bool {
 }
 
 func DisableModelLimits(tokenId int) error {
+	enrolled, err := ReviewTokenQuotaTx(DB, tokenId)
+	if err != nil {
+		return err
+	}
+	if enrolled {
+		return DB.Model(&Token{}).Where("id = ?", tokenId).Updates(map[string]any{
+			"model_limits_enabled": false, "model_limits": "",
+		}).Error
+	}
 	token, err := GetTokenById(tokenId)
 	if err != nil {
 		return err
@@ -383,6 +446,13 @@ func IncreaseTokenQuota(tokenId int, key string, quota int) (err error) {
 	if quota < 0 {
 		return errors.New("quota 不能为负数！")
 	}
+	enrolled, err := ReviewTokenQuotaTx(DB, tokenId)
+	if err != nil {
+		return err
+	}
+	if enrolled {
+		return adjustReviewTokenQuota(tokenId, quota)
+	}
 	if common.RedisEnabled {
 		gopool.Go(func() {
 			// 守卫式增量：哈希不存在时跳过，由下次读取从数据库水合，
@@ -403,7 +473,7 @@ func increaseTokenQuota(id int, quota int) (err error) {
 	if quota == 0 {
 		return nil
 	}
-	changed := DB.Model(&Token{}).Where("id = ?", id).Updates(
+	changed := legacyTokenWrite(DB.Model(&Token{}), id).Where("id = ?", id).Updates(
 		map[string]any{
 			"remain_quota":  gorm.Expr("remain_quota + ?", quota),
 			"used_quota":    gorm.Expr("used_quota - ?", quota),
@@ -411,10 +481,10 @@ func increaseTokenQuota(id int, quota int) (err error) {
 		},
 	)
 	if changed.Error != nil {
-		return changed.Error
+		return fmt.Errorf("legacy token delta unconfirmed (id=%d, delta=%d): %w", id, quota, changed.Error)
 	}
 	if changed.RowsAffected != 1 {
-		return gorm.ErrRecordNotFound
+		return fmt.Errorf("legacy token delta needs reconciliation (id=%d, delta=%d): %w", id, quota, gorm.ErrRecordNotFound)
 	}
 	return nil
 }
@@ -422,6 +492,13 @@ func increaseTokenQuota(id int, quota int) (err error) {
 func DecreaseTokenQuota(id int, key string, quota int) (err error) {
 	if quota < 0 {
 		return errors.New("quota 不能为负数！")
+	}
+	enrolled, err := ReviewTokenQuotaTx(DB, id)
+	if err != nil {
+		return err
+	}
+	if enrolled {
+		return adjustReviewTokenQuota(id, -quota)
 	}
 	if common.RedisEnabled {
 		gopool.Go(func() {
@@ -441,7 +518,7 @@ func decreaseTokenQuota(id int, quota int) (err error) {
 	if quota == 0 {
 		return nil
 	}
-	changed := DB.Model(&Token{}).Where("id = ?", id).Updates(
+	changed := legacyTokenWrite(DB.Model(&Token{}), id).Where("id = ?", id).Updates(
 		map[string]any{
 			"remain_quota":  gorm.Expr("remain_quota - ?", quota),
 			"used_quota":    gorm.Expr("used_quota + ?", quota),

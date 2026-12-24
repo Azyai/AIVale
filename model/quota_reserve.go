@@ -110,7 +110,7 @@ func persistTokenQuotaDelta(id int, delta int) error {
 		addNewRecord(BatchUpdateTypeTokenQuota, id, delta)
 		return nil
 	}
-	result := DB.Model(&Token{}).Where("id = ?", id).Updates(
+	result := legacyTokenWrite(DB.Model(&Token{}), id).Where("id = ?", id).Updates(
 		map[string]any{
 			"remain_quota":  gorm.Expr("remain_quota + ?", delta),
 			"used_quota":    gorm.Expr("used_quota - ?", delta),
@@ -134,7 +134,7 @@ func reserveUserQuotaDB(id int, quota int) (bool, error) {
 }
 
 func reserveTokenQuotaDB(id int, quota int) (bool, error) {
-	result := DB.Model(&Token{}).
+	result := legacyTokenWrite(DB.Model(&Token{}), id).
 		Where("id = ? AND remain_quota >= ?", id, quota).
 		Updates(map[string]any{
 			"remain_quota":  gorm.Expr("remain_quota - ?", quota),
@@ -168,6 +168,15 @@ func TryReserveTokenQuota(id int, key string, quota int, unlimited bool) (bool, 
 	}
 	if quota == 0 {
 		return true, nil
+	}
+	enrolled, err := ReviewTokenQuotaTx(DB, id)
+	if err != nil {
+		return false, err
+	}
+	if enrolled {
+		// All models sharing this Key must serialize against the very same
+		// row as the guarded wallet + token reservation.
+		return reserveReviewTokenQuota(id, quota, unlimited)
 	}
 	if unlimited {
 		return true, DecreaseTokenQuota(id, key, quota)
