@@ -1,10 +1,11 @@
 package model
 
 import (
+	"context"
 	"fmt"
+	"slices"
 
 	"github.com/QuantumNous/new-api/common"
-	"gorm.io/gorm"
 )
 
 type FlowQuotaData struct {
@@ -22,74 +23,86 @@ type FlowQuotaData struct {
 	Quota       int    `json:"quota" gorm:"column:quota"`
 }
 
-func GetFlowQuotaData(startTime int64, endTime int64, username string, userID int, role int) ([]*FlowQuotaData, error) {
-	switch {
-	case role >= common.RoleRootUser:
-		return getRootFlowQuotaData(startTime, endTime, username)
-	default:
-		return getSelfFlowQuotaData(startTime, endTime, userID)
-	}
-}
-
-func flowQuotaBaseQuery(startTime int64, endTime int64) *gorm.DB {
-	query := DB.Table("quota_data").
-		Where("use_group <> ''").
-		Where("created_at >= ? and created_at <= ?", startTime, endTime)
-	return query
-}
-
-func getSelfFlowQuotaData(startTime int64, endTime int64, userID int) ([]*FlowQuotaData, error) {
+func GetFlowQuotaData(ctx context.Context, startTime, endTime int64, username string, userID, role int) ([]*FlowQuotaData, error) {
 	rows := make([]*FlowQuotaData, 0)
-	err := flowQuotaBaseQuery(startTime, endTime).
-		Select("token_id, use_group, model_name, sum(count) as count, sum(quota) as quota, sum(token_used) as token_used").
-		Where("user_id = ?", userID).
-		Group("token_id, use_group, model_name").
-		Order("quota DESC").
-		Find(&rows).Error
-	if err != nil {
-		return nil, err
+	root := role == common.RoleRootUser
+	if root && username != "" {
+		id, err := dashboardUserID(ctx, username)
+		if err != nil || id <= 0 {
+			return rows, err
+		}
+		userID = id
 	}
-	return rows, fillFlowTokenNames(rows)
-}
-
-func getAdminFlowQuotaData(startTime int64, endTime int64, username string) ([]*FlowQuotaData, error) {
-	rows := make([]*FlowQuotaData, 0)
-	query := flowQuotaBaseQuery(startTime, endTime).
-		Select("user_id, username, use_group, model_name, channel_id, sum(count) as count, sum(quota) as quota, sum(token_used) as token_used")
-	if username != "" {
-		query = query.Where("username = ?", username)
+	query := dashboardLogs(ctx, startTime, endTime)
+	if !root || username != "" {
+		if userID <= 0 {
+			return rows, nil
+		}
+		query = query.Where("logs.user_id = ?", userID)
 	}
-	err := query.
-		Group("user_id, username, use_group, model_name, channel_id").
-		Order("quota DESC").
-		Find(&rows).Error
-	if err != nil {
-		return nil, err
+	columns := "logs.token_id, logs.model_name, logs." + logGroupCol
+	if root {
+		columns = "logs.user_id, logs.channel_id, " + columns
 	}
-	return rows, fillFlowChannelNames(rows)
-}
-
-func getRootFlowQuotaData(startTime int64, endTime int64, username string) ([]*FlowQuotaData, error) {
-	rows := make([]*FlowQuotaData, 0)
-	query := flowQuotaBaseQuery(startTime, endTime).
-		Select("user_id, username, node_name, token_id, use_group, model_name, channel_id, sum(count) as count, sum(quota) as quota, sum(token_used) as token_used")
-	if username != "" {
-		query = query.Where("username = ?", username)
-	}
-	err := query.
-		Group("user_id, username, node_name, token_id, use_group, model_name, channel_id").
-		Order("quota DESC").
-		Find(&rows).Error
-	if err != nil {
-		return nil, err
-	}
-	if err := fillFlowTokenNames(rows); err != nil {
+	err := query.Select(columns + " AS use_group, " + dashboardMetrics).
+		Group(columns).Order("net_quota DESC").
+		MapColumns(map[string]string{"net_quota": "quota"}).Find(&rows).Error
+	if err != nil || len(rows) == 0 {
 		return rows, err
 	}
-	return rows, fillFlowChannelNames(rows)
+	if err := fillFlowTokenNames(ctx, rows); err != nil {
+		return nil, err
+	}
+	if !root {
+		return rows, nil
+	}
+
+	ids := make([]int, len(rows))
+	for i, row := range rows {
+		ids[i] = row.UserID
+	}
+	names, err := dashboardUsernames(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		row.Username = names[row.UserID]
+	}
+	if err := fillFlowNodeNames(ctx, rows, startTime, endTime, userID); err != nil {
+		return nil, err
+	}
+	return rows, fillFlowChannelNames(ctx, rows)
 }
 
-func fillFlowTokenNames(rows []*FlowQuotaData) error {
+// Logs have no node column. Use the old rollup only as a label lookup when
+// a path has one unambiguous node. Never join or add its amounts to log data.
+func fillFlowNodeNames(ctx context.Context, rows []*FlowQuotaData, start, end int64, userID int) error {
+	type path struct {
+		UserID, TokenID, ChannelID int
+		UseGroup, ModelName        string
+	}
+	const dimensions = "user_id, token_id, channel_id, use_group, model_name"
+	var labels []FlowQuotaData
+	query := DB.WithContext(ctx).Table("quota_data").
+		Where("created_at >= ? AND created_at <= ?", start-start%3600, end)
+	if userID > 0 {
+		query = query.Where("user_id = ?", userID)
+	}
+	if err := query.Select(dimensions + ", MIN(node_name) AS node_name").
+		Group(dimensions).Having("MIN(node_name) = MAX(node_name)").Find(&labels).Error; err != nil {
+		return err
+	}
+	nodes := make(map[path]string, len(labels))
+	for _, row := range labels {
+		nodes[path{row.UserID, row.TokenID, row.ChannelID, row.UseGroup, row.ModelName}] = row.NodeName
+	}
+	for _, row := range rows {
+		row.NodeName = nodes[path{row.UserID, row.TokenID, row.ChannelID, row.UseGroup, row.ModelName}]
+	}
+	return nil
+}
+
+func fillFlowTokenNames(ctx context.Context, rows []*FlowQuotaData) error {
 	tokenIDSet := make(map[int]struct{})
 	tokenIDs := make([]int, 0)
 	for _, row := range rows {
@@ -106,16 +119,18 @@ func fillFlowTokenNames(rows []*FlowQuotaData) error {
 		return nil
 	}
 
-	var tokens []struct {
-		Id   int    `gorm:"column:id"`
-		Name string `gorm:"column:name"`
-	}
-	if err := DB.Model(&Token{}).Select("id, name").Where("id IN ?", tokenIDs).Find(&tokens).Error; err != nil {
-		return err
-	}
-	tokenNameByID := make(map[int]string, len(tokens))
-	for _, token := range tokens {
-		tokenNameByID[token.Id] = token.Name
+	tokenNameByID := make(map[int]string, len(tokenIDs))
+	for batch := range slices.Chunk(tokenIDs, 500) {
+		var tokens []struct {
+			Id   int
+			Name string
+		}
+		if err := DB.WithContext(ctx).Model(&Token{}).Select("id, name").Where("id IN ?", batch).Find(&tokens).Error; err != nil {
+			return err
+		}
+		for _, token := range tokens {
+			tokenNameByID[token.Id] = token.Name
+		}
 	}
 	// Deleted tokens are intentionally not resolved here: leave TokenName empty
 	// so the frontend can render a localized "deleted (id)" label instead.
@@ -127,7 +142,7 @@ func fillFlowTokenNames(rows []*FlowQuotaData) error {
 	return nil
 }
 
-func fillFlowChannelNames(rows []*FlowQuotaData) error {
+func fillFlowChannelNames(ctx context.Context, rows []*FlowQuotaData) error {
 	channelIDSet := make(map[int]struct{})
 	channelIDs := make([]int, 0)
 	for _, row := range rows {
@@ -152,15 +167,17 @@ func fillFlowChannelNames(rows []*FlowQuotaData) error {
 			}
 		}
 	} else {
-		var channels []struct {
-			Id   int    `gorm:"column:id"`
-			Name string `gorm:"column:name"`
-		}
-		if err := DB.Table("channels").Select("id, name").Where("id IN ?", channelIDs).Find(&channels).Error; err != nil {
-			return err
-		}
-		for _, channel := range channels {
-			channelNameByID[channel.Id] = channel.Name
+		for batch := range slices.Chunk(channelIDs, 500) {
+			var channels []struct {
+				Id   int
+				Name string
+			}
+			if err := DB.WithContext(ctx).Table("channels").Select("id, name").Where("id IN ?", batch).Find(&channels).Error; err != nil {
+				return err
+			}
+			for _, channel := range channels {
+				channelNameByID[channel.Id] = channel.Name
+			}
 		}
 	}
 	for _, row := range rows {

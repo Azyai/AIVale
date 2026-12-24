@@ -1,7 +1,9 @@
 package model
 
 import (
+	"context"
 	"fmt"
+	"slices"
 	"sync"
 	"time"
 
@@ -138,46 +140,128 @@ func increaseQuotaData(quotaData *QuotaData) {
 	}
 }
 
-func GetQuotaDataByUsername(username string, startTime int64, endTime int64) (quotaData []*QuotaData, err error) {
-	var quotaDatas []*QuotaData
-	// 从quota_data表中查询数据
-	err = DB.Table("quota_data").
-		Select("user_id, username, model_name, created_at, sum(count) as count, sum(quota) as quota, sum(token_used) as token_used").
-		Where("username = ? and created_at >= ? and created_at <= ?", username, startTime, endTime).
-		Group("user_id, username, model_name, created_at").
-		Find(&quotaDatas).Error
-	return quotaDatas, err
+// Apply the time range to individual events before grouping. The dashboard API
+// includes both endpoints, while managed period usage has an exclusive end.
+func dashboardLogs(ctx context.Context, start, end int64) *gorm.DB {
+	return LOG_DB.WithContext(ctx).Table("logs").
+		Where("logs.created_at >= ? AND logs.created_at <= ?", start, end).
+		Where("logs.type IN ?", []int{LogTypeConsume, LogTypeRefund})
 }
 
-func GetQuotaDataByUserId(userId int, startTime int64, endTime int64) (quotaData []*QuotaData, err error) {
-	var quotaDatas []*QuotaData
-	// 从quota_data表中查询数据
-	err = DB.Table("quota_data").
-		Select("user_id, username, model_name, created_at, sum(count) as count, sum(quota) as quota, sum(token_used) as token_used").
-		Where("user_id = ? and created_at >= ? and created_at <= ?", userId, startTime, endTime).
-		Group("user_id, username, model_name, created_at").
-		Find(&quotaDatas).Error
-	return quotaDatas, err
+// Refunds are positive log entries. They reduce spend when posted and never
+// add another request or change the tokens of the original call.
+var dashboardMetrics = fmt.Sprintf(`
+    SUM(CASE WHEN logs.type = %[1]d THEN COALESCE(logs.quota, 0) ELSE -COALESCE(logs.quota, 0) END) AS net_quota,
+    SUM(CASE WHEN logs.type = %[1]d THEN 1 ELSE 0 END) AS count,
+    SUM(CASE WHEN logs.type = %[1]d THEN COALESCE(logs.prompt_tokens, 0) ELSE 0 END) +
+    SUM(CASE WHEN logs.type = %[1]d THEN COALESCE(logs.completion_tokens, 0) ELSE 0 END) AS token_used`, LogTypeConsume)
+
+const dashboardHour = "logs.created_at - (logs.created_at % 3600)"
+
+// DashboardUsage preserves the original chart fields. Quota is the signed
+// net amount, while both components are positive amounts in the same units.
+type DashboardUsage struct {
+	QuotaData
+	ConsumedQuota int `json:"consumed_quota"`
+	RefundedQuota int `json:"refunded_quota"`
 }
 
-func GetQuotaDataGroupByUser(startTime int64, endTime int64) (quotaData []*QuotaData, err error) {
-	var quotaDatas []*QuotaData
-	err = DB.Table("quota_data").
-		Select("username, created_at, sum(count) as count, sum(quota) as quota, sum(token_used) as token_used").
-		Where("created_at >= ? and created_at <= ?", startTime, endTime).
-		Group("username, created_at").
-		Find(&quotaDatas).Error
-	return quotaDatas, err
-}
-
-func GetAllQuotaDates(startTime int64, endTime int64, username string) (quotaData []*QuotaData, err error) {
-	if username != "" {
-		return GetQuotaDataByUsername(username, startTime, endTime)
+func hourlyDashboardUsage(query *gorm.DB, dimensions string) ([]*DashboardUsage, error) {
+	var rows []*DashboardUsage
+	refunds := "SUM(CASE WHEN logs.type = ? THEN COALESCE(logs.quota, 0) ELSE 0 END) AS refunded_quota"
+	err := query.Select(dimensions+", "+dashboardHour+" AS hour_start, "+dashboardMetrics+", "+refunds, LogTypeRefund).
+		Group(dimensions + ", " + dashboardHour).
+		MapColumns(map[string]string{"hour_start": "created_at", "net_quota": "quota"}).
+		Find(&rows).Error
+	if err != nil {
+		return nil, err
 	}
-	var quotaDatas []*QuotaData
-	// 从quota_data表中查询数据
-	// only select model_name, sum(count) as count, sum(quota) as quota, model_name, created_at from quota_data group by model_name, created_at;
-	//err = DB.Table("quota_data").Where("created_at >= ? and created_at <= ?", startTime, endTime).Find(&quotaDatas).Error
-	err = DB.Table("quota_data").Select("model_name, sum(count) as count, sum(quota) as quota, sum(token_used) as token_used, created_at").Where("created_at >= ? and created_at <= ?", startTime, endTime).Group("model_name, created_at").Find(&quotaDatas).Error
-	return quotaDatas, err
+	for _, row := range rows {
+		row.ConsumedQuota = row.Quota + row.RefundedQuota
+	}
+	return rows, nil
+}
+
+// A rename between a charge and its refund must not split the user's totals.
+// The log database may be separate, so resolve account names on the primary.
+func dashboardUsernames(ctx context.Context, ids []int) (map[int]string, error) {
+	names := make(map[int]string)
+	unique := make([]int, 0)
+	for _, id := range ids {
+		if _, ok := names[id]; !ok {
+			names[id] = fmt.Sprintf("user-%d", id)
+			unique = append(unique, id)
+		}
+	}
+	for batch := range slices.Chunk(unique, 500) {
+		var accounts []struct {
+			Id       int
+			Username string
+		}
+		if err := DB.WithContext(ctx).Unscoped().Model(&User{}).Select("id, username").
+			Where("id IN ?", batch).Find(&accounts).Error; err != nil {
+			return nil, err
+		}
+		for _, account := range accounts {
+			if account.Username != "" {
+				names[account.Id] = account.Username
+			}
+		}
+	}
+	return names, nil
+}
+
+func dashboardUserID(ctx context.Context, username string) (int, error) {
+	var id int
+	err := DB.WithContext(ctx).Unscoped().Model(&User{}).Where("username = ?", username).Select("id").Find(&id).Error
+	return id, err
+}
+
+func GetQuotaDataByUserId(ctx context.Context, userId int, startTime, endTime int64) ([]*DashboardUsage, error) {
+	if userId <= 0 {
+		return []*DashboardUsage{}, nil
+	}
+	query := dashboardLogs(ctx, startTime, endTime).Where("logs.user_id = ?", userId)
+	rows, err := hourlyDashboardUsage(query, "logs.user_id, logs.model_name")
+	if err != nil || len(rows) == 0 {
+		return rows, err
+	}
+	names, err := dashboardUsernames(ctx, []int{userId})
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		row.Username = names[userId]
+	}
+	return rows, nil
+}
+
+func GetQuotaDataGroupByUser(ctx context.Context, startTime, endTime int64) ([]*DashboardUsage, error) {
+	rows, err := hourlyDashboardUsage(dashboardLogs(ctx, startTime, endTime), "logs.user_id")
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]int, len(rows))
+	for i, row := range rows {
+		ids[i] = row.UserID
+	}
+	names, err := dashboardUsernames(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		row.Username = names[row.UserID]
+	}
+	return rows, nil
+}
+
+func GetAllQuotaDates(ctx context.Context, startTime, endTime int64, username string) ([]*DashboardUsage, error) {
+	if username != "" {
+		id, err := dashboardUserID(ctx, username)
+		if err != nil {
+			return nil, err
+		}
+		return GetQuotaDataByUserId(ctx, id, startTime, endTime)
+	}
+	return hourlyDashboardUsage(dashboardLogs(ctx, startTime, endTime), "logs.model_name")
 }
