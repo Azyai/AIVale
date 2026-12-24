@@ -55,8 +55,8 @@ export function useModelStatCardsConfig(): StatCardConfig[] {
     },
     {
       key: 'quota',
-      title: t('Total Quota'),
-      description: t('Statistical quota'),
+      title: t('Net spend'),
+      description: `${t('Usage charges')} − ${t('Refund')}`,
       icon: Coins,
       iconTone: 'success',
       getValue: (stat) => stat?.quota ?? 0,

@@ -19,6 +19,7 @@ For commercial licensing, please contact support@quantumnous.com
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { ErrorState } from '@/components/error-state'
 import { IconBadge } from '@/components/ui/icon-badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { getUserQuotaDates } from '@/features/dashboard/api'
@@ -35,13 +36,14 @@ import type {
 import { toIntlLocale } from '@/i18n/languages'
 import { formatCompactNumber, formatNumber, formatQuota } from '@/lib/format'
 import { ROLE } from '@/lib/roles'
+import { requireServerSuccess } from '@/lib/server-error-message'
 import { computeTimeRange } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth-store'
 
 interface LogStatCardsProps {
   filters?: DashboardFilters
-  onDataUpdate?: (data: QuotaDataItem[], loading: boolean) => void
+  onDataUpdate?: (data: QuotaDataItem[] | null, loading: boolean) => void
 }
 
 const MAX_INLINE_STAT_CHARS = 9
@@ -60,17 +62,16 @@ function formatStatNumber(value: number, locale: Intl.LocalesArgument) {
 }
 
 export function LogStatCards(props: LogStatCardsProps) {
-  const { i18n } = useTranslation()
+  const { t, i18n } = useTranslation()
   const statCardsConfig = useModelStatCardsConfig()
   const user = useAuthStore((state) => state.auth.user)
   const isPlatformAdmin = user?.role === ROLE.SUPER_ADMIN
-  const [stats, setStats] = useState<{
-    totalQuota: number
-    totalCount: number
-    totalTokens: number
-  } | null>(null)
+  const [stats, setStats] = useState<ReturnType<
+    typeof calculateDashboardStats
+  > | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(false)
+  const [retry, setRetry] = useState(0)
 
   const [timeRangeMinutes, setTimeRangeMinutes] = useState(0)
 
@@ -98,7 +99,7 @@ export function LogStatCards(props: LogStatCardsProps) {
     )
       .then((res) => {
         if (abortController.signal.aborted) return
-        const data = res?.data || []
+        const data = requireServerSuccess(res).data ?? []
         setStats(calculateDashboardStats(data))
         onDataUpdate?.(data, false)
       })
@@ -106,7 +107,7 @@ export function LogStatCards(props: LogStatCardsProps) {
         if (abortController.signal.aborted) return
         setStats(null)
         setError(true)
-        onDataUpdate?.([], false)
+        onDataUpdate?.(null, false)
       })
       .finally(() => {
         if (!abortController.signal.aborted) {
@@ -117,7 +118,16 @@ export function LogStatCards(props: LogStatCardsProps) {
     return () => {
       abortController.abort()
     }
-  }, [filters, isPlatformAdmin, onDataUpdate])
+  }, [filters, isPlatformAdmin, onDataUpdate, retry])
+
+  if (error) {
+    return (
+      <ErrorState
+        title={t('Unable to load usage')}
+        onRetry={() => setRetry((n) => n + 1)}
+      />
+    )
+  }
 
   const adaptedStats = {
     rpm: stats?.totalCount ?? 0,
@@ -140,7 +150,10 @@ export function LogStatCards(props: LogStatCardsProps) {
       title: config.title,
       value: formatted.displayValue,
       fullValue: formatted.fullValue,
-      desc: config.description,
+      desc:
+        config.key === 'quota' && stats
+          ? `${t('Usage charges')} ${formatQuota(stats.consumedQuota)} · ${t('Refund')} ${formatQuota(stats.refundedQuota)}`
+          : config.description,
       icon: config.icon,
       iconTone: config.iconTone,
     }
@@ -158,17 +171,6 @@ export function LogStatCards(props: LogStatCardsProps) {
                 <Skeleton className='h-5 w-16 sm:h-7 sm:w-20' />
                 <Skeleton className='hidden h-3.5 w-28 md:block' />
               </div>
-            )
-          } else if (error) {
-            valueContent = (
-              <>
-                <div className='text-muted-foreground mt-1 font-mono text-base leading-tight font-bold tracking-tight tabular-nums sm:mt-2 sm:text-2xl sm:leading-normal'>
-                  --
-                </div>
-                <div className='text-muted-foreground/40 mt-1 hidden text-xs md:block'>
-                  {it.desc}
-                </div>
-              </>
             )
           } else {
             valueContent = (
