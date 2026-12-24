@@ -34,7 +34,18 @@ func GetTaskPluginUsage(key string) ([]TaskPluginChannelRef, int64, error) {
 		}
 	}
 	var inFlight int64
-	err := DB.Model(&Task{}).Where("platform = ? AND status NOT IN ?", key, []TaskStatus{TaskStatusSuccess, TaskStatusFailure}).Count(&inFlight).Error
+	// Pending reviews still need the plugin. Settled and released tasks
+	// are financially closed even though delivery was never confirmed.
+	tasks := DB.Model(&Task{}).Where("platform = ? AND status NOT IN ?", key,
+		[]TaskStatus{TaskStatusSuccess, TaskStatusFailure, TaskStatusSettled, TaskStatusReleased})
+	if key == "vstecs-wan3" {
+		// One statement avoids a count gap while a receipt becomes a task.
+		unpublished := DB.Model(&TaskSubmitReview{}).Select("COUNT(*)").
+			Where("plugin_key = ? AND task_row_id = 0 AND status IN ?", key, []string{"reserved", "dispatching", "pending"})
+		err := tasks.Select("COUNT(*) + (?)", unpublished).Scan(&inFlight).Error
+		return refs, inFlight, err
+	}
+	err := tasks.Count(&inFlight).Error
 	return refs, inFlight, err
 }
 

@@ -1014,6 +1014,9 @@ func (user *User) delete(identity *AuthSessionIdentity, operatorIDs ...int) (int
 			}
 		}
 		var err error
+		if err := checkReviewUserDeletionTx(tx, user.Id); err != nil {
+			return err
+		}
 		nextAuthVersion, err = IncrementUserAuthVersionWithTx(tx, user.Id)
 		if err != nil {
 			return err
@@ -1064,6 +1067,9 @@ func (user *User) HardDelete(operatorIDs ...int) (int64, error) {
 			}
 		}
 		var err error
+		if err := checkReviewUserDeletionTx(tx, user.Id); err != nil {
+			return err
+		}
 		deletedAuthVersion, err = IncrementUserAuthVersionWithTx(tx, user.Id)
 		if err != nil {
 			return err
