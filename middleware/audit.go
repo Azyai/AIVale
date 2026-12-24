@@ -96,6 +96,10 @@ var auditRouteActions = map[string]string{
 
 	// 日志
 	"POST /api/system-task/log-cleanup": "log.cleanup_start",
+
+	// Resolution attempts rejected before the controller records a receipt.
+	"POST /api/task/submit-reviews/resolve":        "task.submit_review.resolve",
+	"POST /api/task/submit-reviews/shared/resolve": "task.shared_review.resolve",
 }
 
 // beginAdminAudit 在管理/root 写操作进入 handler 前包装 ResponseWriter，

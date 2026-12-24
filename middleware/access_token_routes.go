@@ -400,6 +400,11 @@ var accessTokenRouteRules = map[string]accessTokenRouteRule{
 	"GET /api/task":                    accessTokenScopeRule("log:read"),
 	"GET /api/task/:task_id/artifacts": accessTokenScopeRule("usage:read"),
 
+	"GET /api/task/submit-reviews":                 accessTokenSessionRule,
+	"POST /api/task/submit-reviews/resolve":        accessTokenSessionRule,
+	"GET /api/task/submit-reviews/shared":          accessTokenSessionRule,
+	"POST /api/task/submit-reviews/shared/resolve": accessTokenSessionRule,
+
 	// router/api-router.go: /api/vendors, /api/models (admin)
 	"POST /api/vendors/operations/preview":  accessTokenScopeRule("model:read"),
 	"POST /api/vendors/operations":          accessTokenScopeRule("model:write"),

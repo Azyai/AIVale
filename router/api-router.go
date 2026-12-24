@@ -456,6 +456,13 @@ func SetApiRouter(router *gin.Engine) {
 			taskRoute.GET("/self", middleware.UserAuth(), controller.GetUserTask)
 			taskRoute.GET("", middleware.AdminAuth(), controller.GetAllTask)
 			taskRoute.GET("/:task_id/artifacts", middleware.UserAuth(), controller.GetDashboardTaskArtifacts)
+
+			reviews := taskRoute.Group("/submit-reviews", middleware.DisableCache(), middleware.RequireMainSite(),
+				middleware.RootAuth(), middleware.RequireSiteSession(), middleware.CriticalRateLimit())
+			reviews.GET("", middleware.UserCriticalRateLimit("task-review-list"), controller.ListTaskSubmitReviews)
+			reviews.POST("/resolve", middleware.SessionCookieOriginGuard(), middleware.UserCriticalRateLimit("task-review-resolve"), controller.ResolveTaskSubmitReview)
+			reviews.GET("/shared", middleware.UserCriticalRateLimit("task-shared-review-list"), controller.ListSharedReviews)
+			reviews.POST("/shared/resolve", middleware.SessionCookieOriginGuard(), middleware.UserCriticalRateLimit("task-shared-review-resolve"), controller.ResolveSharedReview)
 		}
 
 		vendorRoute := apiRouter.Group("/vendors")
