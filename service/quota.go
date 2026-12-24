@@ -153,56 +153,84 @@ func PreWssConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, usag
 	return nil
 }
 
-func PostWssConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, modelName string,
-	usage *dto.RealtimeUsage, extraContent string) {
+// Enrolled sessions hold cumulative usage on the same receipt as the opening
+// reservation. Legacy sessions keep their original chunk charging policy.
+func UsesSharedBilling(info *relaycommon.RelayInfo) bool {
+	s, ok := info.Billing.(*BillingSession)
+	return ok && s.sharedCharge != nil
+}
 
-	var tieredResult *billingexpr.TieredResult
+func ReserveSharedRealtime(info *relaycommon.RelayInfo, usage, completed *dto.RealtimeUsage) error {
+	if !UsesSharedBilling(info) || usage == nil {
+		return errors.New("missing shared realtime session")
+	}
+	quota, _ := realtimeUsageQuota(info, info.UpstreamModelName, usage)
+	if completed != nil && !info.PriceData.UsePrice && !info.PriceData.FreeModel {
+		// Before forwarding a new turn, retain the same estimated headroom
+		// as at session start. Unknown future output cannot be guaranteed.
+		base := 0
+		if completed.TotalTokens > 0 {
+			base, _ = realtimeUsageQuota(info, info.UpstreamModelName, completed)
+		}
+		estimate := max(1, info.PriceData.QuotaToPreConsume)
+		if base < 0 || base > common.MaxQuota-estimate {
+			return errors.New("realtime reservation exceeds per-request limit")
+		}
+		quota = max(quota, base+estimate)
+	}
+	if info.QuotaClamp != nil {
+		return info.QuotaClamp
+	}
+	if quota < 0 {
+		return errors.New("invalid realtime reservation")
+	}
+	return info.Billing.Reserve(quota)
+}
+
+func realtimeUsageQuota(relayInfo *relaycommon.RelayInfo, modelName string, usage *dto.RealtimeUsage) (int, *billingexpr.TieredResult) {
 	tieredOk, tieredQuota, tieredRes := TryTieredSettle(relayInfo, billingexpr.TokenParams{
 		P:   float64(usage.InputTokens),
 		C:   float64(usage.OutputTokens),
 		Len: float64(usage.InputTokens),
 	})
-	if tieredOk {
-		tieredResult = tieredRes
-	}
-
-	useTimeSeconds := time.Now().Unix() - relayInfo.StartTime.Unix()
-	textInputTokens := usage.InputTokenDetails.TextTokens
-	textOutTokens := usage.OutputTokenDetails.TextTokens
-
-	audioInputTokens := usage.InputTokenDetails.AudioTokens
-	audioOutTokens := usage.OutputTokenDetails.AudioTokens
-
-	tokenName := ctx.GetString("token_name")
-	completionRatio := decimal.NewFromFloat(ratio_setting.GetCompletionRatio(modelName))
-	audioRatio := decimal.NewFromFloat(ratio_setting.GetAudioRatio(relayInfo.OriginModelName))
-	audioCompletionRatio := decimal.NewFromFloat(ratio_setting.GetAudioCompletionRatio(modelName))
-
-	modelRatio := relayInfo.PriceData.ModelRatio
-	groupRatio := relayInfo.PriceData.GroupRatioInfo.GroupRatio
-	modelPrice := relayInfo.PriceData.ModelPrice
-	usePrice := relayInfo.PriceData.UsePrice
-
 	quotaInfo := QuotaInfo{
 		InputDetails: TokenDetails{
-			TextTokens:  textInputTokens,
-			AudioTokens: audioInputTokens,
+			TextTokens:  usage.InputTokenDetails.TextTokens,
+			AudioTokens: usage.InputTokenDetails.AudioTokens,
 		},
 		OutputDetails: TokenDetails{
-			TextTokens:  textOutTokens,
-			AudioTokens: audioOutTokens,
+			TextTokens:  usage.OutputTokenDetails.TextTokens,
+			AudioTokens: usage.OutputTokenDetails.AudioTokens,
 		},
 		ModelName:  modelName,
-		UsePrice:   usePrice,
-		ModelRatio: modelRatio,
-		GroupRatio: groupRatio,
+		UsePrice:   relayInfo.PriceData.UsePrice,
+		ModelRatio: relayInfo.PriceData.ModelRatio,
+		GroupRatio: relayInfo.PriceData.GroupRatioInfo.GroupRatio,
+	}
+	if UsesSharedBilling(relayInfo) {
+		quotaInfo.ModelPrice = relayInfo.PriceData.ModelPrice
 	}
 
 	quota, clamp := calculateAudioQuota(quotaInfo)
 	noteQuotaClamp(relayInfo, clamp)
 	if tieredOk {
-		quota = tieredQuota
+		return tieredQuota, tieredRes
 	}
+	return quota, nil
+}
+
+func PostWssConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, modelName string,
+	usage *dto.RealtimeUsage, extraContent string) {
+	quota, tieredResult := realtimeUsageQuota(relayInfo, modelName, usage)
+	useTimeSeconds := time.Now().Unix() - relayInfo.StartTime.Unix()
+	tokenName := ctx.GetString("token_name")
+	completionRatio := decimal.NewFromFloat(ratio_setting.GetCompletionRatio(modelName))
+	audioRatio := decimal.NewFromFloat(ratio_setting.GetAudioRatio(relayInfo.OriginModelName))
+	audioCompletionRatio := decimal.NewFromFloat(ratio_setting.GetAudioCompletionRatio(modelName))
+	modelRatio := relayInfo.PriceData.ModelRatio
+	groupRatio := relayInfo.PriceData.GroupRatioInfo.GroupRatio
+	modelPrice := relayInfo.PriceData.ModelPrice
+	usePrice := relayInfo.PriceData.UsePrice
 
 	totalTokens := usage.TotalTokens
 	var logContent string
@@ -435,6 +463,22 @@ func PostConsumeQuota(relayInfo *relaycommon.RelayInfo, quota int, preConsumedQu
 }
 
 func postConsumeQuotaWithResult(relayInfo *relaycommon.RelayInfo, quota int, preConsumedQuota int, sendEmail bool) (result postConsumeQuotaResult, err error) {
+	if relayInfo != nil && !relayInfo.IsAccountWallet && relayInfo.TokenId > 0 &&
+		(relayInfo.BillingSource == "" || relayInfo.BillingSource == BillingSourceWallet) {
+		enrolled, scopeErr := model.ReviewTokenQuotaTx(model.DB, relayInfo.TokenId)
+		if scopeErr != nil {
+			return result, scopeErr
+		}
+		if enrolled {
+			if err := model.ApplySharedPostCharge(relayInfo.UserId, relayInfo.TokenId, relayInfo.TokenTeamId, relayInfo.TokenUnlimited, quota); err != nil {
+				return result, err
+			}
+			if sendEmail && quota+preConsumedQuota != 0 {
+				checkAndSendQuotaNotify(relayInfo, quota, preConsumedQuota)
+			}
+			return postConsumeQuotaResult{FundingApplied: true, TokenApplied: true}, nil
+		}
+	}
 
 	// 1) Consume from wallet quota OR subscription item
 	if relayInfo != nil && !relayInfo.IsAccountWallet && relayInfo.BillingSource == BillingSourceSubscription {

@@ -198,6 +198,19 @@ func coverMidjourneyTaskDto(c *gin.Context, originTask *model.Midjourney) (midjo
 	return
 }
 
+// Legacy MJ persists its refund marker before charging, outside BillingSession.
+// Never bypass the reservation of an enrolled Key on this route.
+func checkMJChargePath(c *gin.Context, info *relaycommon.RelayInfo, quota int) *dto.MidjourneyResponse {
+	if quota == 0 || info.TokenId <= 0 {
+		return nil
+	}
+	enrolled, err := model.ReviewTokenQuotaTx(model.DB.WithContext(c.Request.Context()), info.TokenId)
+	if err != nil || enrolled {
+		return service.MidjourneyErrorWrapper(constant.MjRequestError, "shared_token_billing_unavailable_for_mj")
+	}
+	return nil
+}
+
 func RelaySwapFace(c *gin.Context, info *relaycommon.RelayInfo) *dto.MidjourneyResponse {
 	var swapFaceRequest dto.SwapFaceRequest
 	err := common.UnmarshalBodyReusable(c, &swapFaceRequest)
@@ -220,6 +233,9 @@ func RelaySwapFace(c *gin.Context, info *relaycommon.RelayInfo) *dto.MidjourneyR
 		}
 	}
 
+	if denied := checkMJChargePath(c, info, priceData.Quota); denied != nil {
+		return denied
+	}
 	userQuota, err := model.GetUserQuota(info.UserId, false)
 	if err != nil {
 		return &dto.MidjourneyResponse{
@@ -539,6 +555,11 @@ func RelayMidjourneySubmit(c *gin.Context, relayInfo *relaycommon.RelayInfo) *dt
 		}
 	}
 
+	if consumeQuota {
+		if denied := checkMJChargePath(c, relayInfo, priceData.Quota); denied != nil {
+			return denied
+		}
+	}
 	userQuota, err := model.GetUserQuota(relayInfo.UserId, false)
 	if err != nil {
 		return &dto.MidjourneyResponse{

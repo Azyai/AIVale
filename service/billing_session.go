@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -36,7 +37,24 @@ type BillingSession struct {
 	tokenSettled     bool  // Token adjustment completed (including exact pre-consume).
 	settled          bool  // Settle 全部完成（资金 + 令牌）
 	refunded         bool  // Refund 已调用
+	sharedCharge     *model.ReviewSharedCharge
+	sharedHold       bool // Dispatched request with an uncertain outcome.
 	mu               sync.Mutex
+}
+
+// HoldSharedRealtime leaves the existing durable reservation undecided. A
+// connection error must neither release the hold nor settle partial estimates.
+func HoldSharedRealtime(info *relaycommon.RelayInfo) {
+	s, ok := info.Billing.(*BillingSession)
+	if !ok || s.sharedCharge == nil {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.settled && !s.refunded && s.sharedCharge.FinalAction == "" {
+		s.sharedHold = true
+		common.SysError("shared realtime usage needs inspection: " + s.sharedCharge.ChargeID)
+	}
 }
 
 // Settle 根据实际消耗额度进行结算。
@@ -45,7 +63,27 @@ type BillingSession struct {
 func (s *BillingSession) Settle(actualQuota int) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.sharedHold {
+		return errors.New("shared request requires review")
+	}
 	if s.settled {
+		if s.sharedCharge != nil && s.sharedCharge.FinalQuota != actualQuota {
+			return errors.New("shared charge already settled for a different amount")
+		}
+		return nil
+	}
+	if r := s.sharedCharge; r != nil {
+		if s.refunded || r.FinalAction != "" && r.FinalQuota != actualQuota {
+			return errors.New("shared billing decision conflicts with the session")
+		}
+		// Once settlement is requested, an ambiguous commit is never a
+		// reason to let the request's deferred failure path issue a credit.
+		r.FinalAction, r.FinalQuota = "settle", actualQuota
+		if err := r.Finalize(actualQuota, false); err != nil {
+			common.SysError("shared settlement needs inspection: " + r.ChargeID)
+			return err
+		}
+		s.fundingSettled, s.tokenSettled, s.settled = true, true, true
 		return nil
 	}
 	delta := actualQuota - s.preConsumedQuota
@@ -92,6 +130,15 @@ func (s *BillingSession) Refund(c *gin.Context) {
 		return
 	}
 	s.refunded = true
+	if r := s.sharedCharge; r != nil {
+		s.mu.Unlock()
+		// Persist and apply the refund before returning. The receipt also
+		// excludes a credit after a lost task publication acknowledgment.
+		if err := r.Finalize(0, true); err != nil {
+			common.SysError("shared refund needs inspection: " + r.ChargeID)
+		}
+		return
+	}
 	s.mu.Unlock()
 
 	logger.LogInfo(c, fmt.Sprintf("用户 %d 请求失败, 返还预扣费（token_quota=%s, funding=%s）",
@@ -141,6 +188,9 @@ func (s *BillingSession) needsRefundLocked() bool {
 		// fundingSettled 时资金来源已提交结算，不能再退预扣费
 		return false
 	}
+	if s.sharedCharge != nil {
+		return !s.sharedHold && s.sharedCharge.FinalAction == ""
+	}
 	if s.tokenConsumed > 0 {
 		return true
 	}
@@ -156,12 +206,17 @@ func (s *BillingSession) needsRefundLocked() bool {
 
 // GetPreConsumedQuota 返回实际预扣的额度。
 func (s *BillingSession) GetPreConsumedQuota() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	return s.preConsumedQuota
 }
 
 func (s *BillingSession) Reserve(targetQuota int) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.sharedHold {
+		return errors.New("shared request requires review")
+	}
 
 	imageRequest := false
 	if s.relayInfo != nil {
@@ -169,6 +224,17 @@ func (s *BillingSession) Reserve(targetQuota int) error {
 		imageRequest = imageRequest || s.relayInfo.ImageRequestCount > 0
 	}
 	if s.settled || s.refunded || s.trusted && !imageRequest || targetQuota <= s.preConsumedQuota {
+		return nil
+	}
+	if r := s.sharedCharge; r != nil {
+		if r.FinalAction != "" {
+			return errors.New("shared charge already finalizing")
+		}
+		if err := r.ReserveTo(targetQuota); err != nil {
+			return err
+		}
+		s.preConsumedQuota, s.tokenConsumed = targetQuota, targetQuota
+		s.syncRelayInfo()
 		return nil
 	}
 
@@ -394,8 +460,60 @@ func NewBillingSession(c *gin.Context, relayInfo *relaycommon.RelayInfo, preCons
 	}
 	relayInfo.UserQuota = userQuota
 	session := &BillingSession{relayInfo: relayInfo, funding: &WalletFunding{userId: relayInfo.UserId}}
+	// Playground's synthetic token has ID zero. A path prefix alone must
+	// never exempt an authenticated, enrolled Key from its spending limit.
+	if !relayInfo.IsAccountWallet && relayInfo.TokenId > 0 {
+		enrolled, err := model.ReviewTokenQuotaTx(model.DB, relayInfo.TokenId)
+		if err != nil {
+			return nil, types.NewError(err, types.ErrorCodeQueryDataError, types.ErrOptionWithSkipRetry())
+		}
+		if enrolled {
+			charge := &model.ReviewSharedCharge{
+				SourceRequest: relayInfo.RequestId, UserID: relayInfo.UserId, TokenID: relayInfo.TokenId,
+				TokenUnlimited: relayInfo.TokenUnlimited, TeamID: relayInfo.TokenTeamId, HeldQuota: preConsumedQuota,
+			}
+			if err := model.BeginReviewSharedCharge(charge); err != nil {
+				switch {
+				case errors.Is(err, model.ErrSharedWalletLimit):
+					return nil, types.NewErrorWithStatusCode(err, types.ErrorCodeInsufficientUserQuota, http.StatusForbidden, types.ErrOptionWithSkipRetry())
+				case errors.Is(err, model.ErrSharedTokenLimit):
+					return nil, types.NewErrorWithStatusCode(err, types.ErrorCodePreConsumeTokenQuotaFailed, http.StatusForbidden, types.ErrOptionWithSkipRetry())
+				default:
+					return nil, types.NewError(err, types.ErrorCodeUpdateDataError, types.ErrOptionWithSkipRetry())
+				}
+			}
+			session.sharedCharge = charge
+			session.preConsumedQuota, session.tokenConsumed = preConsumedQuota, preConsumedQuota
+			session.syncRelayInfo()
+			return session, nil
+		}
+	}
 	if apiErr := session.preConsume(c, preConsumedQuota); apiErr != nil {
 		return nil, apiErr
 	}
 	return session, nil
+}
+
+// InsertSharedBillingTask transfers ownership of ordinary asynchronous
+// billing to the task only when publication and final settlement both commit.
+func InsertSharedBillingTask(ctx context.Context, info *relaycommon.RelayInfo, task *model.Task, omit ...string) error {
+	session, ok := info.Billing.(*BillingSession)
+	if !ok || session.sharedCharge == nil {
+		return task.InsertWithContext(ctx, omit...)
+	}
+	session.mu.Lock()
+	defer session.mu.Unlock()
+	if session.refunded || session.settled || session.sharedCharge.FinalAction != "" {
+		return errors.New("shared task billing decision already made")
+	}
+	if err := session.sharedCharge.PublishTask(ctx, task, omit...); err != nil {
+		// The upstream already returned a result. A failed publish or lost
+		// acknowledgement is not proof that a refund is due.
+		session.sharedHold = true
+		common.SysError("shared task publication needs inspection: " + session.sharedCharge.ChargeID)
+		return err
+	}
+	session.sharedCharge.FinalAction, session.sharedCharge.FinalQuota = "settle", task.Quota
+	session.fundingSettled, session.tokenSettled, session.settled = true, true, true
+	return nil
 }

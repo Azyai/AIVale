@@ -22,6 +22,14 @@ func OpenaiRealtimeHandler(c *gin.Context, info *relaycommon.RelayInfo) (*types.
 	}
 
 	info.IsStream = true
+	if service.UsesSharedBilling(info) {
+		usage := sharedRealtimeUsage(c, info)
+		if usage == nil {
+			return types.NewError(fmt.Errorf("realtime usage unconfirmed, reservation held for review"),
+				types.ErrorCodeBadResponse, types.ErrOptionWithSkipRetry()), nil
+		}
+		return nil, usage
+	}
 	clientConn := info.ClientWs
 	targetConn := info.TargetWs
 
