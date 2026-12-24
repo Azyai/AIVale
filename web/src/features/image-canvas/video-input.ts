@@ -46,9 +46,11 @@ export async function waitForVideo(
       })
       input.onProgress?.(status)
       signal.throwIfAborted()
-      if (status.status === 'completed') return status
       if (status.status === 'failed') {
         throw new Error(status.error || t('Generation failed'))
+      }
+      if (status.status !== 'queued' && status.status !== 'in_progress') {
+        return status
       }
       await nextPoll(signal)
     }

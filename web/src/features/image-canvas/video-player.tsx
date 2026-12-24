@@ -9,7 +9,7 @@ import { useAuthStore } from '@/stores/auth-store'
 
 import type { VideoClip } from './document'
 import { downloadImage } from './image-files'
-import { getVideoContent, getVideoStatus } from './video'
+import { getVideoContent, getVideoStatus, videoReviewMessage } from './video'
 
 export function VideoPlayer({
   clip,
@@ -40,6 +40,7 @@ export function VideoPlayer({
     meta: { errorToast: false },
   })
   const status = task.data?.status
+  const review = videoReviewMessage(task.data)
   // A canvas can hold many large videos. Fetch bytes only on explicit preview.
   const media = useQuery({
     queryKey: [...scope, 'media'],
@@ -73,6 +74,25 @@ export function VideoPlayer({
           <RefreshCw />
           {t('Retry')}
         </Button>
+      </>
+    )
+  } else if (review) {
+    view = (
+      <>
+        <span role='status' className='max-w-full px-2 wrap-anywhere'>
+          {review}
+        </span>
+        {status === 'pending_review' && (
+          <Button
+            variant='ghost'
+            size='sm'
+            disabled={task.isFetching}
+            onClick={() => void task.refetch()}
+          >
+            <RefreshCw aria-hidden='true' />
+            {t('Refresh')}
+          </Button>
+        )}
       </>
     )
   } else if (status === 'failed') {

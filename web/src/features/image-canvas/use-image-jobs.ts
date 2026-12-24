@@ -15,7 +15,7 @@ import { generateCopy } from './copywriting'
 import type { Drawing, Receipt, Result, Step } from './document'
 import { generateImages } from './generation'
 import { asFile, validImage } from './image-files'
-import { submitVideo } from './video'
+import { submitVideo, videoReviewMessage } from './video'
 import { waitForVideo, extractVideoFrame } from './video-input'
 import type { WhiteScene } from './whitebox/scene'
 import {
@@ -123,7 +123,10 @@ function prepareInputs(ctx: RunContext, plan: Plan) {
   const outputs = new Map<string, Result>()
   const image = async (asset: string) =>
     asFile(await client.fetchQuery(imageQuery(userId, asset)))
-  async function read(step: Step, waiting: () => void): Promise<Inputs> {
+  async function read(
+    step: Step,
+    waiting: () => void
+  ): Promise<Inputs | { review: string }> {
     const references: File[] = []
     const videoTaskIds: string[] = []
     const text: string[] = []
@@ -143,7 +146,14 @@ function prepareInputs(ctx: RunContext, plan: Plan) {
       const key = `${task.keyId}/${task.id}`
       if (!finished.has(key)) {
         waiting()
-        await waitForVideo(task)
+        const status = await waitForVideo(task)
+        if (status.status !== 'completed') {
+          return {
+            review:
+              videoReviewMessage(status) ??
+              t('Video unavailable. Check the original Key or task logs.'),
+          }
+        }
         finished.add(key)
       }
       if (link.kind === 'video') {
@@ -224,10 +234,14 @@ async function execute(
     try {
       signal.throwIfAborted()
       progress('running')
-      const { references, copy, videoTaskIds } = await read(step, () =>
-        progress('waiting')
-      )
+      const inputs = await read(step, () => progress('waiting'))
       signal.throwIfAborted()
+      if ('review' in inputs) {
+        progress('stopped')
+        toast.warning(inputs.review, { duration: Infinity, closeButton: true })
+        return
+      }
+      const { references, copy, videoTaskIds } = inputs
       progress('running')
       const prompt = stepPrompt(step, copy)
       const model = step.model
@@ -297,6 +311,16 @@ async function execute(
               ? step.imageRole
               : undefined,
         })
+        if (task.status === 'pending_review') {
+          progress('stopped')
+          toast.warning(
+            t('Video submission pending review. Do not resubmit. Reference {{id}}', {
+              id: task.review_id,
+            }),
+            { duration: Infinity, closeButton: true }
+          )
+          return
+        }
         const [w, h] = ratio.split(':').map(Number)
         const scale = 390 / Math.max(w, h)
         commit({

@@ -186,7 +186,13 @@ async function videoBody(input: VideoRequest, images: File[], tasks: string[]) {
 }
 
 const taskId = z.string().regex(/^task_[A-Za-z0-9]{32}$/)
-const videoStatus = z.object({
+const pendingSubmission = z.object({
+  status: z.literal('pending_review'),
+  code: z.literal('task_submission_pending_review'),
+  review_id: taskId,
+  retryable: z.literal(false),
+})
+const submittedTask = z.object({
   id: taskId,
   status: z.enum(['queued', 'in_progress', 'completed', 'failed']),
   progress: z.number().min(0).max(100).optional(),
@@ -195,17 +201,41 @@ const videoStatus = z.object({
     .nullish()
     .transform((error) => (typeof error === 'string' ? error : error?.message)),
 })
+// Review of an existing task has an id. A POST held before acceptance
+// has only a review_id and must never become a playable canvas item.
+const videoStatus = submittedTask.extend({
+  status: submittedTask.shape.status.or(
+    z.enum(['pending_review', 'settled', 'released'])
+  ),
+})
 export type VideoStatus = z.infer<typeof videoStatus>
 
-function taskStatus(payload: unknown, expected?: string): VideoStatus {
-  const result = videoStatus.safeParse(payload).data
-  if (!result || (expected && result.id !== expected)) {
-    throw createServerError(payload, t('Invalid video task response.'))
+export function videoReviewMessage(task?: VideoStatus): string | undefined {
+  if (!task) return
+  const { id, status } = task
+  switch (status) {
+    case 'pending_review':
+      return t('Video task under review. Do not resubmit. Reference {{id}}', {
+        id,
+      })
+    case 'settled':
+      return t(
+        'Payment settled. Video delivery unconfirmed. Reference {{id}}',
+        { id }
+      )
+    case 'released':
+      return t(
+        'Reserved quota released. Video delivery unconfirmed. Reference {{id}}',
+        { id }
+      )
+    default:
+      return undefined
   }
-  return result
 }
 
-export async function submitVideo(input: VideoRequest): Promise<VideoStatus> {
+export async function submitVideo(
+  input: VideoRequest
+): Promise<z.infer<typeof submittedTask> | z.infer<typeof pendingSubmission>> {
   const { seconds, resolution, ratio } = input
   const model = input.model.trim()
   const prompt = input.prompt.trim()
@@ -247,13 +277,17 @@ export async function submitVideo(input: VideoRequest): Promise<VideoStatus> {
   ) {
     throw new Error(t('Check the video references for this model.'))
   }
-  return taskStatus(
-    await canvasRelay(input, {
-      path: '/pg/videos',
-      body: () =>
-        videoBody({ ...input, model, prompt, videoUrl }, images, tasks),
-    })
-  )
+  const payload = await canvasRelay(input, {
+    path: '/pg/videos',
+    body: () => videoBody({ ...input, model, prompt, videoUrl }, images, tasks),
+  })
+  const review = pendingSubmission.safeParse(payload)
+  if (review.success) return review.data
+  const task = submittedTask.safeParse(payload).data
+  if (!task) {
+    throw createServerError(payload, t('Invalid video task response.'))
+  }
+  return task
 }
 
 function taskPath(id: string): `/pg/videos/${string}` {
@@ -265,7 +299,11 @@ function taskPath(id: string): `/pg/videos/${string}` {
 
 export async function getVideoStatus(input: TaskRequest): Promise<VideoStatus> {
   const payload = await canvasRelay(input, { path: taskPath(input.id) })
-  return taskStatus(payload, input.id)
+  const task = videoStatus.safeParse(payload).data
+  if (!task || task.id !== input.id) {
+    throw createServerError(payload, t('Invalid video task response.'))
+  }
+  return task
 }
 
 export async function getVideoContent(input: TaskRequest): Promise<Blob> {
