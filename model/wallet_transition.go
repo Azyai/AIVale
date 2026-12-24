@@ -229,6 +229,9 @@ func SettleTaskWallet(task *Task, actualQuota int) (bool, error) {
 		if err := lockForUpdate(tx).Where("id = ?", task.ID).Take(&current).Error; err != nil {
 			return err
 		}
+		if current.PrivateData.SubmitReviewID != "" || current.PrivateData.SharedChargeID != "" || task.PrivateData.SharedChargeID != "" {
+			return ErrTaskReviewConflict
+		}
 		if current.Quota != task.Quota {
 			if current.Quota == actualQuota {
 				return nil
