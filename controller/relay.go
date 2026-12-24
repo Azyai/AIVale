@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -570,6 +571,20 @@ func executeTaskSubmissionWith(
 
 		stage = "submit"
 		result, taskErr = submit(c, relayInfo)
+		// This branch has a separate durable reservation. Never enter the
+		// retry/channel-switch path, even when the caller disconnected.
+		if guard := service.SubmitGuard(c); guard != nil {
+			if taskErr != nil || result == nil || !guard.Reserved {
+				return nil, interruptedTaskSubmission(c, guard)
+			}
+			diagnostics.attemptSucceeded(retryParam.GetRetry()+1, result)
+			break
+		}
+		if taskErr == nil && result != nil && service.UsesSharedBilling(relayInfo) {
+			// A client disconnect after acceptance cannot cancel publication.
+			diagnostics.attemptSucceeded(retryParam.GetRetry()+1, result)
+			break
+		}
 		if requestErr := c.Request.Context().Err(); requestErr != nil {
 			diagnostics.cancelled("after_submit", retryParam.GetRetry()+1)
 			taskErr = service.TaskErrorWrapperLocal(requestErr, "request_cancelled", http.StatusRequestTimeout)
@@ -614,7 +629,9 @@ func executeTaskSubmissionWith(
 		diagnostics.failed("submit", "missing_result", taskErr, false)
 		return nil, taskErr
 	}
-	if requestErr := c.Request.Context().Err(); requestErr != nil {
+	guard := service.SubmitGuard(c)
+	shared := service.UsesSharedBilling(relayInfo)
+	if requestErr := c.Request.Context().Err(); guard == nil && !shared && requestErr != nil {
 		diagnostics.cancelled("before_reserve", retryParam.GetRetry()+1)
 		return nil, service.TaskErrorWrapperLocal(requestErr, "request_cancelled", http.StatusRequestTimeout)
 	}
@@ -622,7 +639,8 @@ func executeTaskSubmissionWith(
 	// Reserve any submit-time upward billing adjustment before persistence.
 	// This keeps insertion failures fully refundable while ensuring settlement
 	// after the barrier normally has a zero positive delta.
-	if relayInfo.Billing != nil {
+	// Shared charges settle the already delivered adjustment in PublishTask.
+	if relayInfo.Billing != nil && !shared {
 		stage = "reserve"
 		diagnostics.reserve("reserve_start", result.Quota)
 		if reserveErr := relayInfo.Billing.Reserve(result.Quota); reserveErr != nil {
@@ -633,7 +651,7 @@ func executeTaskSubmissionWith(
 		}
 		diagnostics.reserve("reserve_complete", result.Quota)
 	}
-	if requestErr := c.Request.Context().Err(); requestErr != nil {
+	if requestErr := c.Request.Context().Err(); guard == nil && !shared && requestErr != nil {
 		diagnostics.cancelled("before_insert", retryParam.GetRetry()+1)
 		return nil, service.TaskErrorWrapperLocal(requestErr, "request_cancelled", http.StatusRequestTimeout)
 	}
@@ -707,7 +725,25 @@ func executeTaskSubmissionWith(
 		}
 	}
 	diagnostics.insertStart(task)
-	if insertErr := task.InsertWithContext(c.Request.Context(), insertOmits...); insertErr != nil {
+	publishCtx := c.Request.Context()
+	if shared {
+		var cancel context.CancelFunc
+		publishCtx, cancel = context.WithTimeout(context.WithoutCancel(publishCtx), 10*time.Second)
+		defer cancel()
+	}
+	if guard != nil {
+		task.PrivateData.ReviewBinding = guard.Binding
+		guard.Receipt.Reason = "receipt_accepted"
+		if guard.Rejection {
+			guard.Receipt.Reason = "provider_failed"
+		}
+		if err := finishGuardedSubmission(c, guard, task); err != nil {
+			if !guard.Rejection {
+				guard.Receipt.Reason = "task_persistence_uncertain"
+			}
+			return nil, pendingTaskSubmission(c, guard)
+		}
+	} else if insertErr := service.InsertSharedBillingTask(publishCtx, relayInfo, task, insertOmits...); insertErr != nil {
 		common.SysError("insert task error: " + insertErr.Error())
 		taskErr = service.TaskErrorWrapperLocal(errors.New("failed to persist task"), "task_insert_failed", http.StatusInternalServerError)
 		diagnostics.failed("insert", "database_error", taskErr, false)
@@ -718,11 +754,15 @@ func executeTaskSubmissionWith(
 	diagnostics.durable(task)
 	diagnostics.settleStart(task, result.Quota)
 
-	if settleErr := service.SettleBilling(c, relayInfo, result.Quota); settleErr != nil {
-		common.SysError("settle task billing error: " + settleErr.Error())
-		taskErr = service.TaskErrorWrapperLocal(errors.New("failed to settle task billing"), "task_billing_settlement_failed", http.StatusInternalServerError)
-		diagnostics.failed("settle", "billing_error", taskErr, true)
-		return nil, taskErr
+	// Guarded task creation and settlement already committed together. The
+	// nil-session fallback in SettleBilling would charge a second time.
+	if guard == nil {
+		if settleErr := service.SettleBilling(c, relayInfo, result.Quota); settleErr != nil {
+			common.SysError("settle task billing error: " + settleErr.Error())
+			taskErr = service.TaskErrorWrapperLocal(errors.New("failed to settle task billing"), "task_billing_settlement_failed", http.StatusInternalServerError)
+			diagnostics.failed("settle", "billing_error", taskErr, true)
+			return nil, taskErr
+		}
 	}
 	if task.Status != model.TaskStatusFailure {
 		service.MarkRequestPolicySuccess(c, nil)
@@ -779,16 +819,24 @@ func presentTaskSubmission(c *gin.Context, outcome *taskSubmissionOutcome) {
 		createdAt = outcome.Task.SubmitTime
 	}
 	diagnostics.present(outcome.Task, "host_fallback")
+	status := "queued"
+	if service.SubmitGuard(c) != nil {
+		status = outcome.Task.Status.ToVideoStatus()
+	}
 	c.JSON(http.StatusOK, map[string]any{
 		"id":         outcome.Task.TaskID,
 		"task_id":    outcome.Task.TaskID,
-		"status":     "queued",
+		"status":     status,
 		"model":      outcome.RelayInfo.OriginModelName,
 		"created_at": createdAt,
 	})
 }
 
 func respondTaskSubmissionError(c *gin.Context, taskErr *taskdto.TaskError) {
+	if guard := service.SubmitGuard(c); guard != nil && taskErr.Code == "task_submission_pending_review" {
+		respondGuardedSubmission(c, guard, taskErr)
+		return
+	}
 	service.RecordRequestPolicyTermination(c, taskSubmissionAPIError(taskErr))
 	newTaskPluginSubmitDiagnostics(c).presentError(taskErr)
 	if middleware.RespondTaskPluginError(c, taskErr) {
@@ -823,6 +871,8 @@ func decideTaskRetry(c *gin.Context, taskErr *taskdto.TaskError, retryTimes int)
 	switch {
 	case taskErr == nil:
 		stop.Reason = "request_completed"
+	case taskErr.Code == "task_review_configuration_invalid":
+		stop.Reason = "task_review_configuration_invalid"
 	case taskErr.NoRetry:
 		stop.Reason = "task_accepted"
 	case middleware.IsPersonalTokenRelay(c):

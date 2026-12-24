@@ -2,12 +2,14 @@ package relay
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
@@ -349,7 +351,13 @@ func RelayTaskSubmit(c *gin.Context, info *relaycommon.RelayInfo) (*TaskSubmitRe
 	}
 
 	// 7. 预扣费（仅首次 — 重试时 info.Billing 已存在，跳过）
-	if info.Billing == nil && !info.PriceData.FreeModel {
+	if err := service.GuardWanSubmission(c, info, pluginKey, string(platform)); err != nil {
+		failure := service.TaskErrorWrapperLocal(err, "task_review_configuration_invalid", http.StatusBadRequest)
+		failure.NoRetry = true
+		return nil, failure
+	}
+	guard := service.SubmitGuard(c)
+	if guard == nil && info.Billing == nil && !info.PriceData.FreeModel {
 		info.ForcePreConsume = true
 		if apiErr := service.PreConsumeBilling(c, info.PriceData.Quota, info); apiErr != nil {
 			return nil, service.TaskErrorFromAPIError(apiErr)
@@ -363,14 +371,32 @@ func RelayTaskSubmit(c *gin.Context, info *relaycommon.RelayInfo) (*TaskSubmitRe
 	}
 
 	// 9. 发送请求
+	if guard != nil {
+		// Install the deadline before reservation so a suspended worker
+		// cannot wake after the review grace period and start a fresh POST.
+		original := c.Request
+		ctx, cancel := context.WithTimeout(original.Context(), 5*time.Minute)
+		defer cancel()
+		c.Request = original.WithContext(ctx)
+		defer func() { c.Request = original }()
+	}
 	resp, err := adaptor.DoRequest(c, info, requestBody)
 	if err != nil {
+		if guard != nil {
+			return nil, service.TaskErrorWrapperLocal(errors.New("guarded task dispatch interrupted"), "task_dispatch_interrupted", http.StatusBadGateway)
+		}
 		return nil, service.TaskErrorWrapper(err, "do_request_failed", http.StatusInternalServerError)
 	}
 	if resp == nil {
 		return nil, service.TaskErrorWrapperLocal(errors.New("upstream returned an empty response"), "fail_to_fetch_task", http.StatusBadGateway)
 	}
 	defer resp.Body.Close()
+	if guard != nil {
+		guard.ObserveHTTP(resp.StatusCode)
+		if resp.StatusCode/100 != 2 {
+			return nil, service.TaskErrorWrapperLocal(errors.New("provider did not return an acceptance receipt"), "task_submit_non_2xx", resp.StatusCode)
+		}
+	}
 	// Any 2xx is a successful submission: task APIs commonly answer 201 Created
 	// or 202 Accepted, and parseSubmitResponse receives the exact status code.
 	if resp.StatusCode/100 != 2 {
@@ -391,6 +417,9 @@ func RelayTaskSubmit(c *gin.Context, info *relaycommon.RelayInfo) (*TaskSubmitRe
 	}
 	if parsed == nil {
 		return nil, service.TaskErrorWrapperLocal(errors.New("task adaptor returned an empty response"), "plugin_submit_response_invalid", http.StatusBadGateway)
+	}
+	if guard != nil && !guard.Confirm(parsed.UpstreamTaskID, parsed.Immediate) {
+		return nil, service.TaskErrorWrapperLocal(errors.New("unconfirmed provider receipt"), "task_submit_unconfirmed", http.StatusBadGateway)
 	}
 
 	// 11. 提交后计费调整：让适配器根据上游实际返回调整 OtherRatios
@@ -505,6 +534,16 @@ func videoFetchByIDRespBodyBuilder(c *gin.Context) (respBody []byte, taskResp *d
 	}
 
 	isOpenAIVideoAPI := strings.HasPrefix(c.Request.RequestURI, "/v1/videos/")
+	if isOpenAIVideoAPI && originTask.PrivateData.SubmitReviewID != "" {
+		switch originTask.Status {
+		case model.TaskStatusReview, model.TaskStatusSettled, model.TaskStatusReleased:
+			respBody, err = common.Marshal(originTask.ToOpenAIVideo())
+			if err != nil {
+				taskResp = service.TaskErrorWrapperLocal(err, "video_review_response_failed", http.StatusInternalServerError)
+			}
+			return
+		}
+	}
 
 	// Gemini/Vertex 支持实时查询：用户 fetch 时直接从上游拉取最新状态
 	if realtimeResp := tryRealtimeFetch(originTask, isOpenAIVideoAPI); len(realtimeResp) > 0 {
@@ -547,6 +586,9 @@ func videoFetchByIDRespBodyBuilder(c *gin.Context) (respBody []byte, taskResp *d
 // 仅当渠道类型为 Gemini 或 Vertex 时触发；其他渠道或出错时返回 nil。
 // 当非 OpenAI Video API 时，还会构建自定义格式的响应体。
 func tryRealtimeFetch(task *model.Task, isOpenAIVideoAPI bool) []byte {
+	if task.PrivateData.SubmitReviewID != "" || task.PrivateData.SharedChargeID != "" {
+		return nil
+	}
 	channelModel, err := model.GetChannelById(task.ChannelId, true)
 	if err != nil {
 		return nil
