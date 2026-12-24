@@ -35,8 +35,17 @@ import {
 } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Spinner } from '@/components/ui/spinner'
+import { handleServerError } from '@/lib/handle-server-error'
 
 import { activateTaskPlugin, uploadTaskPlugin } from '../api'
+import {
+  isJjWan,
+  jjWanName,
+  mentionsJjWan,
+  pluginDisplayKey,
+  pluginDisplayName,
+  pluginVersionLabel,
+} from '../lib/plugin-display'
 import {
   encodePluginIconFile,
   PluginIconFileError,
@@ -71,6 +80,11 @@ export function UploadDialog(props: UploadDialogProps) {
   const primaryActionRef = useRef<HTMLButtonElement>(null)
   const mutation = useMutation({
     mutationFn: () => uploadTaskPlugin(source, remark, icon),
+    onError: (error) => {
+      if (!isJjWan(props.initialKey) && !mentionsJjWan(error.message)) {
+        handleServerError(error)
+      }
+    },
     onSuccess: (data) => {
       setResult(data)
       queryClient.invalidateQueries({ queryKey: ['task-plugins'] })
@@ -90,6 +104,11 @@ export function UploadDialog(props: UploadDialogProps) {
   const activateMutation = useMutation({
     mutationFn: (detail: TaskPluginDetail) =>
       activateTaskPlugin(detail.meta.key, detail.meta.version),
+    onError: (error, detail) => {
+      if (!isJjWan(detail.meta.key) && !mentionsJjWan(error.message)) {
+        handleServerError(error)
+      }
+    },
     onSuccess: (_, detail) => {
       queryClient.invalidateQueries({ queryKey: ['task-plugins'] })
       queryClient.invalidateQueries({
@@ -167,7 +186,7 @@ export function UploadDialog(props: UploadDialogProps) {
         showCloseButton={!activateMutation.isPending}
         bodyClassName='space-y-4'
         title={t('Plugin uploaded successfully')}
-        description={`${result.meta.name} (${result.meta.key}) · v${result.meta.version}`}
+        description={`${pluginDisplayName(result.meta)} (${pluginDisplayKey(result.meta.key)}) · v${pluginVersionLabel(result.meta.key, result.meta.version)}`}
         descriptionClassName='break-all'
         footer={
           <>
@@ -222,7 +241,9 @@ export function UploadDialog(props: UploadDialogProps) {
             <AlertTriangle aria-hidden='true' />
             <AlertTitle>{t('Plugin activation failed')}</AlertTitle>
             <AlertDescription className='break-words whitespace-pre-wrap'>
-              {activateMutation.error.message}
+              {isJjWan(result.meta.key) || mentionsJjWan(activateMutation.error.message)
+                ? t('Operation failed')
+                : activateMutation.error.message}
             </AlertDescription>
           </Alert>
         )}
@@ -230,6 +251,12 @@ export function UploadDialog(props: UploadDialogProps) {
     )
   }
 
+  let description = t('Upload a JavaScript task platform plugin.')
+  if (props.initialKey) {
+    description = isJjWan(props.initialKey)
+      ? jjWanName
+      : `${t('Plugin key')}: ${props.initialKey}`
+  }
   return (
     <Dialog
       open={props.open}
@@ -242,11 +269,7 @@ export function UploadDialog(props: UploadDialogProps) {
           ? t('Upload new plugin version')
           : t('Upload task plugin')
       }
-      description={
-        props.initialKey
-          ? `${t('Plugin key')}: ${props.initialKey}`
-          : t('Upload a JavaScript task platform plugin.')
-      }
+      description={description}
       footer={
         <>
           <Button
@@ -372,9 +395,10 @@ export function UploadDialog(props: UploadDialogProps) {
         <Alert variant='destructive'>
           <AlertTriangle />
           <AlertTitle>{t('The gateway rejected this plugin')}</AlertTitle>
-          {/* Verbatim: preflight rejections name the conflicting plugin. */}
           <AlertDescription className='whitespace-pre-wrap'>
-            {mutation.error.message}
+            {isJjWan(props.initialKey) || mentionsJjWan(mutation.error.message)
+              ? t('Operation failed')
+              : mutation.error.message}
           </AlertDescription>
         </Alert>
       ) : null}

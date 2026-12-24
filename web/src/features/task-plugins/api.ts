@@ -19,11 +19,11 @@ For commercial licensing, please contact support@quantumnous.com
 import { api, type ApiRequestConfig } from '@/lib/api'
 import { createServerError } from '@/lib/server-error-message'
 
+import { dashboardPlugin, type DashboardPluginRow } from './lib/plugin-display'
 import type {
   ApiResponse,
   MarketplaceSource,
   TaskPluginDetail,
-  TaskPluginListItem,
   TaskPluginRecord,
   TaskPluginUsage,
   TaskPluginDryRunRequest,
@@ -67,9 +67,11 @@ function requireSuccess<T>(response: ApiResponse<T>): T {
 }
 
 export async function listTaskPlugins() {
-  const response =
-    await api.get<ApiResponse<TaskPluginListItem[]>>('/api/plugin/task')
-  return requireSuccess(response.data)
+  const response = await api.get<ApiResponse<DashboardPluginRow[]>>(
+    '/api/plugin/task',
+    { params: { view: 'dashboard' } }
+  )
+  return requireSuccess(response.data).map(dashboardPlugin)
 }
 
 export async function getTaskPlugin(key: string, version?: string) {

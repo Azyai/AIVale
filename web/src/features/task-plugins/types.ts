@@ -83,6 +83,7 @@ export type TaskPluginRecord = {
 
 export type TaskPluginListItem = {
   meta: TaskPluginMeta
+  dashboard_versions?: Pick<TaskPluginRecord, 'id' | 'version' | 'active'>[]
   source: 'factory' | 'override' | 'override_over_factory'
   enabled: boolean
   active: boolean

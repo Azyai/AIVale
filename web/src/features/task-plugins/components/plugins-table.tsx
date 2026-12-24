@@ -45,6 +45,11 @@ import {
   TaskPluginUsageError,
 } from '../api'
 import { isStaleFactoryOverride } from '../lib/marketplace'
+import {
+  isJjWan,
+  pluginDisplayKey,
+  pluginVersionLabel,
+} from '../lib/plugin-display'
 import type { TaskPluginListItem, TaskPluginUsage } from '../types'
 import { PluginCard } from './plugin-card'
 import { PluginIcon } from './plugin-icon'
@@ -95,14 +100,15 @@ export function PluginsTable(props: PluginsTableProps) {
       setBlockedAction(null)
       setBlockedUsage(null)
     },
-    onError: (error) => {
+    onError: (error, { key }) => {
       if (error instanceof TaskPluginUsageError) {
         setStatusConfirmation(null)
         setBlockedUsage(error.usage)
         setBlockedAction('disable')
         return
       }
-      handleServerError(error)
+      if (isJjWan(key)) toast.error(t('Operation failed'))
+      else handleServerError(error)
     },
   })
   const deleteMutation = useMutation({
@@ -120,20 +126,21 @@ export function PluginsTable(props: PluginsTableProps) {
       toast.success(t('Plugin version deleted'))
       queryClient.invalidateQueries({ queryKey: ['task-plugins'] })
     },
-    onError: (error) => {
+    onError: (error, { plugin }) => {
       if (error instanceof TaskPluginUsageError) {
         setBlockedUsage(error.usage)
         setBlockedAction('delete')
         return
       }
-      handleServerError(error)
+      if (isJjWan(plugin.meta.key)) toast.error(t('Operation failed'))
+      else handleServerError(error)
     },
   })
   const columns = useMemo<ColumnDef<TaskPluginListItem, unknown>[]>(
     () => [
       {
         id: 'plugin',
-        accessorFn: (row) => `${row.meta.name} ${row.meta.key}`,
+        accessorFn: (row) => `${row.meta.name} ${pluginDisplayKey(row.meta.key)}`,
         header: t('Plugin'),
         cell: ({ row }) => {
           const description = resolveLocalizedText(
@@ -159,7 +166,7 @@ export function PluginsTable(props: PluginsTableProps) {
                   {row.original.meta.name}
                 </div>
                 <div className='text-muted-foreground truncate font-mono text-xs'>
-                  {row.original.meta.key}
+                  {pluginDisplayKey(row.original.meta.key)}
                 </div>
                 <PluginWebsiteLink website={row.original.meta.website} />
               </div>
@@ -168,10 +175,13 @@ export function PluginsTable(props: PluginsTableProps) {
         },
       },
       {
-        accessorKey: 'meta.version',
+        id: 'meta_version',
+        accessorFn: (row) => pluginVersionLabel(row.meta.key, row.meta.version),
         header: t('Active version'),
         cell: ({ row }) => (
-          <span className='font-mono text-xs'>{row.original.meta.version}</span>
+          <span className='font-mono text-xs'>
+            {pluginVersionLabel(row.original.meta.key, row.original.meta.version)}
+          </span>
         ),
       },
       {
@@ -182,7 +192,10 @@ export function PluginsTable(props: PluginsTableProps) {
             return <Badge variant='secondary'>{t('Factory')}</Badge>
           }
           if (row.original.source === 'override_over_factory') {
-            const factoryVersion = row.original.factory_meta?.version
+            const factoryVersion = pluginVersionLabel(
+              row.original.meta.key,
+              row.original.factory_meta?.version ?? ''
+            )
             const staleHint = isStaleFactoryOverride(row.original)
               ? t(
                   'Built-in is v{{factory}}; delete the custom version to return to it',
@@ -236,7 +249,7 @@ export function PluginsTable(props: PluginsTableProps) {
         cell: ({ row }) => (
           <Switch
             aria-label={t('Enable plugin {{key}}', {
-              key: row.original.meta.key,
+              key: pluginDisplayKey(row.original.meta.key),
             })}
             checked={row.original.enabled}
             disabled={statusMutation.isPending}
@@ -335,6 +348,9 @@ export function PluginsTable(props: PluginsTableProps) {
     withSortedRowModel: true,
   })
   const hasFactoryFallback = Boolean(deleteTarget?.factory_meta)
+  const hideChannelNames = isJjWan(
+    blockedAction === 'delete' ? deleteTarget?.meta.key : statusTarget?.meta.key
+  )
   const usageDescription = blockedUsage ? (
     <div className='space-y-2'>
       <p>
@@ -350,7 +366,7 @@ export function PluginsTable(props: PluginsTableProps) {
         <ul className='list-disc pl-5'>
           {blockedUsage.channels.map((channel) => (
             <li key={channel.id}>
-              #{channel.id} {channel.name}
+              #{channel.id} {hideChannelNames ? null : channel.name}
             </li>
           ))}
         </ul>
@@ -390,13 +406,13 @@ export function PluginsTable(props: PluginsTableProps) {
           statusConfirmation?.enabled
             ? t('Are you sure you want to enable plugin {{name}} ({{key}})?', {
                 name: statusConfirmation.plugin.meta.name,
-                key: statusConfirmation.plugin.meta.key,
+                key: pluginDisplayKey(statusConfirmation.plugin.meta.key),
               })
             : t(
                 'Disable plugin {{name}} ({{key}})? Requests using this plugin may be affected.',
                 {
                   name: statusConfirmation?.plugin.meta.name,
-                  key: statusConfirmation?.plugin.meta.key,
+                  key: pluginDisplayKey(statusConfirmation?.plugin.meta.key ?? ''),
                 }
               )
         }

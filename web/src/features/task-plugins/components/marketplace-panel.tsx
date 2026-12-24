@@ -40,6 +40,7 @@ import {
   isDefaultMarketplaceSource,
   parseMarketplaceIndex,
 } from '../lib/marketplace'
+import { isJjWan } from '../lib/plugin-display'
 import type { MarketplaceIndex, MarketplaceSource } from '../types'
 import {
   MarketplaceInstallDialog,
@@ -89,7 +90,10 @@ export function MarketplacePanel() {
           })
         )
       }
-      return parseMarketplaceIndex(await response.json())
+      const index = parseMarketplaceIndex(await response.json())
+      // A third-party package must not inherit the local alias or open the
+      // marketplace's raw source comparison for the installed private driver.
+      return { ...index, plugins: index.plugins.filter((p) => !isJjWan(p.key)) }
     },
   })
 

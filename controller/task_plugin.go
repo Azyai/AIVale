@@ -130,6 +130,58 @@ type taskPluginListItem struct {
 	FactoryMeta   *jsplugin.Meta `json:"factory_meta,omitempty"`
 	ChannelCount  int            `json:"channel_count"`
 	InFlightCount int64          `json:"in_flight_count"`
+	// Only populated by the dashboard projection. The versions endpoint
+	// includes executable source even for inactive versions.
+	DashboardDriver   string                   `json:"dashboard_driver,omitempty"`
+	DashboardVersions []dashboardPluginVersion `json:"dashboard_versions,omitempty"`
+}
+
+type dashboardPluginVersion struct {
+	ID      int64  `json:"id"`
+	Version string `json:"version"`
+	Active  bool   `json:"active"`
+}
+
+// Use a detached presentation copy. Never mutate a registry snapshot, a
+// stored script or the key used for routing, billing and admin operations.
+func projectWanDashboard(item *taskPluginListItem, rows []model.TaskPlugin) {
+	meta := item.Meta
+	// This discriminator belongs to the read-only response, never to the
+	// plugin namespace. In particular a real plugin keyed "jj" cannot match.
+	item.DashboardDriver = "jj-wan3"
+	item.Meta = jsplugin.Meta{
+		Name: "jj Wan 3.0 Video", Icon: "text:jj",
+		Version: meta.Version, APIVersion: meta.APIVersion, SortPriority: meta.SortPriority,
+		ChannelTypes: meta.ChannelTypes, FetchMode: meta.FetchMode,
+	}
+	for _, name := range meta.Models {
+		if name == "jj/wan3.0-video" || name == "wan3.0-video" {
+			item.Meta.Models = append(item.Meta.Models, name)
+		}
+	}
+	for _, claim := range meta.Protocols {
+		if claim.Name == "openai_video" {
+			item.Meta.Protocols = append(item.Meta.Protocols, jsplugin.ProtocolClaim{Name: claim.Name, Supports: claim.Supports})
+		}
+	}
+	item.Meta.UsageSchema = make(map[string]jsplugin.UsageFieldSchema)
+	for _, field := range []string{"resolution", "seconds", "request_count"} {
+		if def, ok := meta.UsageSchema[field]; ok {
+			item.Meta.UsageSchema[field] = jsplugin.UsageFieldSchema{Type: def.Type, Unit: def.Unit, Enum: def.Enum}
+		}
+	}
+	item.HasIcon, item.Remark, item.RuntimeError, item.SourceHash = false, "", "", ""
+	if factory := item.FactoryMeta; factory != nil {
+		item.FactoryMeta = &jsplugin.Meta{Name: item.Meta.Name, Version: factory.Version}
+	}
+	// ListTaskPlugins already loads these in descending creation order.
+	for _, row := range rows {
+		if row.Key == meta.Key {
+			item.DashboardVersions = append(item.DashboardVersions, dashboardPluginVersion{
+				ID: row.Id, Version: row.Version, Active: row.Active,
+			})
+		}
+	}
 }
 
 type taskPluginRebuildOutcome struct {
@@ -251,6 +303,13 @@ func ListTaskPlugins(c *gin.Context) {
 		}
 		return items[i].Meta.Key < items[j].Meta.Key
 	})
+	if c.Query("view") == "dashboard" {
+		for i := range items {
+			if items[i].Meta.Key == "vstecs-wan3" {
+				projectWanDashboard(&items[i], databasePlugins)
+			}
+		}
+	}
 	common.ApiSuccess(c, items)
 }
 

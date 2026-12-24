@@ -23,6 +23,7 @@ import { useTranslation } from 'react-i18next'
 import { Badge } from '@/components/ui/badge'
 import { resolveLocalizedText } from '@/lib/localized-text'
 
+import { pluginDisplayKey, pluginVersionLabel } from '../lib/plugin-display'
 import type { TaskPluginListItem } from '../types'
 import { PluginIcon } from './plugin-icon'
 import { PluginWebsiteLink } from './plugin-website-link'
@@ -54,6 +55,10 @@ function PluginCardComponent({ row }: { row: Row<TaskPluginListItem> }) {
     i18n.language
   )
   const models = row.original.meta.models ?? []
+  const version = pluginVersionLabel(
+    row.original.meta.key,
+    row.original.meta.version
+  )
   const hiddenModels = models.slice(MAX_VISIBLE_MODELS)
 
   const renderCell = (id: string) => {
@@ -82,7 +87,7 @@ function PluginCardComponent({ row }: { row: Row<TaskPluginListItem> }) {
               {row.original.meta.name}
             </div>
             <div className='text-muted-foreground truncate font-mono text-xs'>
-              {row.original.meta.key}
+              {pluginDisplayKey(row.original.meta.key)}
             </div>
           </div>
         </div>
@@ -100,9 +105,9 @@ function PluginCardComponent({ row }: { row: Row<TaskPluginListItem> }) {
         <Badge
           variant='secondary'
           className='font-mono font-normal'
-          aria-label={`${t('Active version')} ${row.original.meta.version}`}
+          aria-label={`${t('Active version')} ${version}`}
         >
-          {row.original.meta.version ? `v${row.original.meta.version}` : '—'}
+          {version ? `v${version}` : '—'}
         </Badge>
       </div>
 

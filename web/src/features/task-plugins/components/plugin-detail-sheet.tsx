@@ -54,6 +54,11 @@ import {
   getTaskPlugin,
   getTaskPluginVersions,
 } from '../api'
+import {
+  isJjWan,
+  pluginDisplayKey,
+  pluginVersionLabel,
+} from '../lib/plugin-display'
 import type { TaskPluginListItem } from '../types'
 import { JavaScriptViewer } from './javascript-viewer'
 import { PluginIcon } from './plugin-icon'
@@ -85,23 +90,24 @@ function PluginDetailContent(props: { plugin: TaskPluginListItem }) {
   const { t, i18n } = useTranslation()
   const queryClient = useQueryClient()
   const key = props.plugin?.meta.key ?? ''
+  const summaryOnly = isJjWan(key)
   const [activeTab, setActiveTab] = useState('overview')
   const [sandboxVisited, setSandboxVisited] = useState(false)
   const [compareVersion, setCompareVersion] = useState('')
   const detailQuery = useQuery({
     queryKey: ['task-plugin', key],
     queryFn: () => getTaskPlugin(key),
-    enabled: Boolean(key),
+    enabled: Boolean(key) && !summaryOnly,
   })
   const versionsQuery = useQuery({
     queryKey: ['task-plugin-versions', key],
     queryFn: () => getTaskPluginVersions(key),
-    enabled: Boolean(key),
+    enabled: Boolean(key) && !summaryOnly,
   })
   const compareQuery = useQuery({
     queryKey: ['task-plugin', key, compareVersion],
     queryFn: () => getTaskPlugin(key, compareVersion),
-    enabled: Boolean(key && compareVersion),
+    enabled: Boolean(key && compareVersion) && !summaryOnly,
   })
   const activateMutation = useMutation({
     mutationFn: (version: string) => activateTaskPlugin(key, version),
@@ -112,17 +118,27 @@ function PluginDetailContent(props: { plugin: TaskPluginListItem }) {
       queryClient.invalidateQueries({ queryKey: ['task-plugin', key] })
       queryClient.invalidateQueries({ queryKey: ['task-plugin-versions', key] })
     },
-    onError: (error) => handleServerError(error),
+    onError: (error) => {
+      if (summaryOnly) toast.error(t('Plugin activation failed'))
+      else handleServerError(error)
+    },
   })
-  const detail = detailQuery.data
-  const versions = versionsQuery.data ?? []
+  // Both the detail and versions endpoints return actual JavaScript. The
+  // dashboard summary needs neither, including when viewing inactive rows.
+  const detail = summaryOnly ? props.plugin : detailQuery.data
+  const versions = summaryOnly
+    ? (props.plugin.dashboard_versions ?? []).map((row) => ({
+        ...row,
+        remark: '',
+      }))
+    : (versionsQuery.data ?? [])
   const description = resolveLocalizedText(
     detail?.meta.description ?? props.plugin?.meta.description,
     i18n.language
   )
   let detailState = null
-  if (detailQuery.isPending) detailState = <LoadingState />
-  else if (detailQuery.isError) {
+  if (!summaryOnly && detailQuery.isPending) detailState = <LoadingState />
+  else if (!summaryOnly && detailQuery.isError) {
     detailState = (
       <ErrorState
         description={detailQuery.error.message}
@@ -132,8 +148,10 @@ function PluginDetailContent(props: { plugin: TaskPluginListItem }) {
   } else if (!detail) detailState = <EmptyState />
 
   let versionsState = null
-  if (versionsQuery.isPending) versionsState = <LoadingState />
-  else if (versionsQuery.isError) {
+  if (summaryOnly && !props.plugin.dashboard_versions) {
+    versionsState = <EmptyState title={t('Hidden')} />
+  } else if (!summaryOnly && versionsQuery.isPending) versionsState = <LoadingState />
+  else if (!summaryOnly && versionsQuery.isError) {
     versionsState = (
       <ErrorState
         description={versionsQuery.error.message}
@@ -190,19 +208,24 @@ function PluginDetailContent(props: { plugin: TaskPluginListItem }) {
         </SheetTitle>
         <div className='flex min-w-0 items-center gap-1'>
           <span className='text-muted-foreground min-w-0 font-mono text-xs break-all'>
-            {key}
+            {pluginDisplayKey(key)}
           </span>
-          <CopyButton
-            value={key}
-            className='size-7'
-            iconClassName='size-3.5'
-            aria-label={t('Copy plugin key')}
-          />
+          {!summaryOnly && (
+            <CopyButton
+              value={key}
+              className='size-7'
+              iconClassName='size-3.5'
+              aria-label={t('Copy plugin key')}
+            />
+          )}
           <Badge
             variant='secondary'
             className='ml-auto h-auto max-w-[35%] shrink-0 font-mono break-all whitespace-normal'
           >
-            {detail?.meta.version ?? props.plugin.meta.version}
+            {pluginVersionLabel(
+              key,
+              detail?.meta.version ?? props.plugin.meta.version
+            )}
           </Badge>
         </div>
         <SheetDescription className='max-h-24 overflow-y-auto text-xs leading-relaxed break-words'>
@@ -225,10 +248,16 @@ function PluginDetailContent(props: { plugin: TaskPluginListItem }) {
           >
             <TabsTrigger value='overview'>{t('Overview')}</TabsTrigger>
             <TabsTrigger value='billing'>{t('Billing parameters')}</TabsTrigger>
-            <TabsTrigger value='source'>{t('Plugin source')}</TabsTrigger>
+            {!summaryOnly && (
+              <TabsTrigger value='source'>{t('Plugin source')}</TabsTrigger>
+            )}
             <TabsTrigger value='versions'>{t('Version history')}</TabsTrigger>
-            <TabsTrigger value='diff'>{t('Source diff')}</TabsTrigger>
-            <TabsTrigger value='sandbox'>{t('Plugin sandbox')}</TabsTrigger>
+            {!summaryOnly && (
+              <>
+                <TabsTrigger value='diff'>{t('Source diff')}</TabsTrigger>
+                <TabsTrigger value='sandbox'>{t('Plugin sandbox')}</TabsTrigger>
+              </>
+            )}
           </TabsList>
         </div>
         <TabsContent value='overview' className={panelClassName}>
@@ -264,24 +293,26 @@ function PluginDetailContent(props: { plugin: TaskPluginListItem }) {
             </div>
           )}
         </TabsContent>
-        <TabsContent value='source' className={panelClassName}>
-          {detailState ??
-            (detail?.source ? (
-              <JavaScriptViewer
-                value={detail.source}
-                className='bg-muted/20 h-full min-h-48 overflow-hidden rounded-lg border'
-              />
-            ) : (
-              <EmptyState title={t('No source available')} />
-            ))}
-        </TabsContent>
+        {!summaryOnly && (
+          <TabsContent value='source' className={panelClassName}>
+            {detailState ??
+              (detailQuery.data?.source ? (
+                <JavaScriptViewer
+                  value={detailQuery.data.source}
+                  className='bg-muted/20 h-full min-h-48 overflow-hidden rounded-lg border'
+                />
+              ) : (
+                <EmptyState title={t('No source available')} />
+              ))}
+          </TabsContent>
+        )}
         <TabsContent value='versions' className={panelClassName}>
           {versionsState ?? (
             <Table>
               <TableHeader>
                 <TableRow>
                   <TableHead>{t('Version')}</TableHead>
-                  <TableHead>{t('Remark')}</TableHead>
+                  {!summaryOnly && <TableHead>{t('Remark')}</TableHead>}
                   <TableHead>{t('Status')}</TableHead>
                   <TableHead className='text-right'>{t('Actions')}</TableHead>
                 </TableRow>
@@ -289,10 +320,14 @@ function PluginDetailContent(props: { plugin: TaskPluginListItem }) {
               <TableBody>
                 {versions.map((version) => (
                   <TableRow key={version.id}>
-                    <TableCell>{version.version}</TableCell>
-                    <TableCell className='max-w-64 break-words whitespace-normal'>
-                      {version.remark || '—'}
+                    <TableCell>
+                      {pluginVersionLabel(key, version.version)}
                     </TableCell>
+                    {!summaryOnly && (
+                      <TableCell className='max-w-64 break-words whitespace-normal'>
+                        {version.remark || '—'}
+                      </TableCell>
+                    )}
                     <TableCell>
                       {version.active ? <Badge>{t('Active')}</Badge> : '—'}
                     </TableCell>
@@ -314,7 +349,7 @@ function PluginDetailContent(props: { plugin: TaskPluginListItem }) {
           )}
         </TabsContent>
         <TabsContent value='diff' className={`${panelClassName} space-y-3`}>
-          {detailState ?? versionsState ?? (
+          {summaryOnly ? null : detailState ?? versionsState ?? (
             <>
               <Combobox
                 options={versions
@@ -345,10 +380,10 @@ function PluginDetailContent(props: { plugin: TaskPluginListItem }) {
               {compareVersion &&
                 !compareQuery.isError &&
                 compareQuery.data &&
-                detail && (
+                detailQuery.data && (
                   <SourceDiff
                     before={compareQuery.data.source}
-                    after={detail.source}
+                    after={detailQuery.data.source}
                   />
                 )}
             </>
@@ -359,7 +394,7 @@ function PluginDetailContent(props: { plugin: TaskPluginListItem }) {
           keepMounted={sandboxVisited}
           className={panelClassName}
         >
-          {sandboxVisited && <PluginSandbox pluginKey={key} />}
+          {!summaryOnly && sandboxVisited && <PluginSandbox pluginKey={key} />}
         </TabsContent>
       </Tabs>
     </SheetContent>

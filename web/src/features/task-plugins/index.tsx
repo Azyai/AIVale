@@ -44,6 +44,7 @@ import { MarketplacePanel } from './components/marketplace-panel'
 import { PluginDetailSheet } from './components/plugin-detail-sheet'
 import { PluginsTable } from './components/plugins-table'
 import { UploadDialog } from './components/upload-dialog'
+import { pluginDisplayKey } from './lib/plugin-display'
 import type { TaskPluginListItem } from './types'
 
 export function TaskPlugins() {
@@ -158,7 +159,10 @@ export function TaskPlugins() {
       </SectionPageLayout>
       <PluginDetailSheet
         key={detail?.meta.key ?? ''}
-        plugin={detail}
+        plugin={
+          pluginsQuery.data?.find((item) => item.meta.key === detail?.meta.key) ??
+          detail
+        }
         onOpenChange={(open) => {
           if (!open) setDetail(null)
         }}
@@ -184,7 +188,7 @@ export function TaskPlugins() {
                 .filter((plugin) => plugin.source === 'override')
                 .map((plugin) => (
                   <li key={plugin.meta.key}>
-                    {plugin.meta.name} ({plugin.meta.key}):{' '}
+                    {plugin.meta.name} ({pluginDisplayKey(plugin.meta.key)}):{' '}
                     {t('{{channels}} channels, {{tasks}} in-flight tasks', {
                       channels: plugin.channel_count,
                       tasks: plugin.in_flight_count,

@@ -29,6 +29,7 @@ import { Button } from '@/components/ui/button'
 import { Combobox } from '@/components/ui/combobox'
 import { Spinner } from '@/components/ui/spinner'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { handleServerError } from '@/lib/handle-server-error'
 
 import {
   activateTaskPlugin,
@@ -40,6 +41,11 @@ import {
   resolvePluginSourceUrl,
   type InstallState,
 } from '../lib/marketplace'
+import {
+  mentionsJjWan,
+  pluginDisplayName,
+  pluginVersionLabel,
+} from '../lib/plugin-display'
 import { fetchPluginIconDataUri } from '../lib/plugin-icon-file'
 import {
   computeSourceSha256,
@@ -144,6 +150,9 @@ function MarketplaceInstallContent(
   })
 
   const installMutation = useMutation({
+    onError: (error) => {
+      if (!mentionsJjWan(error.message)) handleServerError(error)
+    },
     mutationFn: async () => {
       if (
         !entry ||
@@ -175,8 +184,8 @@ function MarketplaceInstallContent(
     onSuccess: (detail) => {
       toast.success(
         t('Installed {{name}} v{{version}}', {
-          name: detail.meta.name,
-          version: detail.meta.version,
+          name: pluginDisplayName(detail.meta),
+          version: pluginVersionLabel(detail.meta.key, detail.meta.version),
         })
       )
       props.onOpenChange(false)
@@ -436,9 +445,10 @@ function MarketplaceInstallContent(
           <p className='text-destructive text-sm font-medium'>
             {t('Plugin installation failed')}
           </p>
-          {/* Verbatim: preflight rejections name the conflicting plugin. */}
           <p className='text-destructive text-sm whitespace-pre-wrap'>
-            {installMutation.error.message}
+            {mentionsJjWan(installMutation.error.message)
+              ? t('Operation failed')
+              : installMutation.error.message}
           </p>
           <p className='text-muted-foreground text-xs'>
             {t(

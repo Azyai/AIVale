@@ -22,6 +22,7 @@ import { CopyButton } from '@/components/copy-button'
 import { Badge } from '@/components/ui/badge'
 import { getChannelTypeLabel } from '@/features/channels/lib/channel-utils'
 
+import { isJjWan } from '../lib/plugin-display'
 import { getPluginWebsite } from '../lib/plugin-website'
 import type { TaskPluginMeta } from '../types'
 import { PluginEndpoints } from './plugin-endpoints'
@@ -33,6 +34,7 @@ type PluginMetadataCardProps = { meta: TaskPluginMeta }
 export function PluginMetadataCard(props: PluginMetadataCardProps) {
   const { t } = useTranslation()
   const models = props.meta.models ?? []
+  const privateDriver = isJjWan(props.meta.key)
   const fields = [
     { label: t('Sort priority'), value: String(props.meta.sortPriority ?? 0) },
     { label: t('Fetch mode'), value: props.meta.fetchMode },
@@ -74,11 +76,12 @@ export function PluginMetadataCard(props: PluginMetadataCardProps) {
               {t('Plugin website')}
             </dt>
             <dd>
-              {getPluginWebsite(props.meta.website) ? (
+              {privateDriver && <span className='text-sm'>{t('Hidden')}</span>}
+              {!privateDriver && (getPluginWebsite(props.meta.website) ? (
                 <PluginWebsiteLink website={props.meta.website} />
               ) : (
                 <span className='text-sm'>{t('Not declared')}</span>
-              )}
+              ))}
             </dd>
           </div>
           <div className='min-w-0 space-y-1 sm:col-span-2'>
@@ -87,9 +90,9 @@ export function PluginMetadataCard(props: PluginMetadataCardProps) {
             </dt>
             <dd className='flex items-start gap-2'>
               <span className='min-w-0 flex-1 pt-1 font-mono text-xs break-all'>
-                {props.meta.baseUrl || t('Not declared')}
+                {privateDriver ? t('Hidden') : props.meta.baseUrl || t('Not declared')}
               </span>
-              {canCopyBaseUrl && (
+              {!privateDriver && canCopyBaseUrl && (
                 <CopyButton
                   value={props.meta.baseUrl ?? ''}
                   className='size-7'
