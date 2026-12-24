@@ -27,6 +27,12 @@ func (t TaskStatus) ToVideoStatus() string {
 		status = dto.VideoStatusCompleted
 	case TaskStatusFailure:
 		status = dto.VideoStatusFailed
+	case TaskStatusReview:
+		status = "pending_review"
+	case TaskStatusSettled:
+		status = "settled"
+	case TaskStatusReleased:
+		status = "released"
 	default:
 		status = dto.VideoStatusUnknown // Default fallback
 	}
@@ -41,6 +47,9 @@ const (
 	TaskStatusFailure               = "FAILURE"
 	TaskStatusSuccess               = "SUCCESS"
 	TaskStatusUnknown               = "UNKNOWN"
+	TaskStatusReview                = "PENDING_REVIEW"
+	TaskStatusSettled               = "SETTLED"
+	TaskStatusReleased              = "RELEASED"
 )
 
 // TaskRefundLegacyCutoff separates tasks created before timeout refunds were
@@ -109,6 +118,9 @@ func (m Properties) Value() (driver.Value, error) {
 }
 
 type TaskPrivateData struct {
+	SubmitReviewID string `json:"submit_review_id,omitempty"`
+	SharedChargeID string `json:"shared_charge_id,omitempty"`
+	ReviewBinding  string `json:"review_binding,omitempty"`
 	Key            string `json:"key,omitempty"`
 	UpstreamTaskID string `json:"upstream_task_id,omitempty"` // 上游真实 task ID
 	ResultURL      string `json:"result_url,omitempty"`       // 任务成功后的结果 URL（视频地址等）
@@ -212,7 +224,7 @@ func (p *TaskPrivateData) Scan(val any) error {
 }
 
 func (p TaskPrivateData) Value() (driver.Value, error) {
-	if p.Key == "" && p.UpstreamTaskID == "" && p.ResultURL == "" &&
+	if p.SubmitReviewID == "" && p.SharedChargeID == "" && p.Key == "" && p.UpstreamTaskID == "" && p.ResultURL == "" &&
 		p.Execution == nil && p.BillingSource == "" && p.SubscriptionId == 0 &&
 		p.FundingTeamID == 0 && p.FundingUserID == 0 &&
 		p.TokenId == 0 && p.NodeName == "" && p.BillingContext == nil &&
@@ -366,10 +378,13 @@ func TaskGetAllTasks(startIdx int, num int, queryParams SyncTaskQueryParams) []*
 	return tasks
 }
 
+// A reconciliation is never an automatically pollable/refundable job.
+var inactiveTaskStatuses = []string{TaskStatusFailure, TaskStatusSuccess, TaskStatusReview, TaskStatusSettled, TaskStatusReleased}
+
 func GetTimedOutUnfinishedTasks(cutoffUnix int64, limit int) []*Task {
 	var tasks []*Task
 	err := DB.Where("progress != ?", "100%").
-		Where("status NOT IN ?", []string{TaskStatusFailure, TaskStatusSuccess}).
+		Where("status NOT IN ?", inactiveTaskStatuses).
 		Where("submit_time < ?", cutoffUnix).
 		Order("submit_time").
 		Limit(limit).
@@ -384,7 +399,7 @@ func GetAllUnFinishSyncTasks(limit int) []*Task {
 	var tasks []*Task
 	var err error
 	// get all tasks progress is not 100%
-	err = DB.Where("progress != ?", "100%").Where("status != ?", TaskStatusFailure).Where("status != ?", TaskStatusSuccess).Limit(limit).Order("id").Find(&tasks).Error
+	err = DB.Where("progress != ?", "100%").Where("status NOT IN ?", inactiveTaskStatuses).Limit(limit).Order("id").Find(&tasks).Error
 	if err != nil {
 		return nil
 	}
@@ -399,8 +414,7 @@ func HasUnfinishedSyncTasks() bool {
 	var id int64
 	err := DB.Model(&Task{}).
 		Where("progress != ?", "100%").
-		Where("status != ?", TaskStatusFailure).
-		Where("status != ?", TaskStatusSuccess).
+		Where("status NOT IN ?", inactiveTaskStatuses).
 		Limit(1).
 		Pluck("id", &id).Error
 	return err == nil && id != 0
@@ -558,6 +572,13 @@ func (t *Task) UpdateQuota() error {
 // falls back to INSERT ON CONFLICT when the WHERE-guarded UPDATE matches
 // zero rows, which silently bypasses the CAS guard.
 func (t *Task) UpdateWithStatus(fromStatus TaskStatus) (bool, error) {
+	if t.PrivateData.SubmitReviewID != "" || t.PrivateData.SharedChargeID != "" && (t.Status == TaskStatusFailure || t.Status == TaskStatusSuccess) {
+		return false, ErrTaskReviewConflict
+	}
+	if t.PrivateData.SharedChargeID != "" && t.Progress == "100%" {
+		// A nonterminal task must remain visible to polling and recovery.
+		t.Progress = ""
+	}
 	result := DB.Model(t).Where("status = ?", fromStatus).Select("*").Updates(t)
 	if result.Error != nil {
 		return false, result.Error
