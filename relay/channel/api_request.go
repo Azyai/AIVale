@@ -570,9 +570,38 @@ func doRequest(c *gin.Context, req *http.Request, info *common.RelayInfo) (*http
 	if internalAgent {
 		service.MarkAgentModelDispatchAttempted(c)
 	}
+	guard := service.SubmitGuard(c)
+	if guard != nil {
+		// This POST must not be replayed. Bound both request and response
+		// reads, even when the shared client's total timeout is unlimited.
+		req.GetBody = nil
+		if err := guard.Dispatch(req, info); err != nil {
+			return nil, err
+		}
+		remaining := time.Until(time.Unix(guard.Receipt.CreatedAt, 0).Add(5 * time.Minute))
+		if remaining <= 0 || req.Context().Err() != nil {
+			guard.Rejection = true
+			guard.Receipt.Reason = "not_sent"
+			return nil, errors.New("cancelled before dispatch")
+		}
+		if err := guard.Arm(req.Context()); err != nil {
+			return nil, err
+		}
+		remaining = time.Until(time.Unix(guard.Receipt.CreatedAt, 0).Add(5 * time.Minute))
+		if remaining <= 0 || req.Context().Err() != nil {
+			guard.Rejection = true
+			guard.Receipt.Reason = "not_sent"
+			return nil, errors.New("cancelled at dispatch boundary")
+		}
+		if relayClient.Timeout <= 0 || relayClient.Timeout > remaining {
+			relayClient.Timeout = remaining
+		}
+	}
 	resp, err := relayClient.Do(req)
 	if err != nil {
-		if internalAgent {
+		if guard != nil {
+			return nil, errors.New("guarded task transport interrupted")
+		} else if internalAgent {
 			logger.LogError(c, "agent model upstream request failed")
 		} else {
 			logger.LogError(c, "do request failed: "+err.Error())

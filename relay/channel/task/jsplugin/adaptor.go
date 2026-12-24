@@ -534,6 +534,10 @@ func (a *TaskAdaptor) ParseResponse(c *gin.Context, resp *http.Response, info *r
 	streaming := a.submit != nil && a.submit.ResponseType == "sse"
 	mediaType, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Type"))
 	acceptedStream := streaming || mediaType == "text/event-stream"
+	guard := service.SubmitGuard(c)
+	if guard != nil && acceptedStream {
+		return nil, service.TaskErrorWrapperLocal(errors.New("guarded video submission requires a JSON receipt"), "task_submit_unconfirmed", http.StatusBadGateway)
+	}
 	defer func() {
 		if acceptedStream && taskErr != nil {
 			taskErr.NoRetry = true
@@ -552,6 +556,9 @@ func (a *TaskAdaptor) ParseResponse(c *gin.Context, resp *http.Response, info *r
 		body, err = io.ReadAll(io.LimitReader(resp.Body, maxTaskPluginPersistedJSONBytes+1))
 		if err == nil && len(body) > maxTaskPluginPersistedJSONBytes {
 			err = fmt.Errorf("task submit response exceeds size limit")
+		}
+		if guard != nil && err == nil && !guard.ObserveReceipt(c.Request.Context(), body) {
+			return nil, service.TaskErrorWrapperLocal(errors.New("missing or ambiguous provider receipt"), "task_submit_unconfirmed", http.StatusBadGateway)
 		}
 		responseBody = string(body)
 		var decoded any
@@ -688,7 +695,35 @@ func (a *TaskAdaptor) FetchTask(baseURL, key string, task *model.Task, proxy str
 	return a.doFetchDescriptor(baseURL, proxy, descriptor)
 }
 
+// A protected task must not silently switch to a new parser or invoke a
+// submit descriptor during restart recovery. Never follow a query redirect.
+func (a *TaskAdaptor) FetchReviewedTask(ctx context.Context, baseURL, key string, task *model.Task, proxy string) (*http.Response, error) {
+	execution := task.PrivateData.Execution
+	if execution == nil || execution.TaskPlugin == nil || execution.TaskPlugin.Key != a.plugin.Meta.Key ||
+		execution.TaskPlugin.Version != a.plugin.Meta.Version || a.plugin.Meta.Key != "vstecs-wan3" ||
+		a.plugin.Meta.Version != "1.0.2" || task.PrivateData.UpstreamTaskID == "" {
+		return nil, errors.New("protected task plugin version unavailable")
+	}
+	input, err := a.queryContext(task, key, baseURL, proxy)
+	if err != nil {
+		return nil, err
+	}
+	d, err := a.requestDescriptor(ctx, "buildQueryRequest", input)
+	if err != nil {
+		return nil, err
+	}
+	root := strings.TrimSuffix(strings.TrimRight(strings.TrimSpace(baseURL), "/"), "/v1")
+	if d.Method != http.MethodGet || d.Body != nil || d.URL != root+"/v1/videos/"+task.PrivateData.UpstreamTaskID {
+		return nil, errors.New("invalid protected task query")
+	}
+	return a.fetchDescriptor(ctx, baseURL, proxy, d, true)
+}
+
 func (a *TaskAdaptor) doFetchDescriptor(baseURL, proxy string, descriptor requestDescriptor) (*http.Response, error) {
+	return a.fetchDescriptor(context.Background(), baseURL, proxy, descriptor, false)
+}
+
+func (a *TaskAdaptor) fetchDescriptor(ctx context.Context, baseURL, proxy string, descriptor requestDescriptor, guarded bool) (*http.Response, error) {
 	if err := pluginruntime.ValidateRequestURL(descriptor.URL, baseURL, a.plugin.Meta.AllowedHosts); err != nil {
 		return nil, err
 	}
@@ -710,7 +745,7 @@ func (a *TaskAdaptor) doFetchDescriptor(baseURL, proxy string, descriptor reques
 	if method == "" {
 		method = http.MethodGet
 	}
-	req, err := http.NewRequest(method, descriptor.URL, requestBody)
+	req, err := http.NewRequestWithContext(ctx, method, descriptor.URL, requestBody)
 	if err != nil {
 		return nil, err
 	}
@@ -720,6 +755,11 @@ func (a *TaskAdaptor) doFetchDescriptor(baseURL, proxy string, descriptor reques
 	client, err := service.GetHttpClientWithProxy(proxy)
 	if err != nil {
 		return nil, err
+	}
+	if guarded {
+		copyClient := *client
+		copyClient.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+		client = &copyClient
 	}
 	started := time.Now()
 	resp, err := client.Do(req)
