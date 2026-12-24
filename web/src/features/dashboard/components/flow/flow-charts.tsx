@@ -102,13 +102,13 @@ interface FlowChartsProps {
 }
 
 const FLOW_METRIC_OPTIONS = [
-  { value: 'quota', labelKey: 'By quota', icon: WalletCards },
+  { value: 'quota', labelKey: 'Net spend', icon: WalletCards },
   { value: 'tokens', labelKey: 'By tokens', icon: Hash },
   { value: 'requests', labelKey: 'By requests', icon: Activity },
 ] as const
 
 const FLOW_METRIC_LABEL_KEYS: Record<FlowMetric, string> = {
-  quota: 'Quota',
+  quota: 'Net spend',
   tokens: 'Tokens',
   requests: 'Requests',
 }
@@ -370,13 +370,18 @@ export function FlowCharts(props: FlowChartsProps) {
       t,
     ]
   )
+  const formatNodeMetricValue = useCallback(
+    (value: number) =>
+      metric === 'quota' ? formatQuota(value) : formatFlowMetricNumber(value),
+    [metric]
+  )
   const userFilterOptions = useMemo(
     () =>
       flowData.filterOptions.users.map((user) => ({
-        label: `${user.label} · ${user.valueLabel}`,
+        label: `${user.label} · ${formatNodeMetricValue(user.valueRaw)}`,
         value: user.value,
       })),
-    [flowData.filterOptions.users]
+    [flowData.filterOptions.users, formatNodeMetricValue]
   )
   const nodeFilterStages = useMemo(
     () => visibleStages.filter((stage) => stage !== 'user'),
@@ -388,11 +393,8 @@ export function FlowCharts(props: FlowChartsProps) {
     [flowData.filterOptions.nodes]
   )
   const metricLabel = t(FLOW_METRIC_LABEL_KEYS[metric])
-  const formatNodeMetricValue = useCallback(
-    (value: number) =>
-      metric === 'quota' ? formatQuota(value) : formatFlowMetricNumber(value),
-    [metric]
-  )
+  const showRefundLegend =
+    metric === 'quota' && flowData.flow.links.some((link) => link.quota < 0)
   // Explicit filters (the chips/dropdown control) narrow the rows that feed the
   // chart. They are intentionally independent from the click-to-highlight state
   // below so selecting a filter never dims a node, it removes unrelated rows.
@@ -451,7 +453,7 @@ export function FlowCharts(props: FlowChartsProps) {
   const flowSpec = useMemo(
     () =>
       buildFlowSankeySpec(flowData.flow, chartTitle, formatQuota, {
-        quota: t('Quota'),
+        quota: t('Net spend'),
         tokens: t('Tokens'),
         requests: t('Requests'),
         share: t('Share'),
@@ -662,11 +664,25 @@ export function FlowCharts(props: FlowChartsProps) {
 
       <div className='overflow-hidden rounded-lg border'>
         <div className='flex w-full flex-col gap-2 border-b px-3 py-2 sm:px-5 sm:py-3 lg:flex-row lg:items-center lg:justify-between'>
-          <div className='flex min-w-0 items-center gap-2'>
+          <div className='flex min-w-0 flex-wrap items-center gap-2'>
             <IconBadge tone='info' size='sm'>
               <GitBranch />
             </IconBadge>
             <div className='text-sm font-semibold'>{chartTitle}</div>
+            {!isLoading && !isError && !!flowRows?.length && (
+              <span className='text-muted-foreground text-xs tabular-nums'>
+                {t('Net spend')} {formatQuota(flowData.summary.quota)}
+              </span>
+            )}
+            {showRefundLegend && (
+              <span className='text-muted-foreground inline-flex items-center gap-1 text-xs'>
+                <span
+                  className='size-2 rounded-full bg-red-600'
+                  aria-hidden='true'
+                />
+                {t('Refund')}
+              </span>
+            )}
           </div>
           <TooltipProvider>
             <div className='flex min-w-0 items-center gap-1 overflow-x-auto pb-1 lg:justify-end lg:pb-0'>

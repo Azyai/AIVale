@@ -99,6 +99,7 @@ const DEFAULT_FLOW_SANKEY_LABELS: FlowSankeyLabels = {
 }
 
 const DEFAULT_FLOW_CHART_COLOR = '#1664FF'
+const REFUND_FLOW_COLOR = '#dc2626'
 
 const FLOW_NODE_KINDS: readonly FlowNodeKind[] = [
   'user',
@@ -805,10 +806,16 @@ function buildFlowGraph(
     )
   )
 
-  const flowLinks = [...links.values()].sort(
-    (a, b) =>
-      a.source.localeCompare(b.source) || a.target.localeCompare(b.target)
-  )
+  const flowLinks = [...links.values()]
+    .filter((link) => link.value !== 0)
+    .sort(
+      (a, b) =>
+        a.source.localeCompare(b.source) || a.target.localeCompare(b.target)
+    )
+  // Net each edge before converting to a non-negative Sankey width. Keep
+  // signed quota for totals and tooltips. Shares of a signed total can exceed
+  // 100% and are undefined when refunds cancel the charges.
+  const hasRefunds = flowLinks.some((link) => link.value < 0)
   const firstStepSources = new Set(
     preparedPaths
       .map((prepared) => prepared.path[0]?.id)
@@ -817,13 +824,29 @@ function buildFlowGraph(
   const total = flowLinks
     .filter((link) => firstStepSources.has(link.source))
     .reduce((sum, link) => sum + link.value, 0)
+  const connectedNodes = new Set<string>()
   for (const link of flowLinks) {
-    link.share = total > 0 ? link.value / total : 0
+    connectedNodes.add(link.source)
+    connectedNodes.add(link.target)
+    if (!hasRefunds && total > 0) link.share = link.value / total
+    if (link.value < 0) {
+      link.value = -link.value
+      link.color = REFUND_FLOW_COLOR
+    }
   }
   assignLinkDisplayColors(flowLinks)
 
+  const flowNodes = [...nodes.values()].filter((node) =>
+    connectedNodes.has(node.id)
+  )
+  for (const node of flowNodes) {
+    if (node.value < 0) {
+      node.value = -node.value
+      node.color = REFUND_FLOW_COLOR
+    }
+  }
   return {
-    nodes: [...nodes.values()].sort(byValueThenLabel),
+    nodes: flowNodes.sort(byValueThenLabel),
     links: flowLinks,
   }
 }
