@@ -30,7 +30,10 @@ export interface QuotaDataItem {
   created_at: number
   token_used?: number
   count?: number
+  /** Net spend after posted refunds, in quota units. */
   quota?: number
+  consumed_quota?: number
+  refunded_quota?: number
 }
 
 export interface FlowQuotaDataItem {

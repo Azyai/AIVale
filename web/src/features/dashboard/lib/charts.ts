@@ -24,7 +24,7 @@ import type {
   ProcessedChartData,
   ProcessedUserChartData,
 } from '@/features/dashboard/types'
-import { getCurrencyDisplay } from '@/lib/currency'
+import { formatQuotaWithCurrency } from '@/lib/currency'
 import { formatChartTime, type TimeGranularity } from '@/lib/time'
 
 type TFunction = (key: string) => string
@@ -50,18 +50,16 @@ export function getDashboardChartColors(domainLength: number): string[] {
   )
 }
 
-function renderQuotaCompat(rawQuota: number, digits = 4): string {
-  const { config, meta } = getCurrencyDisplay()
-  if (meta.kind === 'tokens') return rawQuota.toLocaleString()
-  const usd = rawQuota / config.quotaPerUnit
-  const rate = 'exchangeRate' in meta ? meta.exchangeRate : 1
-  const symbol = 'symbol' in meta ? meta.symbol : '$'
-  const value = usd * rate
-  const fixed = value.toFixed(digits)
-  if (Number.parseFloat(fixed) === 0 && rawQuota > 0 && value > 0) {
-    return symbol + Math.pow(10, -digits).toFixed(digits)
+function formatQuotaLabel(value: number | string): string {
+  return formatQuotaWithCurrency(Number(value))
+}
+
+function netSpendAxis() {
+  return {
+    orient: 'left',
+    type: 'linear',
+    label: { formatMethod: formatQuotaLabel },
   }
-  return symbol + fixed
 }
 
 /**
@@ -78,8 +76,6 @@ export function processChartData(
 
   const formatInt = (value: number) =>
     Intl.NumberFormat(undefined, { maximumFractionDigits: 0 }).format(value)
-  const formatQuotaValue = (value: number) => renderQuotaCompat(value, 4)
-  const formatQuotaTotal = (value: number) => renderQuotaCompat(value, 2)
 
   const MAX_TOOLTIP_MODELS = 15
   const isOtherTooltipKey = (key: string) =>
@@ -106,7 +102,7 @@ export function processChartData(
           sum =
             Number((array[i].datum as Record<string, unknown>)?.TimeSum) || sum
         }
-        array[i].value = formatQuotaValue(v)
+        array[i].value = formatQuotaWithCurrency(v)
       }
 
       if (collapseOverflow && array.length > MAX_TOOLTIP_MODELS) {
@@ -124,7 +120,7 @@ export function processChartData(
           ...visible,
           {
             key: otherLabel,
-            value: formatQuotaValue(otherSum),
+            value: formatQuotaWithCurrency(otherSum),
             hasShape: true,
             shapeType: 'square',
             shapeFill: otherTooltipColor,
@@ -136,7 +132,7 @@ export function processChartData(
 
       array.unshift({
         key: tt('Total:'),
-        value: formatQuotaValue(sum),
+        value: formatQuotaWithCurrency(sum),
       })
       return array
     }
@@ -169,7 +165,7 @@ export function processChartData(
         type: 'bar',
         data: [{ id: 'barData', values: [] }],
         xField: 'Time',
-        yField: 'Usage',
+        yField: 'rawQuota',
         seriesField: 'Model',
         stack: true,
         legends: { visible: true, selectMode: 'single' },
@@ -178,7 +174,7 @@ export function processChartData(
         type: 'area',
         data: [{ id: 'areaData', values: [] }],
         xField: 'Time',
-        yField: 'Usage',
+        yField: 'rawQuota',
         seriesField: 'Model',
         stack: true,
         legends: { visible: true, selectMode: 'single' },
@@ -207,13 +203,10 @@ export function processChartData(
           text: tt('Call Count Ranking'),
         },
       },
-      totalQuotaDisplay: formatQuotaTotal(0),
+      totalQuotaDisplay: formatQuotaWithCurrency(0),
       totalCountDisplay: formatInt(0),
     }
   }
-
-  const { config } = getCurrencyDisplay()
-  const quotaPerUnit = config.quotaPerUnit
 
   // Aggregate all metrics by time and model
   const timeModelMap = new Map<
@@ -225,9 +218,11 @@ export function processChartData(
     { quota: number; count: number; tokens: number }
   >()
   const timeTimestamps = new Map<string, number>()
+  let lastTime = 0
 
   data.forEach((item) => {
     const timestamp = Number(item.created_at)
+    lastTime = Math.max(lastTime, timestamp)
     const timeKey = formatChartTime(timestamp, timeGranularity)
     timeTimestamps.set(
       timeKey,
@@ -265,9 +260,6 @@ export function processChartData(
   })
 
   const allModels = [...modelTotalsMap.keys()]
-  const sortedTimes = [...timeTimestamps]
-    .sort((a, b) => a[1] - b[1])
-    .map(([time]) => time)
   const sortedModels = [...allModels].sort()
   const modelColorDomain = [...new Set([...sortedModels, otherLabel])]
   const modelColorRange = getDashboardChartColors(modelColorDomain.length)
@@ -280,28 +272,18 @@ export function processChartData(
     range: modelColorRange,
   }
 
-  // Pad time points if too few (default 7 points)
-  const MAX_TREND_POINTS = MAX_CHART_TREND_POINTS
-  const fillTimePoints = (times: string[]) => {
-    if (times.length >= MAX_TREND_POINTS) return times
-    const lastTime = Math.max(
-      ...data.map((item) => Number(item.created_at) || 0)
-    )
-    let intervalSec = 3600
-    if (timeGranularity === 'week') {
-      intervalSec = 604800
-    } else if (timeGranularity === 'day') {
-      intervalSec = 86400
+  // Pad sparse charts without dropping earlier charges or refunds.
+  if (timeTimestamps.size < MAX_CHART_TREND_POINTS) {
+    const interval = { hour: 3600, day: 86400, week: 604800 }[timeGranularity]
+    for (let i = 1; i < MAX_CHART_TREND_POINTS; i++) {
+      const ts = lastTime - i * interval
+      const key = formatChartTime(ts, timeGranularity)
+      if (!timeTimestamps.has(key)) timeTimestamps.set(key, ts)
     }
-    const padded = Array.from({ length: MAX_TREND_POINTS }, (_, i) =>
-      formatChartTime(
-        lastTime - (MAX_TREND_POINTS - 1 - i) * intervalSec,
-        timeGranularity
-      )
-    )
-    return padded
   }
-  const chartTimes = fillTimePoints(sortedTimes)
+  const chartTimes = [...timeTimestamps]
+    .sort((a, b) => a[1] - b[1])
+    .map(([time]) => time)
 
   const totalTimes = [...modelTotalsMap.values()].reduce(
     (sum, x) => sum + (Number(x.count) || 0),
@@ -320,12 +302,11 @@ export function processChartData(
     }))
     .sort((a, b) => b.value - a.value)
 
-  // Stacked bar: model quota distribution (quota -> USD)
+  // Plot integer quota so rounding a tiny charge or refund never hides it.
   const lineValues: Array<{
     Time: string
     Model: string
     rawQuota: number
-    Usage: number
     TimeSum: number
   }> = []
 
@@ -333,14 +314,10 @@ export function processChartData(
     let timeData = sortedModels.map((model) => {
       const stats = timeModelMap.get(time)?.get(model)
       const rawQuota = Number(stats?.quota) || 0
-      const usd = rawQuota ? rawQuota / quotaPerUnit : 0
-      // Match legacy frontend getQuotaWithUnit(..., 4)
-      const usage = usd ? Number(usd.toFixed(4)) : 0
       return {
         Time: time,
         Model: model,
         rawQuota,
-        Usage: usage,
         TimeSum: 0,
       }
     })
@@ -365,28 +342,21 @@ export function processChartData(
 
   const areaValues: typeof lineValues = []
   chartTimes.forEach((time) => {
-    const buckets = new Map<string, { rawQuota: number; usage: number }>()
+    const buckets = new Map<string, number>()
     const modelMap = timeModelMap.get(time)
     let timeSum = 0
     sortedModels.forEach((model) => {
       const stats = modelMap?.get(model)
       const rawQuota = Number(stats?.quota) || 0
-      const usd = rawQuota ? rawQuota / quotaPerUnit : 0
-      const usage = usd ? Number(usd.toFixed(4)) : 0
       timeSum += rawQuota
       const key = topAreaModels.has(model) ? model : otherLabel
-      const prev = buckets.get(key) || { rawQuota: 0, usage: 0 }
-      buckets.set(key, {
-        rawQuota: prev.rawQuota + rawQuota,
-        usage: Number((prev.usage + usage).toFixed(4)),
-      })
+      buckets.set(key, (buckets.get(key) ?? 0) + rawQuota)
     })
-    for (const [model, vals] of buckets) {
+    for (const [model, rawQuota] of buckets) {
       areaValues.push({
         Time: time,
         Model: model,
-        rawQuota: vals.rawQuota,
-        Usage: vals.usage,
+        rawQuota,
         TimeSum: timeSum,
       })
     }
@@ -497,7 +467,8 @@ export function processChartData(
       type: 'bar',
       data: [{ id: 'barData', values: lineValues }],
       xField: 'Time',
-      yField: 'Usage',
+      yField: 'rawQuota',
+      axes: [{ orient: 'bottom', type: 'band' }, netSpendAxis()],
       seriesField: 'Model',
       stack: true,
       legends: { visible: true, selectMode: 'single' },
@@ -513,7 +484,7 @@ export function processChartData(
             {
               key: (datum: Record<string, unknown>) => datum?.Model,
               value: (datum: Record<string, unknown>) =>
-                formatQuotaValue(Number(datum?.rawQuota) || 0),
+                formatQuotaWithCurrency(Number(datum?.rawQuota) || 0),
             },
           ],
         },
@@ -535,7 +506,8 @@ export function processChartData(
       type: 'area',
       data: [{ id: 'areaData', values: areaValues }],
       xField: 'Time',
-      yField: 'Usage',
+      yField: 'rawQuota',
+      axes: [{ orient: 'bottom', type: 'band' }, netSpendAxis()],
       seriesField: 'Model',
       stack: false,
       legends: { visible: true, selectMode: 'single' },
@@ -546,7 +518,7 @@ export function processChartData(
             {
               key: (datum: Record<string, unknown>) => datum?.Model,
               value: (datum: Record<string, unknown>) =>
-                formatQuotaValue(Number(datum?.rawQuota) || 0),
+                formatQuotaWithCurrency(Number(datum?.rawQuota) || 0),
             },
           ],
         },
@@ -688,7 +660,7 @@ export function processChartData(
       background: { fill: 'transparent' },
       animation: true,
     },
-    totalQuotaDisplay: formatQuotaTotal(totalQuotaRaw),
+    totalQuotaDisplay: formatQuotaWithCurrency(totalQuotaRaw),
     totalCountDisplay: formatInt(totalTimes),
   }
 }
@@ -713,10 +685,6 @@ export function processUserChartData(
   limit = 10
 ): ProcessedUserChartData {
   const tt: TFunction = t ?? ((x) => x)
-  const { config } = getCurrencyDisplay()
-  const quotaPerUnit = config.quotaPerUnit
-
-  const formatVal = (raw: number) => renderQuotaCompat(raw, 2)
 
   const emptyResult: ProcessedUserChartData = {
     spec_user_rank: {
@@ -728,7 +696,7 @@ export function processUserChartData(
       direction: 'horizontal',
       title: {
         visible: true,
-        text: tt('User Consumption Ranking'),
+        text: tt('Net spend'),
         subtext: tt('No data available'),
       },
       legends: { visible: false },
@@ -743,7 +711,7 @@ export function processUserChartData(
       seriesField: 'User',
       title: {
         visible: true,
-        text: tt('User Consumption Trend'),
+        text: tt('Net spend'),
         subtext: tt('No data available'),
       },
       legends: { visible: true, selectMode: 'single' },
@@ -755,41 +723,58 @@ export function processUserChartData(
 
   if (!data || data.length === 0) return emptyResult
 
-  const userQuotaTotal = new Map<string, number>()
+  // Older responses have no user ID. Never group two known accounts by name.
+  const userKey = (item: QuotaDataItem) =>
+    item.user_id || item.username || 'unknown'
+  const users = new Map<
+    number | string,
+    { name: string; rawQuota: number; consumed: number; refunded: number }
+  >()
   data.forEach((item) => {
-    const username = item.username || 'unknown'
-    const prev = userQuotaTotal.get(username) || 0
-    userQuotaTotal.set(username, prev + (Number(item.quota) || 0))
+    const key = userKey(item)
+    const user = users.get(key) ?? {
+      name: item.username || 'unknown',
+      rawQuota: 0,
+      consumed: 0,
+      refunded: 0,
+    }
+    user.rawQuota += Number(item.quota) || 0
+    user.consumed += item.consumed_quota ?? item.quota ?? 0
+    user.refunded += item.refunded_quota ?? 0
+    users.set(key, user)
   })
 
-  const sorted = [...userQuotaTotal.entries()].sort((a, b) => b[1] - a[1])
-  const topUsers = sorted.slice(0, limit).map(([u]) => u)
-  const topUserSet = new Set(topUsers)
-  const totalQuota = sorted.slice(0, limit).reduce((s, [, q]) => s + q, 0)
-
-  const rankValues = sorted.slice(0, limit).map(([username, quota]) => ({
-    User: username,
-    rawQuota: quota,
-    Usage: Number((quota / quotaPerUnit).toFixed(4)),
+  const topUsers = [...users]
+    .sort(([a, first], [b, second]) => {
+      const delta = second.rawQuota - first.rawQuota
+      if (delta !== 0) return delta
+      return typeof a === 'number' && typeof b === 'number' ? a - b : 0
+    })
+    .slice(0, limit)
+  // VChart uses the displayed series label as its key as well.
+  const showIds =
+    new Set(topUsers.map(([, u]) => u.name)).size < topUsers.length
+  const rankValues = topUsers.map(([key, user]) => ({
+    User: showIds ? `${user.name} (#${key})` : user.name,
+    rawQuota: user.rawQuota,
+    consumed: user.consumed,
+    refunded: user.refunded,
   }))
-
-  const userColorMap = topUsers.reduce<Record<string, string>>(
-    (acc, user, i) => {
-      acc[user] = USER_COLORS[i % USER_COLORS.length]
-      return acc
-    },
-    {}
+  const totalQuota = rankValues.reduce((sum, row) => sum + row.rawQuota, 0)
+  const userColorMap = Object.fromEntries(
+    rankValues.map(({ User }, i) => [User, USER_COLORS[i % USER_COLORS.length]])
   )
 
-  const timeUserMap = new Map<string, Map<string, number>>()
+  const topUserKeys = new Set(topUsers.map(([key]) => key))
+  const timeUserMap = new Map<string, Map<string | number, number>>()
   const timeTimestamps = new Map<string, number>()
 
   data.forEach((item) => {
     const ts = Number(item.created_at)
     const timeKey = formatChartTime(ts, timeGranularity)
     timeTimestamps.set(timeKey, Math.min(timeTimestamps.get(timeKey) ?? ts, ts))
-    const user = item.username || 'unknown'
-    if (!topUserSet.has(user)) return
+    const user = userKey(item)
+    if (!topUserKeys.has(user)) return
     let map = timeUserMap.get(timeKey)
     if (!map) {
       map = new Map()
@@ -805,17 +790,14 @@ export function processUserChartData(
     Time: string
     User: string
     rawQuota: number
-    Usage: number
   }> = []
 
   sortedTimePoints.forEach((time) => {
-    topUsers.forEach((user) => {
-      const q = timeUserMap.get(time)?.get(user) || 0
+    topUsers.forEach(([key], index) => {
       trendValues.push({
         Time: time,
-        User: user,
-        rawQuota: q,
-        Usage: Number((q / quotaPerUnit).toFixed(4)),
+        User: rankValues[index].User,
+        rawQuota: timeUserMap.get(time)?.get(key) ?? 0,
       })
     })
   })
@@ -830,8 +812,8 @@ export function processUserChartData(
       direction: 'horizontal',
       title: {
         visible: true,
-        text: tt('User Consumption Ranking'),
-        subtext: `${tt('Total:')} ${formatVal(totalQuota)}`,
+        text: tt('Net spend'),
+        subtext: `${tt('Total:')} ${formatQuotaWithCurrency(totalQuota)}`,
       },
       legends: { visible: false },
       bar: {
@@ -840,7 +822,7 @@ export function processUserChartData(
       label: {
         visible: true,
         position: 'outside',
-        formatMethod: (value: number) => formatVal(value),
+        formatMethod: formatQuotaLabel,
         style: { fontSize: 11 },
       },
       axes: [
@@ -853,24 +835,19 @@ export function processUserChartData(
             {
               key: (datum: Record<string, unknown>) => datum?.User,
               value: (datum: Record<string, unknown>) =>
-                formatVal(Number(datum?.rawQuota) || 0),
+                formatQuotaWithCurrency(Number(datum?.rawQuota) || 0),
+            },
+            {
+              key: tt('Usage charges'),
+              value: (datum: Record<string, unknown>) =>
+                formatQuotaWithCurrency(Number(datum?.consumed) || 0),
+            },
+            {
+              key: tt('Refund'),
+              value: (datum: Record<string, unknown>) =>
+                formatQuotaWithCurrency(Number(datum?.refunded) || 0),
             },
           ],
-          updateContent: (
-            array: Array<{
-              key: string
-              value: string | number
-              datum?: Record<string, unknown>
-            }>
-          ) => {
-            for (let i = 0; i < array.length; i++) {
-              const rawQuota = array[i].datum?.rawQuota
-              const value =
-                rawQuota === undefined ? array[i].value : Number(rawQuota)
-              array[i].value = formatVal(Number(value) || 0)
-            }
-            return array
-          },
         },
       },
       color: { specified: userColorMap },
@@ -886,27 +863,18 @@ export function processUserChartData(
       stack: false,
       title: {
         visible: true,
-        text: tt('User Consumption Trend'),
-        subtext: `${tt('Total:')} ${formatVal(totalQuota)}`,
+        text: tt('Net spend'),
+        subtext: `${tt('Total:')} ${formatQuotaWithCurrency(totalQuota)}`,
       },
       legends: { visible: true, selectMode: 'single' },
-      axes: [
-        { orient: 'bottom', type: 'band' },
-        {
-          orient: 'left',
-          type: 'linear',
-          label: {
-            formatMethod: (value: number) => formatVal(value),
-          },
-        },
-      ],
+      axes: [{ orient: 'bottom', type: 'band' }, netSpendAxis()],
       tooltip: {
         mark: {
           content: [
             {
               key: (datum: Record<string, unknown>) => datum?.User,
               value: (datum: Record<string, unknown>) =>
-                formatVal(Number(datum?.rawQuota) || 0),
+                formatQuotaWithCurrency(Number(datum?.rawQuota) || 0),
             },
           ],
         },
@@ -931,11 +899,11 @@ export function processUserChartData(
             for (let i = 0; i < array.length; i++) {
               const v = Number(array[i].value) || 0
               sum += v
-              array[i].value = formatVal(v)
+              array[i].value = formatQuotaWithCurrency(v)
             }
             array.unshift({
               key: tt('Total:'),
-              value: formatVal(sum),
+              value: formatQuotaWithCurrency(sum),
             })
             return array
           },
