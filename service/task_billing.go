@@ -89,6 +89,10 @@ func LogTaskConsumption(c *gin.Context, info *relaycommon.RelayInfo, task *model
 		Group:     info.UsingGroup,
 		Other:     other,
 	})
+	if SubmitGuard(c) != nil {
+		// Guarded tasks already updated counters in the task transaction.
+		return
+	}
 	if info.BillingSource == BillingSourceSubscription ||
 		info.BillingSource == BillingSourceTeamWallet {
 		// 订阅/团队钱包计费的用量不累计钱包已用额度，请求数照常统计。
@@ -122,7 +126,8 @@ func taskIsSubscription(task *model.Task) bool {
 // taskAdjustTokenQuota 调整任务的令牌额度，delta > 0 表示扣费，delta < 0 表示退还。
 // 需要通过 resolveTokenKey 运行时获取 key（不从 PrivateData 中读取）。
 func taskAdjustTokenQuota(ctx context.Context, task *model.Task, delta int) {
-	if task.PrivateData.TokenId <= 0 || delta == 0 {
+	// Shared wallet + Key deltas are committed by FinishSharedTask.
+	if task.PrivateData.SharedChargeID != "" || task.PrivateData.TokenId <= 0 || delta == 0 {
 		return
 	}
 	tokenKey := resolveTokenKey(ctx, task.PrivateData.TokenId, task.TaskID)
@@ -281,7 +286,11 @@ func RefundTaskQuota(ctx context.Context, task *model.Task, reason string) bool 
 
 	// 2. 退还令牌额度
 	taskAdjustTokenQuota(ctx, task, -quota)
+	recordTaskRefund(task, quota, reason)
+	return true
+}
 
+func recordTaskRefund(task *model.Task, quota int, reason string) {
 	// 3. 回减预扣时累计的用户和渠道用量，请求次数保持不变
 	if task.PrivateData.BillingSource == "" || task.PrivateData.BillingSource == BillingSourceWallet {
 		model.UpdateUserUsedQuota(task.UserId, -quota)
@@ -303,8 +312,6 @@ func RefundTaskQuota(ctx context.Context, task *model.Task, reason string) bool 
 		Group:     task.Group,
 		Other:     other,
 	})
-
-	return true
 }
 
 // RecalculateTaskQuota 通用的异步差额结算。
@@ -345,7 +352,11 @@ func RecalculateTaskQuota(ctx context.Context, task *model.Task, actualQuota int
 
 	// 调整令牌额度
 	taskAdjustTokenQuota(ctx, task, quotaDelta)
+	recordTaskAdjustment(task, preConsumedQuota, actualQuota, reason, clamps...)
+}
 
+func recordTaskAdjustment(task *model.Task, preConsumedQuota, actualQuota int, reason string, clamps ...*common.QuotaClamp) {
+	quotaDelta := actualQuota - preConsumedQuota
 	// 提交阶段已经累计过一次请求；结算阶段只调整最终用量。
 	if task.PrivateData.BillingSource == "" || task.PrivateData.BillingSource == BillingSourceWallet {
 		model.UpdateUserUsedQuota(task.UserId, quotaDelta)
@@ -386,6 +397,12 @@ func RecalculateTaskQuota(ctx context.Context, task *model.Task, actualQuota int
 // 当任务成功且返回了 totalTokens 时，根据模型倍率和分组倍率重新计算实际扣费额度，
 // 与预扣费的差额进行补扣或退还。支持钱包和订阅计费来源。
 func RecalculateTaskQuotaByTokens(ctx context.Context, task *model.Task, totalTokens int) bool {
+	return calculateTaskQuotaByTokens(ctx, task, totalTokens, RecalculateTaskQuota)
+}
+
+type taskQuotaSink func(context.Context, *model.Task, int, string, ...*common.QuotaClamp)
+
+func calculateTaskQuotaByTokens(ctx context.Context, task *model.Task, totalTokens int, apply taskQuotaSink) bool {
 	if totalTokens <= 0 {
 		return false
 	}
@@ -431,7 +448,7 @@ func RecalculateTaskQuotaByTokens(ctx context.Context, task *model.Task, totalTo
 	actualQuota, clamp := common.QuotaFromFloatChecked(float64(totalTokens) * modelRatio * finalGroupRatio * otherMultiplier)
 
 	reason := fmt.Sprintf("token重算：tokens=%d, modelRatio=%.2f, groupRatio=%.2f, otherMultiplier=%.4f", totalTokens, modelRatio, finalGroupRatio, otherMultiplier)
-	RecalculateTaskQuota(ctx, task, actualQuota, reason, clamp)
+	apply(ctx, task, actualQuota, reason, clamp)
 	return true
 }
 

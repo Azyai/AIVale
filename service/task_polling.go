@@ -83,7 +83,14 @@ func sweepTimedOutTasks(ctx context.Context) {
 	timedOutCount := 0
 
 	for _, task := range tasks {
-		isLegacy := task.SubmitTime > 0 && task.SubmitTime < model.TaskRefundLegacyCutoff
+		if task.PrivateData.SubmitReviewID != "" {
+			if err := holdReviewedPoll(ctx, task, "poll_timeout"); err == nil {
+				timedOutCount++
+			}
+			continue
+		}
+		shared := task.PrivateData.SharedChargeID != ""
+		isLegacy := !shared && task.SubmitTime > 0 && task.SubmitTime < model.TaskRefundLegacyCutoff
 
 		oldStatus := task.Status
 		task.Status = model.TaskStatusFailure
@@ -98,6 +105,14 @@ func sweepTimedOutTasks(ctx context.Context) {
 			task.FailReason = reason
 		}
 
+		if shared {
+			if won, err := finishSharedPoll(ctx, nil, task, nil, oldStatus); err != nil {
+				logger.LogError(ctx, fmt.Sprintf("shared task timeout settlement failed id=%d: %v", task.ID, err))
+			} else if won {
+				timedOutCount++
+			}
+			continue
+		}
 		won, err := task.UpdateWithStatus(oldStatus)
 		if err != nil {
 			logger.LogError(ctx, fmt.Sprintf("sweepTimedOutTasks CAS update error for task %s: %v", task.TaskID, err))
@@ -145,11 +160,21 @@ func RunTaskPollingOnce(ctx context.Context, report func(processed, total int)) 
 	allTasks := model.GetAllUnFinishSyncTasks(constant.TaskQueryLimit)
 	summary.UnfinishedTasks = len(allTasks)
 	platformTask := make(map[constant.TaskPlatform][]*model.Task)
+	var guarded []*model.Task
 	for _, t := range allTasks {
+		// Route by the persisted opt-in marker, even after a restart or
+		// feature switch. Do not mix protected tasks into legacy bulk paths.
+		if t.PrivateData.SubmitReviewID != "" {
+			guarded = append(guarded, t)
+			continue
+		}
 		platformTask[t.Platform] = append(platformTask[t.Platform], t)
 	}
 
 	totalPlatforms := len(platformTask)
+	if len(guarded) > 0 {
+		totalPlatforms++
+	}
 	processedPlatforms := 0
 	for platform, tasks := range platformTask {
 		if ctx.Err() != nil {
@@ -164,13 +189,33 @@ func RunTaskPollingOnce(ctx context.Context, report func(processed, total int)) 
 		}
 		summary.PlatformsScanned++
 		taskChannelM := make(map[int][]string)
-		taskM := make(map[string]*model.Task)
+		byChannel := make(map[int]map[string]*model.Task)
+		allIDs := make(map[string]*model.Task)
+		collision := false
 		nullTaskIds := make([]int64, 0)
 		for _, task := range tasks {
 			upstreamID := task.GetUpstreamTaskID()
 			if upstreamID == "" {
+				if task.PrivateData.SharedChargeID != "" {
+					logger.LogWarn(ctx, fmt.Sprintf("shared task missing identifier id=%d", task.ID))
+					continue
+				}
 				// 统计失败的未完成任务
 				nullTaskIds = append(nullTaskIds, task.ID)
+				continue
+			}
+			if byChannel[task.ChannelId] == nil {
+				byChannel[task.ChannelId] = make(map[string]*model.Task)
+			}
+			if allIDs[upstreamID] != nil {
+				collision = true
+			}
+			allIDs[upstreamID] = task
+			taskM := byChannel[task.ChannelId]
+			if _, seen := taskM[upstreamID]; seen {
+				// Never apply an ambiguous result to another user's task.
+				taskM[upstreamID] = nil
+				logger.LogWarn(ctx, fmt.Sprintf("duplicate task identifier in channel %d", task.ChannelId))
 				continue
 			}
 			taskM[upstreamID] = task
@@ -192,7 +237,31 @@ func RunTaskPollingOnce(ctx context.Context, report func(processed, total int)) 
 			continue
 		}
 
-		DispatchPlatformUpdate(ctx, platform, taskChannelM, taskM)
+		if !collision {
+			DispatchPlatformUpdate(ctx, platform, taskChannelM, allIDs)
+			continue
+		}
+		for channelID, ids := range taskChannelM {
+			taskM := byChannel[channelID]
+			unique := ids[:0]
+			for _, id := range ids {
+				if taskM[id] != nil {
+					unique = append(unique, id)
+				} else {
+					delete(taskM, id)
+				}
+			}
+			if len(unique) > 0 {
+				DispatchPlatformUpdate(ctx, platform, map[int][]string{channelID: unique}, taskM)
+			}
+		}
+	}
+	if len(guarded) > 0 {
+		if report != nil && ctx.Err() == nil {
+			report(processedPlatforms, totalPlatforms)
+		}
+		summary.PlatformsScanned++
+		pollReviewedVideos(ctx, guarded)
 	}
 	if report != nil && ctx.Err() == nil {
 		report(totalPlatforms, totalPlatforms)
@@ -249,7 +318,7 @@ func updateBatchTasks(ctx context.Context, adaptor BatchTaskPollingAdaptor, chan
 		// Collect DB primary key IDs for bulk update (taskIds are upstream IDs, not task_id column values)
 		var failedIDs []int64
 		for _, upstreamID := range taskIds {
-			if t, ok := taskM[upstreamID]; ok {
+			if t, ok := taskM[upstreamID]; ok && t.PrivateData.SharedChargeID == "" {
 				failedIDs = append(failedIDs, t.ID)
 			}
 		}
@@ -309,7 +378,7 @@ func updateBatchTasks(ctx context.Context, adaptor BatchTaskPollingAdaptor, chan
 			return ctx.Err()
 		}
 		task := taskM[upstreamID]
-		if task == nil {
+		if task == nil || task.ChannelId != channelId {
 			logger.LogWarn(ctx, fmt.Sprintf("Batch task response ignored: unknown task_id=%s", upstreamID))
 			continue
 		}
@@ -364,6 +433,12 @@ func updateBatchTasks(ctx context.Context, adaptor BatchTaskPollingAdaptor, chan
 
 		isDone := task.Status == model.TaskStatusSuccess || task.Status == model.TaskStatusFailure
 		terminalTransition := isDone && snap.Status != task.Status
+		if terminalTransition && task.PrivateData.SharedChargeID != "" {
+			if _, err := finishSharedPoll(ctx, adaptor, task, &responseItem.TaskInfo, snap.Status); err != nil {
+				common.SysError("shared batch task settlement failed: " + err.Error())
+			}
+			continue
+		}
 		won, updateErr := task.UpdateWithStatus(snap.Status)
 		if updateErr != nil {
 			common.SysLog("UpdateSunoTask task error: " + updateErr.Error())
@@ -424,7 +499,7 @@ func updateVideoTasks(ctx context.Context, platform constant.TaskPlatform, chann
 		// Collect DB primary key IDs for bulk update (taskIds are upstream IDs, not task_id column values)
 		var failedIDs []int64
 		for _, upstreamID := range taskIds {
-			if t, ok := taskM[upstreamID]; ok {
+			if t, ok := taskM[upstreamID]; ok && t.PrivateData.SharedChargeID == "" {
 				failedIDs = append(failedIDs, t.ID)
 			}
 		}
@@ -597,6 +672,10 @@ func updateVideoSingleTask(ctx context.Context, adaptor TaskPollingAdaptor, ch *
 	}
 
 	isDone := task.Status == model.TaskStatusSuccess || task.Status == model.TaskStatusFailure
+	if isDone && task.PrivateData.SharedChargeID != "" {
+		_, err := finishSharedPoll(ctx, adaptor, task, taskResult, snap.Status)
+		return err
+	}
 	if isDone && snap.Status != task.Status {
 		won, err := task.UpdateWithStatus(snap.Status)
 		if err != nil {
@@ -629,6 +708,38 @@ func finalizeTerminalTask(ctx context.Context, adaptor TaskPollingAdaptor, task 
 	if task.Status == model.TaskStatusFailure && !billingSettled && task.Quota != 0 {
 		RefundTaskQuota(ctx, task, task.FailReason)
 	}
+}
+
+// Compute the existing tariff outside the transaction. Only the winner
+// of the task + charge CAS may publish logs or update aggregate statistics.
+// A nil result is the local timeout sweep, which always refunds.
+func finishSharedPoll(ctx context.Context, adaptor TaskPollingAdaptor, task *model.Task, result *relaycommon.TaskInfo, from model.TaskStatus) (bool, error) {
+	initial, actual := task.Quota, task.Quota
+	var reason string
+	var clamps []*common.QuotaClamp
+	capture := func(_ context.Context, _ *model.Task, target int, why string, limits ...*common.QuotaClamp) {
+		actual, reason, clamps = target, why, limits
+	}
+	handled := result != nil && calculateTerminalQuota(ctx, adaptor, task, result, capture)
+	refund := task.Status == model.TaskStatusFailure && !handled
+	if refund {
+		actual = 0
+	}
+	won, err := model.FinishSharedTask(task, from, actual)
+	if err != nil || !won {
+		return false, err
+	}
+	if result != nil {
+		perfmetrics.RecordTaskResult(task, result)
+	}
+	if initial != actual {
+		if refund {
+			recordTaskRefund(task, initial, task.FailReason)
+		} else {
+			recordTaskAdjustment(task, initial, actual, reason, clamps...)
+		}
+	}
+	return true, nil
 }
 
 func redactVideoResponseBody(body []byte) []byte {
@@ -671,6 +782,10 @@ func truncateBase64(s string) string {
 //
 // 表达式求值失败会保留预扣额度，因此也视为已接管，避免错误全退。
 func settleTaskBillingOnComplete(ctx context.Context, adaptor TaskPollingAdaptor, task *model.Task, taskResult *relaycommon.TaskInfo) bool {
+	return calculateTerminalQuota(ctx, adaptor, task, taskResult, RecalculateTaskQuota)
+}
+
+func calculateTerminalQuota(ctx context.Context, adaptor TaskPollingAdaptor, task *model.Task, taskResult *relaycommon.TaskInfo, apply taskQuotaSink) bool {
 	if bc := task.PrivateData.BillingContext; bc != nil && bc.TieredSnapshot != nil {
 		// 用量表达式结算只适用于成功任务；失败任务由调用方全额退款。
 		if task.Status == model.TaskStatusFailure {
@@ -685,7 +800,7 @@ func settleTaskBillingOnComplete(ctx context.Context, adaptor TaskPollingAdaptor
 			logger.LogWarn(ctx, fmt.Sprintf("任务 %s 表达式结算额度发生饱和: %+v", task.TaskID, result.Clamp))
 		}
 		ApplyTaskBillingResult(bc.TieredSnapshot, result, usageFacts)
-		RecalculateTaskQuota(ctx, task, result.ActualQuotaAfterGroup, "任务用量表达式结算", result.Clamp)
+		apply(ctx, task, result.ActualQuotaAfterGroup, "任务用量表达式结算", result.Clamp)
 		return true
 	}
 	// 按次计费的成功任务保持预扣；失败任务由调用方全额退款。
@@ -695,7 +810,7 @@ func settleTaskBillingOnComplete(ctx context.Context, adaptor TaskPollingAdaptor
 	}
 	// 优先让 adaptor 决定最终额度。
 	if actualQuota := adaptor.AdjustBillingOnComplete(task, taskResult); actualQuota > 0 {
-		RecalculateTaskQuota(ctx, task, actualQuota, "adaptor计费调整")
+		apply(ctx, task, actualQuota, "adaptor计费调整")
 		return true
 	}
 	// 回退到 token 重算。
@@ -704,7 +819,7 @@ func settleTaskBillingOnComplete(ctx context.Context, adaptor TaskPollingAdaptor
 		tokens = taskResult.CompletionTokens
 	}
 	if tokens > 0 {
-		return RecalculateTaskQuotaByTokens(ctx, task, tokens)
+		return calculateTaskQuotaByTokens(ctx, task, tokens, apply)
 	}
 	return false
 }
@@ -809,6 +924,10 @@ func failTaskFromPoll(ctx context.Context, adaptor TaskPollingAdaptor, task *mod
 		task.FinishTime = now
 	}
 	task.FailReason = reason
+	if task.PrivateData.SharedChargeID != "" {
+		_, err := finishSharedPoll(ctx, adaptor, task, relaycommon.FailTaskInfo(reason), fromStatus)
+		return err
+	}
 	won, err := task.UpdateWithStatus(fromStatus)
 	if err != nil {
 		return err
