@@ -36,6 +36,11 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { AutoGroupFlowBorder } from '@/features/keys/components/auto-group-visuals'
 import { PluginIcon } from '@/features/task-plugins/components/plugin-icon'
+import {
+  isJjWan,
+  jjWanModel,
+  pluginDisplayKey,
+} from '@/features/task-plugins/lib/plugin-display'
 import { useMediaQuery } from '@/hooks/use-media-query'
 import { resolveLocalizedText } from '@/lib/localized-text'
 
@@ -55,6 +60,18 @@ import {
   LEGACY_TASK_PLUGIN_KEYS,
 } from '../../lib/channel-plugin-extensions'
 import { ChannelTypeLogo } from '../channel-type-badge'
+
+// cmdk exposes the option ID in the DOM. Keep it separate from both
+// the selection target and any real plugin named "jj".
+function pluginOptionId(key: string): string {
+  return isJjWan(key) ? 'dashboard:jj-wan3' : `plugin:${key}`
+}
+
+function pluginSearchText(plugin: TaskPluginOption): string {
+  return isJjWan(plugin.key)
+    ? `${plugin.name} ${jjWanModel}`
+    : `${plugin.name} ${plugin.key}`
+}
 
 type ChannelProviderPickerProps = {
   isCreating?: boolean
@@ -121,7 +138,7 @@ export function ChannelProviderPicker(props: ChannelProviderPickerProps) {
         }
         for (const plugin of props.plugins) {
           entries.push({
-            id: `plugin:${plugin.key}`,
+            id: pluginOptionId(plugin.key),
             label: plugin.name,
             target: { kind: 'plugin', key: plugin.key },
             plugin,
@@ -129,7 +146,7 @@ export function ChannelProviderPicker(props: ChannelProviderPickerProps) {
               plugin.description,
               i18n.language
             ),
-            searchText: `${plugin.name} ${plugin.key} ${pluginAliases.get(plugin.key) ?? ''}`,
+            searchText: `${pluginSearchText(plugin)} ${pluginAliases.get(plugin.key) ?? ''}`,
           })
         }
       } else if (filter !== 'plugin') {
@@ -173,7 +190,7 @@ export function ChannelProviderPicker(props: ChannelProviderPickerProps) {
           badge: presentation?.badge,
           extensionNames: extensions.map((plugin) => plugin.name).join(' · '),
           extensionSummary,
-          searchText: `${option.value} ${option.label} ${t(option.label)} ${extensions.map((plugin) => `${plugin.name} ${plugin.key}`).join(' ')}`,
+          searchText: `${option.value} ${option.label} ${t(option.label)} ${extensions.map(pluginSearchText).join(' ')}`,
         })
       }
     }
@@ -206,7 +223,7 @@ export function ChannelProviderPicker(props: ChannelProviderPickerProps) {
   if (props.currentProvider?.kind === 'builtin') {
     currentProviderId = `builtin:${props.currentProvider.type}`
   } else if (props.currentProvider?.kind === 'plugin') {
-    currentProviderId = `plugin:${props.currentProvider.key}`
+    currentProviderId = pluginOptionId(props.currentProvider.key)
   }
 
   return (
@@ -271,7 +288,7 @@ export function ChannelProviderPicker(props: ChannelProviderPickerProps) {
                   aria-label={
                     option.target.kind === 'builtin'
                       ? `${option.label} ${t('Built-in')} #${option.target.type}`
-                      : `${option.label} ${t('Plugin')} ${option.target.key}`
+                      : `${option.label} ${t('Plugin')} ${pluginDisplayKey(option.target.key)}`
                   }
                   aria-description={
                     [
@@ -375,9 +392,9 @@ export function ChannelProviderPicker(props: ChannelProviderPickerProps) {
                     {option.plugin && (
                       <span
                         className='text-muted-foreground min-w-0 truncate text-xs'
-                        title={option.plugin.key}
+                        title={pluginDisplayKey(option.plugin.key)}
                       >
-                        {option.plugin.key}
+                        {pluginDisplayKey(option.plugin.key)}
                       </span>
                     )}
                     {option.target.kind === 'builtin' && (

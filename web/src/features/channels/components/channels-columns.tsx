@@ -46,6 +46,10 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '@/components/ui/tooltip'
+import {
+  isJjWan,
+  jjWanDisplayText,
+} from '@/features/task-plugins/lib/plugin-display'
 import { toIntlLocale } from '@/i18n/languages'
 import {
   formatCurrencyFromUSD,
@@ -724,6 +728,11 @@ export function useChannelsColumns(
 
           // Regular channel row
           const settings = parseChannelSettings(channel.setting)
+          const displayName =
+            channel.type === CHANNEL_TYPE_TASK_PLUGIN &&
+            isJjWan(settings.task_plugin_key)
+              ? jjWanDisplayText(name)
+              : name
           const isPassThrough = settings.pass_through_body_enabled === true
           const hasParamOverride = Boolean(channel.param_override?.trim())
 
@@ -732,7 +741,7 @@ export function useChannelsColumns(
               <div className='flex max-w-full min-w-0 flex-col gap-1'>
                 <div className='flex max-w-full min-w-0 items-center gap-1.5'>
                   <TruncatedText
-                    text={sensitiveVisible ? name : SENSITIVE_MASK}
+                    text={sensitiveVisible ? displayName : SENSITIVE_MASK}
                     className='font-medium'
                     maxWidth='max-w-full'
                   />

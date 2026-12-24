@@ -21,16 +21,28 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
 import {
+  isJjWan,
+  jjWanDisplayText,
+} from '@/features/task-plugins/lib/plugin-display'
+import {
   ADMIN_PERMISSION_ACTIONS,
   ADMIN_PERMISSION_RESOURCES,
   hasPermission,
 } from '@/lib/admin-permissions'
 import { handleServerError } from '@/lib/handle-server-error'
-import { createServerError } from '@/lib/server-error-message'
+import {
+  createServerError,
+  getServerErrorMessage,
+} from '@/lib/server-error-message'
 import { useAuthStore } from '@/stores/auth-store'
 
 import { createChannel, updateChannel } from '../api'
-import { ERROR_MESSAGES, SUCCESS_MESSAGES } from '../constants'
+import {
+  CHANNEL_TYPE_NEW_API,
+  CHANNEL_TYPE_TASK_PLUGIN,
+  ERROR_MESSAGES,
+  SUCCESS_MESSAGES,
+} from '../constants'
 import {
   transformFormDataToCreatePayload,
   transformFormDataToUpdatePayload,
@@ -115,8 +127,19 @@ export function useChannelMutateForm(props: UseChannelMutateFormParams) {
       toast.success(t(messageKey))
       props.onSuccess()
     },
-    onError: (error: unknown) => {
-      handleServerError(error, t(ERROR_MESSAGES.CREATE_FAILED))
+    onError: (error: unknown, data) => {
+      const fallback = t(ERROR_MESSAGES.CREATE_FAILED)
+      if (
+        (data.type === CHANNEL_TYPE_TASK_PLUGIN && isJjWan(data.task_plugin_key)) ||
+        (data.type === CHANNEL_TYPE_NEW_API &&
+          data.task_extend_plugin_keys?.some(isJjWan))
+      ) {
+        handleServerError(error, fallback, {
+          title: jjWanDisplayText(getServerErrorMessage(error, fallback)),
+        })
+        return
+      }
+      handleServerError(error, fallback)
     },
   })
 }

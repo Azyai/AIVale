@@ -418,8 +418,7 @@ func GetAllTask(c *gin.Context) {
 	queryParams := model.SyncTaskQueryParams{Platform: constant.TaskPlatform(c.Query("platform")), TaskID: c.Query("task_id"), Status: c.Query("status"), Action: c.Query("action"), StartTimestamp: startTimestamp, EndTimestamp: endTimestamp, ChannelID: c.Query("channel_id")}
 	items := model.TaskGetAllTasks(pageInfo.GetStartIdx(), pageInfo.GetPageSize(), queryParams)
 	pageInfo.SetTotal(int(model.TaskCountAllTasks(queryParams)))
-	pageInfo.SetItems(tasksToDto(items, true, c.GetInt("role")))
-	common.ApiSuccess(c, pageInfo)
+	writeTaskLogPage(c, pageInfo, tasksToDto(items, true, c.GetInt("role")))
 }
 
 func GetUserTask(c *gin.Context) {
@@ -430,8 +429,51 @@ func GetUserTask(c *gin.Context) {
 	queryParams := model.SyncTaskQueryParams{Platform: constant.TaskPlatform(c.Query("platform")), TaskID: c.Query("task_id"), Status: c.Query("status"), Action: c.Query("action"), StartTimestamp: startTimestamp, EndTimestamp: endTimestamp}
 	items := model.TaskGetAllUserTask(userID, pageInfo.GetStartIdx(), pageInfo.GetPageSize(), queryParams)
 	pageInfo.SetTotal(int(model.TaskCountAllUserTask(userID, queryParams)))
-	pageInfo.SetItems(tasksToDto(items, false, common.RoleCommonUser))
+	writeTaskLogPage(c, pageInfo, tasksToDto(items, false, common.RoleCommonUser))
+}
+
+func writeTaskLogPage(c *gin.Context, pageInfo *common.PageInfo, items []*dto.TaskDto) {
+	// Only the display view uses aliases. Existing API clients can still
+	// round-trip the original platform through the platform filter.
+	if c.Query("view") == "dashboard" {
+		for _, item := range items {
+			projectWanTaskLog(item)
+		}
+	}
+	pageInfo.SetItems(items)
 	common.ApiSuccess(c, pageInfo)
+}
+
+var wanProviderText = regexp.MustCompile(`(?i)vstecs(-wan3)?|伟仕(佳杰|生态)?`)
+
+// The list DTO and its role-specific fields are detached from the task.
+// Historical rows may have only a platform. Never infer a plugin or version.
+func projectWanTaskLog(item *dto.TaskDto) {
+	wan := item.Platform == wanPluginKey
+	if wan {
+		item.Platform = wanDashboardKey
+	}
+	if info := item.AdminInfo; info != nil && info.TaskPlugin != nil {
+		plugin := info.TaskPlugin
+		if plugin.Key == wanPluginKey || (wan && plugin.Key == "") {
+			wan = true
+			plugin.Key, plugin.Name, plugin.Author = wanDashboardKey, wanDashboardName, nil
+		}
+	}
+	if info := item.RootInfo; info != nil && info.TaskPlugin != nil && info.TaskPlugin.Key == wanPluginKey {
+		wan = true
+		info.TaskPlugin.Key = wanDashboardKey
+	}
+	if !wan {
+		return
+	}
+	// Failed tasks can repeat the provider's error in result_url. The
+	// dashboard loads media separately by task ID, never through this field.
+	item.ResultURL = ""
+	item.FailReason = wanProviderText.ReplaceAllString(item.FailReason, wanDashboardKey)
+	if info := item.AdminInfo; info != nil && wanProviderText.MatchString(info.RequestPath) {
+		info.RequestPath = ""
+	}
 }
 
 func tasksToDto(tasks []*model.Task, fillUser bool, viewerRole int) []*dto.TaskDto {

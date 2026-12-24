@@ -20,6 +20,7 @@ import { api, type ApiRequestConfig } from '@/lib/api'
 
 import { buildQueryParams } from './lib/query-params'
 import { parseTaskArtifactsResponse } from './lib/task-artifacts'
+import { dashboardTaskLog } from './lib/task-details'
 import type {
   GetLogsParams,
   GetLogsResponse,
@@ -28,6 +29,7 @@ import type {
   GetMidjourneyLogsParams,
   GetTaskLogsParams,
   TaskArtifactsResponse,
+  TaskLog,
   UserInfo,
 } from './types'
 
@@ -107,11 +109,25 @@ export const getUserMidjourneyLogs = (params: GetMidjourneyLogsParams) =>
 // Task Logs API
 // ============================================================================
 
+async function fetchTaskLogs(params: GetTaskLogsParams, isAdmin: boolean) {
+  const result = await fetchLogs(
+    '/api/task',
+    { ...params, view: 'dashboard' },
+    isAdmin
+  )
+  if (!result.data?.items) return result
+  const items = result.data.items as TaskLog[]
+  return {
+    ...result,
+    data: { ...result.data, items: items.map(dashboardTaskLog) },
+  }
+}
+
 export const getAllTaskLogs = (params: GetTaskLogsParams) =>
-  fetchLogs('/api/task', params, true)
+  fetchTaskLogs(params, true)
 
 export const getUserTaskLogs = (params: GetTaskLogsParams) =>
-  fetchLogs('/api/task', params, false)
+  fetchTaskLogs(params, false)
 
 const taskArtifactRequestConfig = {
   skipBusinessError: true,

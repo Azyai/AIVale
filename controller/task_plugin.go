@@ -142,15 +142,22 @@ type dashboardPluginVersion struct {
 	Active  bool   `json:"active"`
 }
 
+const (
+	wanPluginKey       = "vstecs-wan3"
+	wanDashboardKey    = "jj"
+	wanDashboardName   = "jj Wan 3.0 Video"
+	wanDashboardDriver = "jj-wan3"
+)
+
 // Use a detached presentation copy. Never mutate a registry snapshot, a
 // stored script or the key used for routing, billing and admin operations.
 func projectWanDashboard(item *taskPluginListItem, rows []model.TaskPlugin) {
 	meta := item.Meta
 	// This discriminator belongs to the read-only response, never to the
 	// plugin namespace. In particular a real plugin keyed "jj" cannot match.
-	item.DashboardDriver = "jj-wan3"
+	item.DashboardDriver = wanDashboardDriver
 	item.Meta = jsplugin.Meta{
-		Name: "jj Wan 3.0 Video", Icon: "text:jj",
+		Name: wanDashboardName, Icon: "text:jj",
 		Version: meta.Version, APIVersion: meta.APIVersion, SortPriority: meta.SortPriority,
 		ChannelTypes: meta.ChannelTypes, FetchMode: meta.FetchMode,
 	}
@@ -305,7 +312,7 @@ func ListTaskPlugins(c *gin.Context) {
 	})
 	if c.Query("view") == "dashboard" {
 		for i := range items {
-			if items[i].Meta.Key == "vstecs-wan3" {
+			if items[i].Meta.Key == wanPluginKey {
 				projectWanDashboard(&items[i], databasePlugins)
 			}
 		}
@@ -759,6 +766,28 @@ func GetTaskPluginOptions(c *gin.Context) {
 		}
 		return options[i]["key"].(string) < options[j]["key"].(string)
 	})
+	// Channel binding needs the actual model list, supported upstreams and
+	// destination. Only project the dashboard copy, after sorting by real key.
+	if c.Query("view") == "dashboard" {
+		for i, option := range options {
+			if option["key"] != wanPluginKey {
+				continue
+			}
+			options[i] = gin.H{
+				"dashboard_driver": wanDashboardDriver,
+				"key":              "",
+				"name":             wanDashboardName,
+				"description":      gin.H{"en": "jj/wan3.0-video", "zh": "jj/wan3.0-video"},
+				"icon":             "text:jj",
+				"hasIcon":          false,
+				"baseUrl":          option["baseUrl"],
+				"sortPriority":     option["sortPriority"],
+				"models":           option["models"],
+				"channelTypes":     option["channelTypes"],
+				"upstreams":        option["upstreams"],
+			}
+		}
+	}
 	common.ApiSuccess(c, options)
 }
 

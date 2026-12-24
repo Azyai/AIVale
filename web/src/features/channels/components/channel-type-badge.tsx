@@ -23,6 +23,10 @@ import { useTranslation } from 'react-i18next'
 import { ProviderBadge } from '@/components/provider-badge'
 import { StatusBadge } from '@/components/status-badge'
 import { PluginIcon } from '@/features/task-plugins/components/plugin-icon'
+import {
+  pluginDisplayKey,
+  pluginFallbackLabel,
+} from '@/features/task-plugins/lib/plugin-display'
 import type { PluginIconInput } from '@/features/task-plugins/lib/plugin-icon'
 import {
   ADMIN_PERMISSION_ACTIONS,
@@ -77,22 +81,28 @@ export function TaskPluginChannelBadge(props: { pluginKey?: string }) {
     ADMIN_PERMISSION_ACTIONS.BIND
   )
   const query = useQuery({
-    queryKey: ['task-plugin-options'],
+    queryKey: ['task-plugin-options', 'dashboard'],
     queryFn: async () => requireServerSuccess(await getTaskPluginOptions()),
     enabled: Boolean(props.pluginKey) && canBind,
     staleTime: 60 * 1000,
   })
-  const plugin = query.data?.find((item) => item.key === props.pluginKey)
-  const label = plugin?.name || props.pluginKey || t('Task Plugin')
+  const plugin = canBind
+    ? query.data?.find((item) => item.key === props.pluginKey)
+    : undefined
+  const displayKey = pluginDisplayKey(props.pluginKey ?? '')
+  const label =
+    plugin?.name ||
+    pluginFallbackLabel(props.pluginKey ?? '') ||
+    t('Task Plugin')
   const iconInput =
-    plugin ?? (props.pluginKey ? { key: props.pluginKey } : undefined)
+    plugin ?? (props.pluginKey ? { key: props.pluginKey, name: label } : undefined)
 
   return (
     <div
       className='flex max-w-full min-w-0 items-center gap-1.5'
       title={
         props.pluginKey
-          ? `${t('Task Plugin')} · ${label} (${props.pluginKey})`
+          ? `${t('Task Plugin')} · ${label} (${displayKey})`
           : label
       }
     >

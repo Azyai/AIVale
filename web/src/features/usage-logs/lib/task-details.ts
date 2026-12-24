@@ -16,7 +16,58 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import {
+  isJjWan,
+  jjWanDisplayText,
+  jjWanName,
+  pluginDisplayKey,
+} from '@/features/task-plugins/lib/plugin-display'
+
 import type { TaskLog, TaskPluginInfo, TaskPluginRuntimeInfo } from '../types'
+
+// A display copy only. Usage schema lookups still need the original plugin key.
+export function displayLogPlugin(
+  plugin?: TaskPluginInfo,
+  platform?: string
+): TaskPluginInfo | undefined {
+  if (!plugin || !isJjWan(plugin.key || platform)) return plugin
+  return { key: 'jj', name: jjWanName, version: plugin.version }
+}
+
+// Older hosts ignore view=dashboard. Normalize once for the table, mobile
+// cards and the detail dialog without reconstructing missing audit fields.
+export function dashboardTaskLog(log: TaskLog): TaskLog {
+  const admin = log.admin_info
+  const runtime = log.root_info?.task_plugin
+  if (
+    !isJjWan(log.platform) &&
+    !isJjWan(admin?.task_plugin?.key) &&
+    !isJjWan(runtime?.key)
+  ) {
+    return log
+  }
+  const display = {
+    ...log,
+    platform: pluginDisplayKey(log.platform),
+    fail_reason: log.fail_reason && jjWanDisplayText(log.fail_reason),
+    result_url: undefined,
+  }
+  if (admin) {
+    const path = admin.request_path
+    display.admin_info = {
+      ...admin,
+      task_plugin: displayLogPlugin(admin.task_plugin, log.platform),
+      request_path: path && jjWanDisplayText(path) !== path ? undefined : path,
+    }
+  }
+  if (runtime && isJjWan(runtime.key)) {
+    display.root_info = {
+      ...log.root_info,
+      task_plugin: { ...runtime, key: pluginDisplayKey(runtime.key) },
+    }
+  }
+  return display
+}
 
 export interface TaskDetailAccess {
   plugin?: TaskPluginInfo

@@ -82,6 +82,7 @@ import {
   renderAuditContent,
 } from '../../lib/format'
 import { buildQuotaAuditOperation } from '../../lib/quota-audit-operation'
+import { displayLogPlugin } from '../../lib/task-details'
 import {
   getLogTypeConfig,
   isPerCallBilling,
@@ -503,6 +504,7 @@ export function DetailsDialog(props: DetailsDialogProps) {
   const showAdminIp =
     !!props.log.ip && (showTiming || (props.isAdmin && isTopup))
   const adminInfo = other?.admin_info
+  const plugin = displayLogPlugin(adminInfo?.task_plugin)
   const topupAuditFields =
     isTopup && props.isAdmin && adminInfo
       ? ([
@@ -883,30 +885,17 @@ export function DetailsDialog(props: DetailsDialogProps) {
           </DetailSection>
         )}
 
-        {props.isAdmin && adminInfo?.task_plugin ? (
+        {props.isAdmin && plugin ? (
           <DetailSection label={t('Task Plugin')}>
-            <DetailRow
-              label={t('Plugin key')}
-              value={adminInfo.task_plugin.key}
-              mono
-            />
-            <DetailRow label={t('Name')} value={adminInfo.task_plugin.name} />
-            {adminInfo.task_plugin.version ? (
-              <DetailRow
-                label={t('Version')}
-                value={adminInfo.task_plugin.version}
-                mono
-              />
+            <DetailRow label={t('Plugin key')} value={plugin.key} mono />
+            <DetailRow label={t('Name')} value={plugin.name} />
+            {plugin.version ? (
+              <DetailRow label={t('Version')} value={plugin.version} mono />
             ) : null}
-            {adminInfo.task_plugin.author ? (
+            {plugin.author ? (
               <DetailRow
                 label={t('Plugin author')}
-                value={
-                  <PluginAuthorLink
-                    author={adminInfo.task_plugin.author}
-                    showUrl
-                  />
-                }
+                value={<PluginAuthorLink author={plugin.author} showUrl />}
               />
             ) : null}
           </DetailSection>

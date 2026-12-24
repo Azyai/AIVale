@@ -106,6 +106,12 @@ import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { SecureVerificationDialog } from '@/features/auth/secure-verification'
 import { PluginIcon } from '@/features/task-plugins/components/plugin-icon'
+import {
+  isJjWan,
+  jjWanDisplayText,
+  pluginDisplayKey,
+  pluginFallbackLabel,
+} from '@/features/task-plugins/lib/plugin-display'
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard'
 import { useHiddenClickUnlock } from '@/hooks/use-hidden-click-unlock'
 import {
@@ -447,6 +453,7 @@ export function ChannelMutateDrawer({
     ((action: MissingModelsAction) => void) | null
   >(null)
   const channelFormRef = useRef<HTMLFormElement>(null)
+  const [editingStoredName, setEditingStoredName] = useState(false)
   const [modelConfiguration, setModelConfiguration] = useState<{
     pluginKey?: string
   } | null>(null)
@@ -592,6 +599,16 @@ export function ChannelMutateDrawer({
   const currentBaseUrl = formValues.base_url
   const currentTaskPluginKey = formValues.task_plugin_key
   const currentTaskExtendPluginKeys = formValues.task_extend_plugin_keys
+  // Older channels may have copied the original plugin name. Keep the
+  // stored name in the form until the operator explicitly edits it.
+  const storedNameLabel =
+    isEditing &&
+    currentType === CHANNEL_TYPE_TASK_PLUGIN &&
+    isJjWan(currentTaskPluginKey) &&
+    formValues.name &&
+    formValues.name === channelData?.data?.name
+      ? jjWanDisplayText(formValues.name)
+      : undefined
   const currentKey = formValues.key
   const currentModels = formValues.models
   const currentModelMapping = formValues.model_mapping
@@ -761,7 +778,7 @@ export function ChannelMutateDrawer({
     [currentType]
   )
   const taskPluginOptionsQuery = useQuery({
-    queryKey: ['task-plugin-options'],
+    queryKey: ['task-plugin-options', 'dashboard'],
     queryFn: async () => requireServerSuccess(await getTaskPluginOptions()),
     enabled: open && canBindTaskPlugin,
     meta: { errorToast: false },
@@ -782,14 +799,16 @@ export function ChannelMutateDrawer({
     taskPluginOptionsQuery.data,
   ])
   const boundTaskPlugin =
-    currentType === CHANNEL_TYPE_TASK_PLUGIN
+    currentType === CHANNEL_TYPE_TASK_PLUGIN && canBindTaskPlugin
       ? taskPluginOptionsQuery.data?.find(
           (item) => item.key === currentTaskPluginKey
         )
       : undefined
   const providerLabel =
     boundTaskPlugin?.name ||
-    (currentType === CHANNEL_TYPE_TASK_PLUGIN && currentTaskPluginKey) ||
+    (currentType === CHANNEL_TYPE_TASK_PLUGIN &&
+      currentTaskPluginKey &&
+      pluginFallbackLabel(currentTaskPluginKey)) ||
     t(currentTypeLabel)
 
   const selectProvider = useCallback(
@@ -1025,6 +1044,7 @@ export function ChannelMutateDrawer({
   // Load channel data into form when editing
   useEffect(() => {
     if (!open) {
+      setEditingStoredName(false)
       setModelConfiguration(null)
       form.reset(CHANNEL_FORM_DEFAULT_VALUES)
       loadedForm.current = null
@@ -1056,6 +1076,7 @@ export function ChannelMutateDrawer({
           : { kind: 'builtin', type: defaults.type }
       )
       if (isNewChannel) {
+        setEditingStoredName(false)
         setModelConfiguration(null)
         setChoosingProvider(false)
         setConfigurationSection('connection')
@@ -1335,7 +1356,7 @@ export function ChannelMutateDrawer({
         .map((plugin) => ({
           value: plugin.key,
           label: plugin.name,
-          hint: plugin.key,
+          hint: pluginDisplayKey(plugin.key),
           icon: <PluginIcon plugin={plugin} size={16} />,
         })),
     [taskPluginOptionsQuery.data]
@@ -2562,7 +2583,29 @@ export function ChannelMutateDrawer({
               <FormItem>
                 <FormLabel required>{t('Name')}</FormLabel>
                 <FormControl>
-                  <Input placeholder={t(FIELD_PLACEHOLDERS.NAME)} {...field} />
+                  {!editingStoredName &&
+                  storedNameLabel &&
+                  storedNameLabel !== field.value ? (
+                    <Button
+                      type='button'
+                      variant='outline'
+                      className='w-full justify-between'
+                      onClick={() => setEditingStoredName(true)}
+                    >
+                      <span className='truncate'>{storedNameLabel}</span>
+                      {t('Edit')}
+                    </Button>
+                  ) : (
+                    <Input
+                      placeholder={t(FIELD_PLACEHOLDERS.NAME)}
+                      {...field}
+                      autoFocus={editingStoredName}
+                      onBlur={() => {
+                        field.onBlur()
+                        setEditingStoredName(false)
+                      }}
+                    />
+                  )}
                 </FormControl>
                 <FormMessage />
               </FormItem>
@@ -3104,6 +3147,7 @@ export function ChannelMutateDrawer({
                       <FormControl>
                         <MultiSelect
                           options={taskPluginExtensionOptions}
+                          itemToStringLabel={pluginFallbackLabel}
                           selected={field.value ?? []}
                           onChange={handleTaskExtendPluginKeysChange}
                           placeholder={t(

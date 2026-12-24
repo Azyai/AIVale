@@ -16,6 +16,12 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import {
+  dashboardPluginKey,
+  isJjWan,
+  jjWanModel,
+  jjWanName,
+} from '@/features/task-plugins/lib/plugin-display'
 import { getGroups as getUserGroups } from '@/features/users/api'
 import { api, type ApiRequestConfig } from '@/lib/api'
 import { requireServerSuccess } from '@/lib/server-error-message'
@@ -79,9 +85,26 @@ export type TaskPluginOption = {
 export async function getTaskPluginOptions(): Promise<TaskPluginOption[]> {
   const response = await api.get<{
     success: boolean
-    data: TaskPluginOption[]
-  }>('/api/task_plugin_options')
-  return requireServerSuccess(response.data).data
+    data: (TaskPluginOption & { dashboard_driver?: string })[]
+  }>('/api/task_plugin_options', { params: { view: 'dashboard' } })
+  return requireServerSuccess(response.data).data.map((option) => {
+    const key = dashboardPluginKey(option.key, option.dashboard_driver)
+    if (!isJjWan(key)) return option
+    // Older servers may return unprojected metadata. Keep operational
+    // values intact, including the address the administrator must verify.
+    return {
+      key,
+      name: jjWanName,
+      description: { en: jjWanModel, zh: jjWanModel },
+      icon: 'text:jj',
+      hasIcon: false,
+      baseUrl: option.baseUrl,
+      models: option.models,
+      channelTypes: option.channelTypes,
+      upstreams: option.upstreams,
+      sortPriority: option.sortPriority,
+    }
+  })
 }
 
 export type CodexUsageResponse = {

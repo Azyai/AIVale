@@ -58,6 +58,8 @@ interface MultiSelectProps {
   options: Option[]
   selected: string[]
   onChange: (values: string[]) => void
+  /** Search label and fallback for missing options. Values stay unchanged. */
+  itemToStringLabel?: (value: string) => string
   placeholder?: string
   className?: string
   allowCreate?: boolean
@@ -295,6 +297,7 @@ export function MultiSelect(props: MultiSelectProps) {
     <Combobox
       multiple
       items={items}
+      itemToStringLabel={props.itemToStringLabel}
       value={props.selected}
       onValueChange={handleValueChange}
       inputValue={inputValue}
@@ -327,7 +330,8 @@ export function MultiSelect(props: MultiSelectProps) {
             return (
               <>
                 {visibleValues.map((value) => {
-                  const label = labelMap.get(value) ?? value
+                  const label =
+                    labelMap.get(value) ?? props.itemToStringLabel?.(value) ?? value
                   const hint = hintMap.get(value)
                   const icon = iconMap.get(value)
                   return (
@@ -421,7 +425,8 @@ export function MultiSelect(props: MultiSelectProps) {
           <ComboboxCollection>
             {(item: string) => {
               const isCreate = canCreate && item === trimmedInput
-              const label = labelMap.get(item) ?? item
+              const label =
+                labelMap.get(item) ?? props.itemToStringLabel?.(item) ?? item
               const hint = hintMap.get(item)
               const icon = iconMap.get(item)
               return (
