@@ -111,9 +111,11 @@ export function ApiKeysMutateDrawer({
   const { status, loading: statusLoading } = useStatus()
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [advancedOpen, setAdvancedOpen] = useState(false)
-  const [initializedTarget, setInitializedTarget] = useState<string | null>(
-    null
-  )
+  const [initializedForm, setInitializedForm] = useState<{
+    target: string
+    originalQuota?: number
+    originalDollars?: number
+  } | null>(null)
   const defaultUseAutoGroup = status?.default_use_auto_group === true
   const [userTeam, setUserTeam] = useState<{
     id: number
@@ -229,7 +231,7 @@ export function ApiKeysMutateDrawer({
   // Load existing data when updating
   useEffect(() => {
     if (!open) {
-      setInitializedTarget(null)
+      setInitializedForm(null)
       return
     }
     if (
@@ -244,23 +246,30 @@ export function ApiKeysMutateDrawer({
     if (!isUpdate && statusLoading) return
 
     const target = isUpdate && currentRow ? `update:${currentRow.id}` : 'create'
-    if (initializedTarget === target) return
+    if (initializedForm?.target === target) return
     if (isUpdate && currentRow) {
-      if (apiKeyData?.success && apiKeyData.data) {
-        form.reset(
-          transformApiKeyToFormDefaults(
-            apiKeyData.data,
-            availableAutoGroupNames,
-            maxAutoGroups
-          )
+      if (apiKeyData?.success && apiKeyData.data?.id === currentRow.id) {
+        const defaults = transformApiKeyToFormDefaults(
+          apiKeyData.data,
+          availableAutoGroupNames,
+          maxAutoGroups
         )
-        setInitializedTarget(target)
+        form.reset(defaults)
+        // Keep the exact quota used to initialize this edit, even if the
+        // query refreshes while the drawer is open.
+        setInitializedForm({
+          target,
+          originalQuota: apiKeyData.data.remain_quota,
+          originalDollars: defaults.unlimited_quota
+            ? undefined
+            : defaults.remain_quota_dollars,
+        })
       }
     } else {
       form.reset(
         getApiKeyFormDefaultValues(defaultUseAutoGroup && backendHasAuto)
       )
-      setInitializedTarget(target)
+      setInitializedForm({ target })
     }
   }, [
     open,
@@ -279,12 +288,12 @@ export function ApiKeysMutateDrawer({
     apiKeyFetching,
     availableAutoGroupNames,
     maxAutoGroups,
-    initializedTarget,
+    initializedForm,
   ])
 
   const formTarget =
     isUpdate && currentRow ? `update:${currentRow.id}` : 'create'
-  const isFormInitialized = initializedTarget === formTarget
+  const isFormInitialized = initializedForm?.target === formTarget
   const selectedGroup = form.watch('group')
 
   // Correct group after groups load: if the form value is not in available groups, fall back
@@ -311,9 +320,26 @@ export function ApiKeysMutateDrawer({
       const basePayload = transformFormDataToPayload(data, userTeam?.id || 0)
 
       if (isUpdate && currentRow) {
+        const originalQuota = initializedForm?.originalQuota
+        if (!isFormInitialized || originalQuota === undefined) {
+          toast.error(t(ERROR_MESSAGES.UPDATE_FAILED))
+          return
+        }
+        // Preserve integer quota when the user only edited metadata. The
+        // display currency may have rounded the original amount.
+        if (
+          !data.unlimited_quota &&
+          data.remain_quota_dollars !== undefined &&
+          data.remain_quota_dollars === initializedForm?.originalDollars
+        ) {
+          basePayload.remain_quota = originalQuota
+        }
         const result = await updateApiKey({
           ...basePayload,
           id: currentRow.id,
+          ...(Number.isSafeInteger(originalQuota)
+            ? { expected_remain_quota: originalQuota }
+            : {}),
         })
         if (result.success) {
           toast.success(t(SUCCESS_MESSAGES.API_KEY_UPDATED))

@@ -34,7 +34,8 @@ func (input *tokenAutoGroupsInput) UnmarshalJSON(data []byte) error {
 
 type tokenRequest struct {
 	model.Token
-	AutoGroups tokenAutoGroupsInput `json:"auto_groups"`
+	AutoGroups          tokenAutoGroupsInput `json:"auto_groups"`
+	ExpectedRemainQuota *int                 `json:"expected_remain_quota,omitempty"`
 }
 
 // validateTeamTokenScope checks that a team-scoped token belongs to the
@@ -479,7 +480,16 @@ func UpdateToken(c *gin.Context) {
 			}
 		}
 	}
-	err = cleanToken.Update()
+	enrolled, scopeErr := model.ReviewTokenQuotaTx(model.DB.WithContext(c.Request.Context()), cleanToken.Id)
+	if scopeErr != nil {
+		common.ApiError(c, scopeErr)
+		return
+	}
+	if enrolled {
+		err = cleanToken.UpdateReviewToken(previous, statusOnly != "", request.ExpectedRemainQuota)
+	} else {
+		err = cleanToken.Update()
+	}
 	if err != nil {
 		common.ApiError(c, err)
 		return
