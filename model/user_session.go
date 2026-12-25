@@ -5,6 +5,7 @@ import (
 	"crypto/hmac"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -135,11 +136,110 @@ func userSessionCacheDeadline() time.Time {
 }
 
 func CreateUserSession(session *UserSession) error {
+	if session == nil || session.UserID <= 0 {
+		return ErrUserSessionInvalid
+	}
 	cacheDeadline := userSessionCacheDeadline()
-	if err := createUserSessionWithTx(DB, session); err != nil {
+	var replaced []UserSession
+	err := DB.Transaction(func(tx *gorm.DB) error {
+		// Serialize with other logins and credential changes. The service's
+		// cached user snapshot alone cannot authorize replacing a device.
+		var user User
+		if err := lockForUpdate(tx).Select("id", "site_id", "status", "role", "auth_version").
+			Where("id = ?", session.UserID).Take(&user).Error; err != nil {
+			return err
+		}
+		if user.Status != common.UserStatusEnabled || user.SiteID != session.SiteID || user.AuthVersion != session.UserAuthVersion ||
+			(user.SiteID != 0 && user.Role == common.RoleRootUser) {
+			return ErrUserSessionInactive
+		}
+		var err error
+		replaced, err = issueUserSessionWithTx(tx, session)
+		return err
+	})
+	if err != nil {
 		return err
 	}
-	return publishCreatedUserSession(session, cacheDeadline)
+	return publishCreatedUserSession(session, replaced, cacheDeadline)
+}
+
+// Both login paths hold the user lock and have verified all required factors.
+// Insert first so a failed insertion cannot displace an existing session.
+// Locking reads see the latest committed rows even if a MySQL login flow
+// already established a repeatable-read snapshot before taking the user lock.
+func issueUserSessionWithTx(tx *gorm.DB, session *UserSession) ([]UserSession, error) {
+	if err := CheckSiteEnabled(tx, session.SiteID); err != nil {
+		return nil, err
+	}
+	if err := createUserSessionWithTx(tx, session); err != nil {
+		return nil, err
+	}
+	now := time.Now().Unix()
+	var issued []int64
+	if err := lockForUpdate(tx).Model(&UserSession{}).
+		Where("user_id = ? AND created_at > ? AND sid <> ?", session.UserID, now-common.UserSessionIssuanceWindowSeconds, session.SID).
+		Limit(common.UserSessionIssuanceLimit).Pluck("created_at", &issued).Error; err != nil {
+		return nil, err
+	}
+	if len(issued) >= common.UserSessionIssuanceLimit {
+		return nil, ErrUserSessionIssuanceLimit
+	}
+	if common.UserSessionActiveLimit <= 0 {
+		return nil, ErrUserSessionLimit
+	}
+
+	// Never select the incoming SID, even if several logins share a timestamp.
+	// Prefer unusable auth versions, then the least recently refreshed device.
+	var active []UserSession
+	if err := lockForUpdate(tx).Select("sid", "site_id", "user_id", "version", "user_auth_version", "expires_at").
+		Where("user_id = ? AND site_id = ? AND sid <> ? AND status = ? AND revoked_at = 0 AND expires_at > ?",
+			session.UserID, session.SiteID, session.SID, UserSessionStatusActive, now).
+		Order("last_active_at ASC, created_at ASC, sid ASC").Find(&active).Error; err != nil {
+		return nil, err
+	}
+	excess := len(active) + 1 - common.UserSessionActiveLimit
+	if excess <= 0 {
+		return nil, nil
+	}
+	slices.SortStableFunc(active, func(a, b UserSession) int {
+		currentA, currentB := a.UserAuthVersion == session.UserAuthVersion, b.UserAuthVersion == session.UserAuthVersion
+		if currentA == currentB {
+			return 0
+		}
+		if currentA {
+			return 1
+		}
+		return -1
+	})
+	replaced := active[:excess]
+	const reason = "session_limit_replaced"
+	for batch := range slices.Chunk(replaced, userSessionRevokeBatchSize) {
+		sids := make([]string, len(batch))
+		for i := range batch {
+			sids[i] = batch[i].SID
+		}
+		result := tx.Model(&UserSession{}).
+			Where("user_id = ? AND site_id = ? AND sid IN ? AND status = ? AND revoked_at = 0",
+				session.UserID, session.SiteID, sids, UserSessionStatusActive).
+			Updates(map[string]any{"status": UserSessionStatusRevoked, "revoked_at": now, "revoked_reason": reason})
+		if result.Error != nil {
+			return nil, result.Error
+		}
+		if result.RowsAffected != int64(len(batch)) {
+			return nil, ErrUserSessionInactive
+		}
+	}
+	// Stage every SQL change before publishing any deny fence. A failed
+	// fence aborts issuance. Never remove a fence on ambiguous commit errors.
+	for i := range replaced {
+		replaced[i].Status = UserSessionStatusRevoked
+		replaced[i].RevokedAt = now
+		replaced[i].RevokedReason = reason
+		if err := writeUserSessionDenyFence(&replaced[i], UserSessionStatusRevoking, now, reason); err != nil {
+			return nil, err
+		}
+	}
+	return replaced, nil
 }
 
 func createUserSessionWithTx(tx *gorm.DB, session *UserSession) error {
@@ -165,7 +265,12 @@ func createUserSessionWithTx(tx *gorm.DB, session *UserSession) error {
 	return tx.Create(session).Error
 }
 
-func publishCreatedUserSession(session *UserSession, cacheDeadline time.Time) error {
+func publishCreatedUserSession(session *UserSession, replaced []UserSession, cacheDeadline time.Time) error {
+	for i := range replaced {
+		if err := writeUserSessionCache(replaced[i].cacheEntry(), time.Time{}); err != nil {
+			common.SysLog("failed to finalize replaced login session tombstone")
+		}
+	}
 	if err := writeUserSessionCache(session.cacheEntry(), cacheDeadline); err != nil {
 		if errors.Is(err, errUserSessionCacheObservationStale) {
 			return confirmUserSessionActiveSnapshot(session)
