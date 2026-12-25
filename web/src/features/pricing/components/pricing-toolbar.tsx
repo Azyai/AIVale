@@ -63,6 +63,10 @@ export interface PricingToolbarProps {
   onViewModeChange: (value: ViewMode) => void
   quotaTypeFilter: string
   endpointTypeFilter: string
+  inputModalityFilter: string
+  outputModalityFilter: string
+  onInputModalityChange: (value: string) => void
+  onOutputModalityChange: (value: string) => void
   vendorFilter: string
   groupFilter: string
   tagFilter: string
@@ -214,6 +218,10 @@ export function PricingToolbar(props: PricingToolbarProps) {
             <PricingSidebar
               quotaTypeFilter={props.quotaTypeFilter}
               endpointTypeFilter={props.endpointTypeFilter}
+              inputModalityFilter={props.inputModalityFilter}
+              outputModalityFilter={props.outputModalityFilter}
+              onInputModalityChange={props.onInputModalityChange}
+              onOutputModalityChange={props.onOutputModalityChange}
               vendorFilter={props.vendorFilter}
               groupFilter={props.groupFilter}
               tagFilter={props.tagFilter}

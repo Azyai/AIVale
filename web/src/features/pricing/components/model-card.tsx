@@ -28,7 +28,7 @@ import { getLobeIcon } from '@/lib/lobe-icon'
 import { cn } from '@/lib/utils'
 import { useSystemConfigStore } from '@/stores/system-config-store'
 
-import { DEFAULT_TOKEN_UNIT } from '../constants'
+import { DEFAULT_TOKEN_UNIT, MODALITY_LABEL_KEYS } from '../constants'
 import { useBillingTime } from '../hooks/use-billing-time'
 import { MAX_COMPARE_MODELS, useCompareStore } from '../hooks/use-compare'
 import {
@@ -38,7 +38,7 @@ import {
   getDynamicPricingSummary,
   isUnconfiguredTaskUsageModel,
 } from '../lib/dynamic-price'
-import { isCatalogModelFree, parseTags } from '../lib/filters'
+import { catalogModalities, isCatalogModelFree, parseTags } from '../lib/filters'
 import {
   dynamicModelListPriceComparison,
   getComparableModelListRates,
@@ -76,6 +76,8 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
   const tags = parseTags(props.model.tags)
   const groups = props.model.enable_groups || []
   const endpoints = props.model.supported_endpoint_types || []
+  const inputs = catalogModalities(props.model.input_modalities)
+  const outputs = catalogModalities(props.model.output_modalities)
   const modelIconKey = props.model.icon || props.model.vendor_icon
   const modelIcon = modelIconKey ? getLobeIcon(modelIconKey, 28) : null
   const initial = props.model.model_name?.charAt(0).toUpperCase() || '?'
@@ -388,6 +390,26 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
         <p className='text-muted-foreground line-clamp-2 min-h-10 text-[13px] leading-5 break-words'>
           {props.model.description || t('No description available.')}
         </p>
+
+        {(inputs.length > 0 || outputs.length > 0) && (
+          <dl
+            aria-label={t('Supported modalities')}
+            className='flex flex-wrap gap-x-4 gap-y-1 text-xs'
+          >
+            {[
+              { label: t('Input'), items: inputs },
+              { label: t('Output'), items: outputs },
+            ].map(({ label, items }) => (
+              <div key={label} className='flex items-baseline gap-1.5'>
+                <dt className='text-muted-foreground'>{label}</dt>
+                <dd>
+                  {items.map((item) => t(MODALITY_LABEL_KEYS[item])).join(' · ') ||
+                    t('Unknown')}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        )}
 
         {tags.length > 0 && (
           <div

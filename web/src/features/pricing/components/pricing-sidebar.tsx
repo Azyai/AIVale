@@ -34,17 +34,20 @@ import { cn } from '@/lib/utils'
 import {
   ENDPOINT_TYPES,
   FILTER_ALL,
+  MODALITIES,
+  MODALITY_LABEL_KEYS,
   QUOTA_TYPES,
   getEndpointTypeLabels,
   getQuotaTypeLabels,
 } from '../constants'
 import { getCatalogBillingTypes } from '../lib/billing-mode'
 import {
+  catalogModalities,
   getModelBasePrice,
   isCatalogModelFree,
   parseTags,
 } from '../lib/filters'
-import type { PricingModel, PricingVendor } from '../types'
+import type { Modality, PricingModel, PricingVendor } from '../types'
 
 type FilterOption = {
   value: string
@@ -65,6 +68,10 @@ type FilterSectionProps = {
 export interface PricingSidebarProps {
   quotaTypeFilter: string
   endpointTypeFilter: string
+  inputModalityFilter: string
+  outputModalityFilter: string
+  onInputModalityChange: (value: string) => void
+  onOutputModalityChange: (value: string) => void
   vendorFilter: string
   groupFilter: string
   tagFilter: string
@@ -155,7 +162,11 @@ function FilterSection(props: FilterSectionProps) {
         <ChevronDown className='text-muted-foreground size-4 transition-transform group-data-[panel-open]:rotate-180' />
       </CollapsibleTrigger>
       <CollapsibleContent>
-        <div className='flex flex-col gap-0.5 pb-1'>
+        <div
+          role='group'
+          aria-label={props.title}
+          className='flex flex-col gap-0.5 pb-1'
+        >
           {props.options.map((option) => (
             <FilterRow
               key={option.value}
@@ -298,6 +309,13 @@ function PriceRangeSection(props: {
   )
 }
 
+function countModalities(counts: Map<string, number>, values?: Modality[]) {
+  const items = catalogModalities(values)
+  for (const item of items.length ? items : ['unknown']) {
+    counts.set(item, (counts.get(item) ?? 0) + 1)
+  }
+}
+
 export const PricingSidebar = memo(function PricingSidebar(
   props: PricingSidebarProps
 ) {
@@ -306,6 +324,8 @@ export const PricingSidebar = memo(function PricingSidebar(
     const vendors = new Map<string, number>()
     const tags = new Map<string, number>()
     const endpoints = new Map<string, number>()
+    const input = new Map<string, number>()
+    const output = new Map<string, number>()
     const quotas = { token: 0, request: 0, task: 0 }
     const free = { free: 0 }
     for (const model of props.models) {
@@ -323,6 +343,8 @@ export const PricingSidebar = memo(function PricingSidebar(
       for (const endpoint of new Set(model.supported_endpoint_types ?? [])) {
         endpoints.set(endpoint, (endpoints.get(endpoint) ?? 0) + 1)
       }
+      countModalities(input, model.input_modalities)
+      countModalities(output, model.output_modalities)
       if (isCatalogModelFree(model)) {
         free.free++
       }
@@ -331,10 +353,29 @@ export const PricingSidebar = memo(function PricingSidebar(
       if (types.token) quotas.token++
       if (types.request) quotas.request++
     }
-    return { vendors, tags, endpoints, quotas, free }
+    return { vendors, tags, endpoints, input, output, quotas, free }
   }, [props.models])
   const quotaTypeLabels = getQuotaTypeLabels(t)
   const endpointTypeLabels = getEndpointTypeLabels(t)
+
+  function modalityOptions(
+    counts: Map<string, number>,
+    selected: string
+  ): FilterOption[] {
+    return [
+      { value: FILTER_ALL, label: t('All'), count: props.models.length },
+      ...MODALITIES.map((value) => ({
+        value,
+        label: t(MODALITY_LABEL_KEYS[value]),
+        count: counts.get(value) ?? 0,
+      })),
+      {
+        value: 'unknown',
+        label: t('Unknown'),
+        count: counts.get('unknown') ?? 0,
+      },
+    ].filter((item) => item.count > 0 || item.value === selected)
+  }
 
   const vendorOptions: FilterOption[] = [
     {
@@ -467,6 +508,24 @@ export const PricingSidebar = memo(function PricingSidebar(
           options={quotaOptions}
           onChange={props.onQuotaTypeChange}
         />
+        {((counts.input.get('unknown') ?? 0) < props.models.length ||
+          props.inputModalityFilter !== FILTER_ALL) && (
+          <FilterSection
+            title={t('Input')}
+            value={props.inputModalityFilter}
+            options={modalityOptions(counts.input, props.inputModalityFilter)}
+            onChange={props.onInputModalityChange}
+          />
+        )}
+        {((counts.output.get('unknown') ?? 0) < props.models.length ||
+          props.outputModalityFilter !== FILTER_ALL) && (
+          <FilterSection
+            title={t('Output')}
+            value={props.outputModalityFilter}
+            options={modalityOptions(counts.output, props.outputModalityFilter)}
+            onChange={props.onOutputModalityChange}
+          />
+        )}
         <FilterSection
           title={t('Vendors')}
           value={props.vendorFilter}

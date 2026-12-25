@@ -20,8 +20,11 @@ import { createFileRoute, redirect } from '@tanstack/react-router'
 import z from 'zod'
 
 import { Pricing } from '@/features/pricing'
+import { MODALITIES } from '@/features/pricing/constants'
 import { getModuleAccessForGuard } from '@/lib/nav-modules'
 import { useAuthStore } from '@/stores/auth-store'
+
+const modality = z.enum(['unknown', ...MODALITIES]).optional().catch(undefined)
 
 const pricingSearchSchema = z.object({
   search: z.string().optional(),
@@ -30,6 +33,8 @@ const pricingSearchSchema = z.object({
   group: z.string().optional(),
   quotaType: z.string().optional(),
   endpointType: z.string().optional(),
+  inputModality: modality,
+  outputModality: modality,
   tag: z.string().optional(),
   tokenUnit: z.enum(['M', 'K']).optional(),
   view: z.enum(['card', 'table']).optional().catch(undefined),

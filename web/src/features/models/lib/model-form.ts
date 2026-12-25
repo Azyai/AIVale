@@ -18,7 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { z } from 'zod'
 
-import type { Model } from '../types'
+import { modelFormSchema as metadataSchema, type Model } from '../types'
 import { parseModelTags as parseTagsFromUtils } from './model-utils'
 
 // ============================================================================
@@ -28,17 +28,7 @@ import { parseModelTags as parseTagsFromUtils } from './model-utils'
 /**
  * Model form validation schema
  */
-export const modelFormSchema = z.object({
-  id: z.number().optional(),
-  model_name: z.string().min(1, 'Model name is required'),
-  description: z.string().default(''),
-  icon: z.string().default(''),
-  tags: z.array(z.string()).default([]),
-  vendor_id: z.number().optional(),
-  endpoints: z.string().default(''),
-  name_rule: z.number().min(0).max(3).default(0),
-  status: z.boolean().default(true),
-  sync_official: z.boolean().default(true),
+export const modelFormSchema = metadataSchema.extend({
   enable_groups: z.array(z.string()).default([]),
   quota_types: z.array(z.number()).default([]),
 })
@@ -76,6 +66,8 @@ export function transformModelToFormDefaults(model: Model): ModelFormValues {
     description: model.description || '',
     icon: model.icon || '',
     tags: parseTagsFromUtils(model.tags),
+    input_modalities: model.input_modalities ?? undefined,
+    output_modalities: model.output_modalities ?? undefined,
     vendor_id: model.vendor_id,
     endpoints: model.endpoints || '',
     name_rule: model.name_rule || 0,
@@ -98,6 +90,13 @@ export function transformFormDataToModelPayload(
     description: formData.description || '',
     icon: formData.icon || '',
     tags: formatTagsArray(formData.tags),
+    // Missing metadata stays omitted. An explicit [] clears that direction.
+    ...(formData.input_modalities && {
+      input_modalities: formData.input_modalities,
+    }),
+    ...(formData.output_modalities && {
+      output_modalities: formData.output_modalities,
+    }),
     vendor_id: formData.vendor_id,
     endpoints: formData.endpoints || '',
     name_rule: formData.name_rule,

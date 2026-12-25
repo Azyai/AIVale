@@ -18,6 +18,9 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { z } from 'zod'
 
+import { MODALITIES } from '@/features/pricing/constants'
+import type { Modality } from '@/features/pricing/types'
+
 // ============================================================================
 // Model Types
 // ============================================================================
@@ -44,6 +47,8 @@ export interface Model {
   description?: string
   icon?: string
   tags?: string
+  input_modalities?: Modality[]
+  output_modalities?: Modality[]
   vendor_id?: number
   endpoints?: string
   supported_endpoints?: string[]
@@ -262,15 +267,16 @@ export interface PrefillGroupsResponse {
 // Form Data Types
 // ============================================================================
 
-/**
- * Model form schema
- */
+const modalitiesSchema = z.array(z.enum(MODALITIES)).optional()
+
 export const modelFormSchema = z.object({
   id: z.number().optional(),
   model_name: z.string().min(1, 'Model name is required'),
   description: z.string().default(''),
   icon: z.string().default(''),
   tags: z.array(z.string()).default([]),
+  input_modalities: modalitiesSchema,
+  output_modalities: modalitiesSchema,
   vendor_id: z.number().optional(),
   endpoints: z.string().default(''),
   name_rule: z.number().min(0).max(3).default(0),

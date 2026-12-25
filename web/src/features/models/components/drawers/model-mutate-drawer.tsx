@@ -63,7 +63,9 @@ import {
 import { Switch } from '@/components/ui/switch'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { ModelPricingPanel } from '@/features/model-pricing/model-pricing-panel'
+import { MODALITIES, MODALITY_LABEL_KEYS } from '@/features/pricing/constants'
 import {
   requireServerSuccess,
   createServerError,
@@ -145,6 +147,10 @@ export function ModelMutateDrawer(props: {
     enabled: props.open && isEditing,
   })
   const savedModel = modelQuery.data ?? currentRow
+  const modalityFields = [
+    { name: 'input_modalities', label: t('Input') },
+    { name: 'output_modalities', label: t('Output') },
+  ] as const
   const hasImageEndpoint = Boolean(
     savedModel?.supported_endpoints?.includes('image-generation') ||
     /"image-generation"|\/v1\/images\/generations(?:["/?]|$)/i.test(
@@ -465,6 +471,53 @@ export function ModelMutateDrawer(props: {
                           </FormItem>
                         )}
                       />
+                    </SideDrawerSection>
+
+                    <SideDrawerSection>
+                      <h3 className='text-sm font-semibold'>
+                        {t('Supported modalities')}
+                      </h3>
+                      {modalityFields.map((direction) => (
+                        <FormField
+                          key={direction.name}
+                          control={form.control}
+                          name={direction.name}
+                          render={({ field }) => (
+                            <FormItem>
+                              <FormLabel>
+                                {direction.label}
+                                {!field.value?.length && (
+                                  <span className='text-muted-foreground text-xs font-normal'>
+                                    {t('Unknown')}
+                                  </span>
+                                )}
+                              </FormLabel>
+                              <FormControl>
+                                <ToggleGroup
+                                  multiple
+                                  aria-label={direction.label}
+                                  value={field.value ?? []}
+                                  onValueChange={field.onChange}
+                                  variant='outline'
+                                  spacing={1}
+                                  className='flex-wrap'
+                                >
+                                  {MODALITIES.map((modality) => (
+                                    <ToggleGroupItem
+                                      key={modality}
+                                      value={modality}
+                                      className='aria-pressed:border-primary aria-pressed:bg-primary/10 aria-pressed:text-primary'
+                                    >
+                                      {t(MODALITY_LABEL_KEYS[modality])}
+                                    </ToggleGroupItem>
+                                  ))}
+                                </ToggleGroup>
+                              </FormControl>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        />
+                      ))}
                     </SideDrawerSection>
 
                     {/* Matching Configuration */}

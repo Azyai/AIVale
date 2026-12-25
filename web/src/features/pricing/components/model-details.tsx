@@ -64,7 +64,7 @@ import { requireServerSuccess } from '@/lib/server-error-message'
 import { cn } from '@/lib/utils'
 import { useSystemConfigStore } from '@/stores/system-config-store'
 
-import { DEFAULT_TOKEN_UNIT } from '../constants'
+import { DEFAULT_TOKEN_UNIT, MODALITY_LABEL_KEYS } from '../constants'
 import { useBillingTime } from '../hooks/use-billing-time'
 import { usePricingData } from '../hooks/use-pricing-data'
 import { billingTierLabel, type ParsedTaskTier } from '../lib/billing-expr'
@@ -80,7 +80,7 @@ import {
   isUnconfiguredTaskUsageModel,
   type DynamicPriceEntry,
 } from '../lib/dynamic-price'
-import { parseTags } from '../lib/filters'
+import { catalogModalities, parseTags } from '../lib/filters'
 import {
   dynamicModelListPriceComparison,
   getComparableModelListRates,
@@ -111,6 +111,7 @@ import {
   pricingDisplayFallbackKey,
 } from '../lib/task-price-display'
 import type {
+  Modality,
   ModelCapability,
   PriceType,
   PricingModel,
@@ -222,14 +223,6 @@ const CAPABILITY_LABEL_KEYS: Record<ModelCapability, string> = {
   code_interpreter: 'Code interpreter',
   caching: 'Prompt caching',
   embeddings: 'Embeddings',
-}
-
-const MODALITY_LABEL_KEYS: Record<string, string> = {
-  text: 'Text',
-  image: 'Image',
-  audio: 'Audio',
-  video: 'Video',
-  file: 'File',
 }
 
 const TOKEN_FORMAT = new Intl.NumberFormat(undefined, {
@@ -361,7 +354,7 @@ function CatalogInfoCell(props: { label: string; children: React.ReactNode }) {
   )
 }
 
-function ModalityLabels(props: { items: string[] }) {
+function ModalityLabels(props: { items: Modality[] }) {
   const { t } = useTranslation()
   if (props.items.length === 0) return null
 
@@ -369,7 +362,7 @@ function ModalityLabels(props: { items: string[] }) {
     <span className='inline-flex items-center gap-1 align-middle'>
       {props.items.map((item) => (
         <span key={item} className='font-medium'>
-          {t(MODALITY_LABEL_KEYS[item] ?? item)}
+          {t(MODALITY_LABEL_KEYS[item])}
         </span>
       ))}
     </span>
@@ -379,8 +372,8 @@ function ModalityLabels(props: { items: string[] }) {
 function ModelBackendQuickStats(props: { model: PricingModel }) {
   const { t } = useTranslation()
   const model = props.model
-  const inputModalities = normalizeCatalogItems(model.input_modalities)
-  const outputModalities = normalizeCatalogItems(model.output_modalities)
+  const inputModalities = catalogModalities(model.input_modalities)
+  const outputModalities = catalogModalities(model.output_modalities)
   const contextLength = model.context_length ?? 0
   const maxOutput = model.max_output_tokens ?? 0
   const knowledgeCutoff = formatCatalogYearMonth(model.knowledge_cutoff)
@@ -415,10 +408,13 @@ function ModelBackendQuickStats(props: { model: PricingModel }) {
   }
 
   if (inputModalities.length > 0 || outputModalities.length > 0) {
+    let label = t('Modalities')
+    if (!inputModalities.length) label = t('Output')
+    if (!outputModalities.length) label = t('Input')
     stats.push({
       key: 'modalities',
       icon: FileText,
-      label: t('Modalities'),
+      label,
       value: (
         <span className='inline-flex items-center gap-1'>
           <ModalityLabels items={inputModalities} />
@@ -482,8 +478,8 @@ function ModelBackendQuickStats(props: { model: PricingModel }) {
 function ModelBackendSignalsSection(props: { model: PricingModel }) {
   const { t } = useTranslation()
   const capabilities = normalizeCatalogItems(props.model.capabilities)
-  const inputModalities = normalizeCatalogItems(props.model.input_modalities)
-  const outputModalities = normalizeCatalogItems(props.model.output_modalities)
+  const inputModalities = catalogModalities(props.model.input_modalities)
+  const outputModalities = catalogModalities(props.model.output_modalities)
 
   if (
     capabilities.length === 0 &&

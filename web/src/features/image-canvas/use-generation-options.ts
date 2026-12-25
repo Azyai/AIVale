@@ -66,12 +66,18 @@ function generationKind(
   const category = item?.model_category
   const endpoints = item?.supported_endpoint_types
   const outputs = item?.output_modalities
+  // A shared image route cannot override an explicit text-only output.
+  if (outputs?.length) {
+    if (outputs.includes('video')) return 'video'
+    if (outputs.includes('image')) return 'image'
+    if (outputs.includes('text')) return 'text'
+    return
+  }
   if (category === 'video' || category === 'image') return category
   if (category === 'audio') return
   if (
     item?.video_pricing ||
     endpoints?.includes(ENDPOINT_TYPES.OPENAI_VIDEO) ||
-    outputs?.includes('video') ||
     /video[- ]generation|视频生成/i.test(item?.tags ?? '') ||
     /seedance|sora-\d|veo[-._\d]|kling|jimeng|vidu|hailuo|magi-2|grok-imagine-video|wanx?\d\.\d-(?:video|t2v|i2v|kf2v)/i.test(
       name
@@ -81,7 +87,6 @@ function generationKind(
   }
   if (
     endpoints?.includes(ENDPOINT_TYPES.IMAGE_GENERATION) ||
-    outputs?.includes('image') ||
     /image[- ]generation|图片生成|图像生成/i.test(item?.tags ?? '') ||
     /seedream|gpt-image|dall-e|qwen-image|z-image|imagen-|flux[.-]|wanx?\d\.\d-(?:image|t2i|i2i)|grok-imagine-image|stable-diffusion|nano-banana/i.test(
       name
@@ -98,7 +103,6 @@ function generationKind(
   if (
     category === 'text' ||
     category === 'multimodal' ||
-    outputs?.includes('text') ||
     endpoints?.includes(ENDPOINT_TYPES.OPENAI) ||
     /^(?:.*\/)?(?:gpt-|claude|gemini|qwen|doubao|deepseek|kimi|glm-|llama|mistral|grok)/i.test(
       name

@@ -2,6 +2,7 @@ package model
 
 import (
 	"errors"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -38,6 +39,8 @@ type Model struct {
 	Description        string         `json:"description,omitempty" gorm:"type:text"`
 	Icon               string         `json:"icon,omitempty" gorm:"type:varchar(128)"`
 	Tags               string         `json:"tags,omitempty" gorm:"type:varchar(255)"`
+	InputModalities    []string       `json:"input_modalities,omitempty" gorm:"type:text;serializer:json"`
+	OutputModalities   []string       `json:"output_modalities,omitempty" gorm:"type:text;serializer:json"`
 	VendorID           int            `json:"vendor_id,omitempty" gorm:"index"`
 	Endpoints          string         `json:"endpoints,omitempty" gorm:"type:text"`
 	SupportedEndpoints []string       `json:"supported_endpoints,omitempty" gorm:"-"`
@@ -233,7 +236,31 @@ func SearchModelsWithChannels(keyword, vendor, status, syncOfficial string, offs
 	return records[offset:end], int64(total), nil
 }
 
+// A nil slice means an older client omitted this field. An explicit empty
+// array clears a declaration without changing the other direction.
+func (mi *Model) normalizeModalities() error {
+	for _, field := range []*[]string{&mi.InputModalities, &mi.OutputModalities} {
+		values := (*field)[:0]
+		for _, raw := range *field {
+			value := strings.ToLower(strings.TrimSpace(raw))
+			switch value {
+			case "text", "image", "audio", "video", "file":
+				if !slices.Contains(values, value) {
+					values = append(values, value)
+				}
+			default:
+				return errors.New("invalid model modality")
+			}
+		}
+		*field = values
+	}
+	return nil
+}
+
 func (mi *Model) Insert() error {
+	if err := mi.normalizeModalities(); err != nil {
+		return err
+	}
 	return metadataTransaction(func(tx *gorm.DB) error {
 		if err := validateModelVendor(tx, mi.VendorID); err != nil {
 			return err
@@ -259,13 +286,22 @@ func IsModelNameDuplicated(id int, name string) (bool, error) {
 }
 
 func (mi *Model) Update() error {
+	if err := mi.normalizeModalities(); err != nil {
+		return err
+	}
 	return metadataTransaction(func(tx *gorm.DB) error {
 		if err := validateModelVendor(tx, mi.VendorID); err != nil {
 			return err
 		}
 		mi.UpdatedTime = common.GetTimestamp()
-		return tx.Model(&Model{}).Where("id = ?", mi.Id).
-			Select("model_name", "description", "icon", "tags", "vendor_id", "endpoints", "status", "sync_official", "name_rule", "updated_time").Updates(mi).Error
+		fields := []string{"model_name", "description", "icon", "tags", "vendor_id", "endpoints", "status", "sync_official", "name_rule", "updated_time"}
+		if mi.InputModalities != nil {
+			fields = append(fields, "input_modalities")
+		}
+		if mi.OutputModalities != nil {
+			fields = append(fields, "output_modalities")
+		}
+		return tx.Model(&Model{}).Where("id = ?", mi.Id).Select(fields).Updates(mi).Error
 	})
 }
 

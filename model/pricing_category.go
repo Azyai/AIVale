@@ -2,11 +2,9 @@ package model
 
 import (
 	"net/http"
-	"regexp"
 	"slices"
 	"strings"
 
-	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/pkg/billingexpr"
 	"github.com/QuantumNous/new-api/pkg/jsplugin"
@@ -38,22 +36,34 @@ func PricingCategoryCounts(pricing []Pricing) map[ModelCategory]int {
 	return counts
 }
 
-// Legacy channels can expose a generation model through just the generic
-// OpenAI or Gemini endpoint. Keep these hints local to display classification.
-var (
-	videoModelName  = regexp.MustCompile(`(^|[-_/])(sora|veo|seedance|kling|viduq?|hailuo|hunyuanvideo|grok-imagine-video|wanx?[0-9.]+-video|t2v|i2v|kf2v|r2v|v2v)([-_.0-9]|$)`)
-	imageModelName  = regexp.MustCompile(`(^|[-_/])(seedream|nano-banana|grok-imagine-image|stable-diffusion|midjourney|mj|t2i|i2i|wanx?[0-9.]+-image|gemini-[^/]*-image)([-_.0-9]|$)`)
-	audioModelName  = regexp.MustCompile(`(^|[-_/])(whisper|tts|transcribe|suno_music|sensevoice)([-_.0-9]|$)`)
-	visionModelName = regexp.MustCompile(`(^|[-_/])(vl|vision)([-_.0-9]|$)`)
-)
-
+// Directional declarations take precedence over channel-wide endpoints,
+// legacy tags and pricing hints. The single category is a display grouping,
+// never a replacement for the two independent sets of modalities.
 func (p *Pricing) category(plugins *jsplugin.RoutingGeneration, usageModel string) ModelCategory {
-	endpoints := p.SupportedEndpointTypes
-	if p.VideoPricing != nil || slices.Contains(endpoints, constant.EndpointTypeOpenAIVideo) {
-		return categoryVideo
+	inputs, outputs := p.InputModalities, p.OutputModalities
+	mediaInput := slices.ContainsFunc(inputs, func(value string) bool { return value != "text" })
+	if len(outputs) > 0 {
+		switch {
+		case slices.Contains(outputs, "video"):
+			return categoryVideo
+		case slices.Contains(outputs, "image"):
+			return categoryImage
+		case len(outputs) > 1:
+			return categoryMultimodal
+		case outputs[0] == "audio":
+			return categoryAudio
+		case outputs[0] == "text":
+			if mediaInput {
+				return categoryMultimodal
+			}
+			return categoryText
+		default:
+			return categoryOther
+		}
 	}
-	// One plugin can serve both image and video models. Match the individual
-	// protocol binding, including the declared target of a channel alias.
+
+	// A plugin binding is per model, even when the channel also exposes chat.
+	// Do not write inferred capabilities into input/output_modalities.
 	if declared, ok := plugins.CanonicalModel(usageModel); ok {
 		if _, video := plugins.LookupEndpoint(http.MethodPost, "/v1/videos", declared); video {
 			return categoryVideo
@@ -62,66 +72,68 @@ func (p *Pricing) category(plugins *jsplugin.RoutingGeneration, usageModel strin
 			return categoryImage
 		}
 	}
-	if slices.Contains(endpoints, constant.EndpointTypeImageGeneration) {
-		return categoryImage
+	if p.VideoPricing != nil {
+		return categoryVideo
 	}
 
-	var text, multimodal bool
+	// Only direction-specific generation labels are legacy output hints.
+	// Generic labels such as "image", "text input" or "chat" are ambiguous.
+	multimodal := len(inputs) > 1
 	for _, tag := range strings.FieldsFunc(strings.ToLower(p.Tags), func(r rune) bool {
 		return strings.ContainsRune(",;|，；", r)
 	}) {
 		switch strings.TrimSpace(tag) {
-		case "video", "video generation", "video-generation", "视频", "视频生成", "文生视频", "图生视频":
+		case "video generation", "video-generation", "视频生成", "文生视频", "图生视频":
 			return categoryVideo
-		case "image", "image generation", "image-generation", "图片", "图像", "图片生成", "图像生成", "文生图", "图生图", "绘画":
+		case "image generation", "image-generation", "图片生成", "图像生成", "文生图", "图生图", "绘画":
 			return categoryImage
-		case "audio", "audio generation", "audio-generation", "speech", "tts", "音频", "语音生成":
+		case "audio generation", "audio-generation", "tts", "语音生成":
 			return categoryAudio
 		case "multimodal", "vision", "image understanding", "video understanding", "多模态", "视觉", "图像理解", "视频理解":
 			multimodal = true
-		case "text", "chat", "文本", "对话":
-			text = true
 		}
 	}
 
-	name := strings.ToLower(usageModel)
-	if videoModelName.MatchString(name) {
-		return categoryVideo
-	}
-	if common.IsImageGenerationModel(name) || imageModelName.MatchString(name) {
-		return categoryImage
-	}
-	if audioModelName.MatchString(name) {
-		return categoryAudio
-	}
-	if name == "" || slices.Contains(endpoints, constant.EndpointTypeEmbeddings) ||
-		slices.Contains(endpoints, constant.EndpointTypeJinaRerank) ||
-		strings.Contains(name, "embedding") || strings.Contains(name, "rerank") {
+	endpoints := p.SupportedEndpointTypes
+	if slices.Contains(endpoints, constant.EndpointTypeEmbeddings) ||
+		slices.Contains(endpoints, constant.EndpointTypeJinaRerank) {
 		return categoryOther
 	}
-
-	// A separate input price only signals media understanding. Output units
-	// can also identify generation models with custom catalog names.
 	vars := billingexpr.UsedVars(p.BillingExpr)
 	if vars["vo"] {
 		return categoryVideo
 	}
+	// The plugin contract counts generated images separately from input_images.
 	if _, images := p.BillingUsageSchema["image_count"]; images || vars["image_count"] || vars["img_o"] {
 		return categoryImage
 	}
-	if multimodal || visionModelName.MatchString(name) || p.ImageRatio != nil || p.AudioRatio != nil || p.AudioCompletionRatio != nil ||
+
+	// A gateway can advertise image generation for every chat model. A
+	// dedicated route is a useful legacy category, a mixed set is not.
+	if len(endpoints) == 1 {
+		switch endpoints[0] {
+		case constant.EndpointTypeOpenAIVideo:
+			return categoryVideo
+		case constant.EndpointTypeImageGeneration:
+			return categoryImage
+		}
+	}
+	if multimodal || p.ImageRatio != nil || p.AudioRatio != nil || p.AudioCompletionRatio != nil ||
 		vars["img"] || vars["img_cr"] || vars["ai"] || vars["ai_cr"] || vars["ao"] || vars["vi"] || vars["vi_cr"] {
 		return categoryMultimodal
 	}
+	// A single non-text input doesn't establish a second modality or output.
+	if mediaInput || len(endpoints) == 0 {
+		return categoryOther
+	}
+	// Retain the legacy conversational grouping only for chat-only routes.
 	for _, endpoint := range endpoints {
 		switch endpoint {
 		case constant.EndpointTypeOpenAI, constant.EndpointTypeOpenAIResponse, constant.EndpointTypeOpenAIResponseCompact,
-			constant.EndpointTypeAnthropic, constant.EndpointTypeGemini:
-			return categoryText
+			constant.EndpointTypeAnthropic, constant.EndpointTypeGemini, constant.EndpointTypeOpenAIAlphaSearch:
+		default:
+			return categoryOther
 		}
 	}
-	if text {
-		return categoryText
-	}
-	return categoryOther
+	return categoryText
 }

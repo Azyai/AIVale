@@ -73,6 +73,8 @@ export function Pricing() {
     groupFilter,
     quotaTypeFilter,
     endpointTypeFilter,
+    inputModalityFilter,
+    outputModalityFilter,
     tagFilter,
     tokenUnit,
     viewMode,
@@ -86,6 +88,8 @@ export function Pricing() {
     setGroupFilter,
     setQuotaTypeFilter,
     setEndpointTypeFilter,
+    setInputModalityFilter,
+    setOutputModalityFilter,
     setTagFilter,
     setTokenUnit,
     setViewMode,
@@ -238,6 +242,10 @@ export function Pricing() {
             <PricingSidebar
               quotaTypeFilter={quotaTypeFilter}
               endpointTypeFilter={endpointTypeFilter}
+              inputModalityFilter={inputModalityFilter}
+              outputModalityFilter={outputModalityFilter}
+              onInputModalityChange={setInputModalityFilter}
+              onOutputModalityChange={setOutputModalityFilter}
               vendorFilter={vendorFilter}
               groupFilter={groupFilter}
               tagFilter={tagFilter}
@@ -282,6 +290,10 @@ export function Pricing() {
                 onViewModeChange={setViewMode}
                 quotaTypeFilter={quotaTypeFilter}
                 endpointTypeFilter={endpointTypeFilter}
+                inputModalityFilter={inputModalityFilter}
+                outputModalityFilter={outputModalityFilter}
+                onInputModalityChange={setInputModalityFilter}
+                onOutputModalityChange={setOutputModalityFilter}
                 vendorFilter={vendorFilter}
                 groupFilter={groupFilter}
                 tagFilter={tagFilter}

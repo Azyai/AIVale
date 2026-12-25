@@ -18,7 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import type { TFunction } from 'i18next'
 
-import type { TokenUnit } from './types'
+import type { Modality, TokenUnit } from './types'
 
 // ----------------------------------------------------------------------------
 // Pricing Constants
@@ -47,6 +47,16 @@ export function getSortLabels(t: TFunction): Record<SortOption, string> {
 
 /** Filter values */
 export const FILTER_ALL = 'all'
+
+export const MODALITY_LABEL_KEYS = {
+  text: 'Text',
+  image: 'Image',
+  audio: 'Audio',
+  video: 'Video',
+  file: 'File',
+} as const satisfies Record<Modality, string>
+
+export const MODALITIES = Object.keys(MODALITY_LABEL_KEYS) as Modality[]
 
 export const MODEL_CATEGORY_LABELS = {
   text: 'Text',
