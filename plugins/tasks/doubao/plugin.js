@@ -12,6 +12,7 @@ const VIDEO_MODELS = {
   "doubao-seedance-2-0-fast-260128": { resolutions: ["480p", "720p"], videoInput: true },
   "doubao-seedance-2-0-mini-260615": { resolutions: ["480p", "720p"], videoInput: true },
   "doubao-seedance-2-5-260628": { resolutions: ["480p", "720p", "1080p"], videoInput: true, maxSeconds: 30 },
+  "doubao-seedance-2-5-flash-261115": { resolutions: ["480p", "720p"], videoInput: true, minSeconds: 4, maxSeconds: 30, noDraft: true, autoDuration: true },
 };
 // Every Ark resolution tier; an endpoint ID reached through channel mapping
 // without a declared profile keeps them all.
@@ -329,7 +330,7 @@ export const meta = {
     en: "Volcengine Doubao Seedance video generation and Seedream image generation",
     zh: "火山引擎豆包 Seedance 视频生成与 Seedream 图片生成",
   },
-  version: "1.3.0",
+  version: "1.4.0",
   author: { name: "QuantumNous" },
   channelTypes: [54, 45], // VolcEngine-type channels serve Ark video models with the same wire format
   models: Object.keys(VIDEO_MODELS).concat(Object.keys(IMAGE_MODELS)),
@@ -453,17 +454,20 @@ function positiveInteger(value) {
   return Number.isSafeInteger(number) && number > 0 ? number : 0;
 }
 
-function videoDuration(req) {
+function videoDuration(req, profile) {
   const metadata = req.metadata || {};
   let seconds = 0;
   for (const value of [req.seconds, req.duration, metadata.duration, metadata.seconds]) {
     if (value === undefined) continue;
-    const number = positiveInteger(value);
+    const number = profile && profile.autoDuration && (value === -1 || value === "-1") ? -1 : positiveInteger(value);
     if (!number || number > MAX_VIDEO_SECONDS) throw new Error("seconds must be a whole number between 1 and " + MAX_VIDEO_SECONDS);
     if (seconds && seconds !== number) throw new Error("video duration fields disagree");
     seconds = number;
   }
+  if (profile && profile.minSeconds && seconds !== 0 && seconds !== -1 && (seconds < profile.minSeconds || seconds > profile.maxSeconds))
+    throw new Error("seconds must be -1 or a whole number between " + profile.minSeconds + " and " + profile.maxSeconds);
   if (metadata.frames !== undefined) {
+    if (profile && profile.minSeconds) throw new Error("frames is not supported for this model");
     const frames = positiveInteger(metadata.frames);
     if (!frames || frames > MAX_VIDEO_SECONDS * 24 || seconds) throw new Error("frames must be a valid frame count without duration");
   }
@@ -888,12 +892,14 @@ export function buildSubmitRequest(ctx) {
   const profile = videoProfile(ctx);
   if (inputs.videos && !profile.videoInput) throw new Error("this model does not support reference videos");
   if (inputs.images && profile.textOnly) throw new Error("this model does not support reference images");
+  if (profile.noDraft && ((metadata.draft !== undefined && metadata.draft !== false) || inputs.content.some((item) => item && item.type === "draft_task")))
+    throw new Error("this model does not support draft tasks");
   body.content = rewriteDraftTaskContent(inputs.content, ctx.originTasks);
   if (trimmed(req.prompt) || !body.content.length) body.content.push({ type: "text", text: req.prompt || "" });
   if (metadata.resolution || req.resolution || req.size) body.resolution = resolution;
-  const seconds = videoDuration(req);
+  const seconds = videoDuration(req, profile);
   delete body.seconds;
-  if (seconds > 0) body.duration = seconds;
+  if (seconds !== 0) body.duration = seconds;
   body.model = ctx.upstreamModel || body.model;
   return {
     url: apiRoot(ctx) + "/api/v3/contents/generations/tasks",
@@ -942,7 +948,8 @@ export function extractUsage(ctx) {
   }
   const profile = videoProfile(ctx);
   const maxSeconds = profile.maxSeconds || 15;
-  const seconds = videoDuration(req) || (metadata.frames ? Math.max(1, Math.floor(Number(metadata.frames) / 24)) : maxSeconds);
+  const requestedSeconds = videoDuration(req, profile);
+  const seconds = requestedSeconds > 0 ? requestedSeconds : metadata.frames ? Math.max(1, Math.floor(Number(metadata.frames) / 24)) : maxSeconds;
   const inputSeconds = inputs.videos && profile.videoInput ? maxSeconds : 0;
   const facts = {
     tokens: estimateTokens(seconds + inputSeconds, resolution),
@@ -1239,7 +1246,8 @@ protocols.openai_video = {
     if (ctx.body.kind === "json") {
       if (!ctx.body.value || Array.isArray(ctx.body.value)) throw new Error("JSON object required");
       const req = ctx.body.value;
-      videoDuration(req);
+      // The upstream model is selected after decoding; validate its limits in buildSubmitRequest.
+      videoDuration(req, { autoDuration: true });
       return {
         kind: "submit",
         model: ctx.model,
@@ -1270,7 +1278,7 @@ protocols.openai_video = {
     if ((ctx.body.files || []).length) throw new Error("Doubao requires image and video references to be URLs inside metadata.content");
     if (req.seconds !== undefined) req.seconds = Number(req.seconds);
     else if (req.duration !== undefined) req.seconds = Number(req.duration);
-    videoDuration(req);
+    videoDuration(req, { autoDuration: true });
     return {
       kind: "submit",
       model: ctx.model,
