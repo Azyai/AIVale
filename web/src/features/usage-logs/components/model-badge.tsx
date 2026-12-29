@@ -27,13 +27,41 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '@/components/ui/popover'
+import { MODALITY_LABEL_KEYS } from '@/features/pricing/constants'
 import { getLobeIcon } from '@/lib/lobe-icon'
 import { resolveModelProvider } from '@/lib/model-provider'
 import { cn } from '@/lib/utils'
 
+import { LOG_TYPE_ENUM } from '../constants'
+import { logOutputModalitiesSchema, type UsageLog } from '../data/schema'
 import { isResponseModelMismatch } from '../lib/response-model'
 import type { LogOtherData } from '../types'
 import { DetailRow } from './dialogs/log-detail-layout'
+
+export function LogOutputType(props: { log: UsageLog; detail?: boolean }) {
+  const { t } = useTranslation()
+  const log = props.log
+  if (
+    !log.model_name?.trim() ||
+    (log.type !== LOG_TYPE_ENUM.CONSUME &&
+      log.type !== LOG_TYPE_ENUM.ERROR &&
+      log.type !== LOG_TYPE_ENUM.REFUND)
+  ) {
+    return null
+  }
+
+  const outputs = logOutputModalitiesSchema.parse(log.output_modalities)
+  const value = outputs.length
+    ? outputs.map((item) => t(MODALITY_LABEL_KEYS[item])).join(' / ')
+    : t('Text')
+  if (props.detail) return <DetailRow label={t('Output type')} value={value} />
+  return (
+    <span className='text-muted-foreground block text-xs whitespace-normal'>
+      <span>{t('Output type')}</span>{' '}
+      <span className='text-foreground'>{value}</span>
+    </span>
+  )
+}
 
 interface ModelBadgeProps {
   modelName: string

@@ -55,7 +55,7 @@ export function CommonLogsStats() {
   const { sensitiveVisible } = useUsageLogsContext()
 
   const { data: stats, isLoading } = useQuery({
-    queryKey: ['usage-logs-stats', isAdmin, searchParams],
+    queryKey: ['usage-logs-stats', isAdmin, searchParams] as const,
     queryFn: async () => {
       const params = buildApiParams({
         page: 1,
@@ -73,7 +73,15 @@ export function CommonLogsStats() {
         ? result.data || DEFAULT_LOG_STATS
         : DEFAULT_LOG_STATS
     },
-    placeholderData: (previousData) => previousData,
+    placeholderData: (previousData, previousQuery) => {
+      if (
+        previousQuery?.queryKey[1] === isAdmin &&
+        previousQuery.queryKey[2].outputModality === searchParams.outputModality
+      ) {
+        return previousData
+      }
+      return undefined
+    },
   })
 
   if (isLoading) {

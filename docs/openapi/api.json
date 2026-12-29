@@ -4202,6 +4202,7 @@
           "日志"
         ],
         "parameters": [
+          { "$ref": "#/components/parameters/LogOutputModality" },
           {
             "name": "p",
             "in": "query",
@@ -4280,7 +4281,9 @@
         "tags": [
           "日志"
         ],
-        "parameters": [],
+        "parameters": [
+          { "$ref": "#/components/parameters/LogOutputModality" }
+        ],
         "responses": {
           "200": {
             "description": "成功",
@@ -4305,7 +4308,9 @@
         "tags": [
           "日志"
         ],
-        "parameters": [],
+        "parameters": [
+          { "$ref": "#/components/parameters/LogOutputModality" }
+        ],
         "responses": {
           "200": {
             "description": "成功",
@@ -4365,7 +4370,9 @@
         "tags": [
           "日志"
         ],
-        "parameters": [],
+        "parameters": [
+          { "$ref": "#/components/parameters/LogOutputModality" }
+        ],
         "responses": {
           "200": {
             "description": "成功",
@@ -5286,7 +5293,19 @@
     }
   },
   "components": {
+    "parameters": {
+      "LogOutputModality": {
+        "name": "output_modality",
+        "in": "query",
+        "description": "按模型输出类型筛选。多选输出的记录匹配其中任一类型，单次查询只计算一次。未配置和无快照的历史模型记录按文本统计。",
+        "schema": { "$ref": "#/components/schemas/ModelModality" }
+      }
+    },
     "schemas": {
+      "ModelModality": {
+        "type": "string",
+        "enum": ["text", "image", "audio", "video", "file"]
+      },
       "ApiResponse": {
         "type": "object",
         "properties": {
@@ -5346,6 +5365,11 @@
       "Log": {
         "type": "object",
         "properties": {
+          "output_modalities": {
+            "type": "array",
+            "description": "写入使用记录时模型配置的输出类型。未设置时默认为文本。非模型日志不返回此字段。",
+            "items": { "$ref": "#/components/schemas/ModelModality" }
+          },
           "id": {
             "type": "integer"
           },

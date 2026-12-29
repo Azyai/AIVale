@@ -39,6 +39,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip'
+import { MODALITIES, MODALITY_LABEL_KEYS } from '@/features/pricing/constants'
 import { getGroups } from '@/features/users/api'
 import { useMediaQuery } from '@/hooks'
 import { getUserGroups } from '@/lib/api'
@@ -88,6 +89,7 @@ function buildSearchSourceKey(values: {
   endTime?: unknown
   channel?: unknown
   model?: unknown
+  outputModality?: unknown
   token?: unknown
   group?: unknown
   username?: unknown
@@ -100,6 +102,7 @@ function buildSearchSourceKey(values: {
     values.endTime,
     values.channel,
     values.model,
+    values.outputModality,
     values.token,
     values.group,
     values.username,
@@ -152,6 +155,7 @@ export function CommonLogsFilterBar<TData>(
       endTime: searchParams.endTime,
       channel: searchParams.channel,
       model: searchParams.model,
+      outputModality: searchParams.outputModality,
       token: searchParams.token,
       group: searchParams.group,
       username: searchParams.username,
@@ -166,6 +170,7 @@ export function CommonLogsFilterBar<TData>(
       endTime: searchParams.endTime ? new Date(searchParams.endTime) : end,
       channel: searchParams.channel || undefined,
       model: searchParams.model || undefined,
+      outputModality: searchParams.outputModality,
       token: searchParams.token || undefined,
       group: searchParams.group || undefined,
       username: searchParams.username || undefined,
@@ -182,6 +187,7 @@ export function CommonLogsFilterBar<TData>(
     searchParams.endTime,
     searchParams.channel,
     searchParams.model,
+    searchParams.outputModality,
     searchParams.token,
     searchParams.group,
     searchParams.username,
@@ -212,15 +218,21 @@ export function CommonLogsFilterBar<TData>(
 
   const handleApply = useCallback(
     (nextFilters: CommonLogFilters = filters) => {
-      const filterParams = buildSearchParams(nextFilters, 'common')
+      const search = {
+        ...buildSearchParams(nextFilters, 'common'),
+        type: [logType],
+        page: 1,
+      }
+      // Bind the submitted draft to its new URL so Back restores the prior filters.
+      setDraft({
+        sourceKey: buildSearchSourceKey(search),
+        filters: nextFilters,
+        logType,
+      })
       navigate({
         to: '/usage-logs/$section',
         params: { section: 'common' },
-        search: {
-          ...filterParams,
-          type: [logType],
-          page: 1,
-        },
+        search,
       })
       queryClient.invalidateQueries({ queryKey: ['logs'] })
       queryClient.invalidateQueries({ queryKey: ['usage-logs-stats'] })
@@ -262,6 +274,7 @@ export function CommonLogsFilterBar<TData>(
   )
 
   const hasExpandedFilters =
+    !!filters.outputModality ||
     !!filters.token ||
     !!filters.username ||
     !!filters.channel ||
@@ -273,6 +286,7 @@ export function CommonLogsFilterBar<TData>(
     !!filters.model || !!filters.group || hasTypeFilter || hasExpandedFilters
 
   const expandedFilterCount = [
+    filters.outputModality,
     filters.token,
     isAdmin ? filters.username : undefined,
     isAdmin ? filters.channel : undefined,
@@ -432,8 +446,40 @@ export function CommonLogsFilterBar<TData>(
       </Select>
     </LogsFilterField>
   )
+  const outputOptions = [
+    { value: 'all', label: t('All output types') },
+    ...MODALITIES.map((value) => ({
+      value,
+      label: t(MODALITY_LABEL_KEYS[value]),
+    })),
+  ]
   const advancedFilters = (
     <>
+      <LogsFilterField>
+        <Select
+          items={outputOptions}
+          value={filters.outputModality ?? 'all'}
+          onValueChange={(value) =>
+            handleChange(
+              'outputModality',
+              value && value !== 'all' ? value : undefined
+            )
+          }
+        >
+          <SelectTrigger size='sm' aria-label={t('Output type')}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent alignItemWithTrigger={false}>
+            <SelectGroup>
+              {outputOptions.map((item) => (
+                <SelectItem key={item.value} value={item.value}>
+                  {item.label}
+                </SelectItem>
+              ))}
+            </SelectGroup>
+          </SelectContent>
+        </Select>
+      </LogsFilterField>
       <LogsFilterField>
         <LogsFilterInput
           placeholder={t('Token Name')}

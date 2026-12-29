@@ -77,29 +77,50 @@ func (mi *Model) MatchesName(name string) bool {
 	}
 }
 
-// resolveModelMetadata preserves catalog precedence: exact, prefix, suffix,
-// then contains. The first matching record within a rule type wins.
-func resolveModelMetadata(records []Model, names []string) map[string]*Model {
-	resolved := make(map[string]*Model)
+type modelMetadataIndex struct {
+	exact map[string]*Model
+	rules []*Model
+}
+
+// The catalog and usage logs must resolve the same declaration. Exact names
+// win, then the first matching prefix, suffix or contains rule in that order.
+func indexModelMetadata(records []Model) modelMetadataIndex {
+	index := modelMetadataIndex{exact: make(map[string]*Model)}
 	for i := range records {
 		if records[i].NameRule == NameRuleExact {
-			resolved[records[i].ModelName] = &records[i]
+			index.exact[records[i].ModelName] = &records[i]
 		}
 	}
 	for _, rule := range []int{NameRulePrefix, NameRuleSuffix, NameRuleContains} {
 		for i := range records {
-			metadata := &records[i]
-			if metadata.NameRule != rule {
-				continue
-			}
-			for _, name := range names {
-				if _, exists := resolved[name]; !exists && metadata.MatchesName(name) {
-					resolved[name] = metadata
-				}
+			if records[i].NameRule == rule {
+				index.rules = append(index.rules, &records[i])
 			}
 		}
 	}
-	return resolved
+	return index
+}
+
+func (index modelMetadataIndex) match(name string) *Model {
+	if exact := index.exact[name]; exact != nil {
+		return exact
+	}
+	for _, rule := range index.rules {
+		if rule.MatchesName(name) {
+			return rule
+		}
+	}
+	return nil
+}
+
+func resolveModelMetadata(records []Model, names []string) map[string]*Model {
+	index := indexModelMetadata(records)
+	for _, name := range names {
+		if metadata := index.match(name); metadata != nil {
+			index.exact[name] = metadata
+		}
+	}
+	return index.exact
 }
 
 // FillModelSquareStates applies the same metadata policy as the public catalog
@@ -236,6 +257,14 @@ func SearchModelsWithChannels(keyword, vendor, status, syncOfficial string, offs
 	return records[offset:end], int64(total), nil
 }
 
+func validModelModality(value string) bool {
+	switch value {
+	case "text", "image", "audio", "video", "file":
+		return true
+	}
+	return false
+}
+
 // A nil slice means an older client omitted this field. An explicit empty
 // array clears a declaration without changing the other direction.
 func (mi *Model) normalizeModalities() error {
@@ -243,13 +272,11 @@ func (mi *Model) normalizeModalities() error {
 		values := (*field)[:0]
 		for _, raw := range *field {
 			value := strings.ToLower(strings.TrimSpace(raw))
-			switch value {
-			case "text", "image", "audio", "video", "file":
-				if !slices.Contains(values, value) {
-					values = append(values, value)
-				}
-			default:
+			if !validModelModality(value) {
 				return errors.New("invalid model modality")
+			}
+			if !slices.Contains(values, value) {
+				values = append(values, value)
 			}
 		}
 		*field = values
@@ -405,6 +432,9 @@ func DeleteModelMetadata(ids []int, removeFromChannels, removePricing bool) (Mod
 			}
 			return nil
 		})
+		if err == nil {
+			invalidateLogOutputCache()
+		}
 	} else {
 		err = metadataTransaction(deleteRecords)
 	}

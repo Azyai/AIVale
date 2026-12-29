@@ -141,7 +141,7 @@ export function UsageLogsTable({ logCategory }: UsageLogsTableProps) {
       columnFilters,
       searchParams,
       t,
-    ],
+    ] as const,
     queryFn: async () => {
       const result = await fetchLogsByCategory({
         logCategory,
@@ -161,7 +161,8 @@ export function UsageLogsTable({ logCategory }: UsageLogsTableProps) {
     placeholderData: (previousData, previousQuery) => {
       if (
         previousQuery?.queryKey[1] === logCategory &&
-        previousQuery.queryKey[2] === viewAccess
+        previousQuery.queryKey[2] === viewAccess &&
+        previousQuery.queryKey[6].outputModality === searchParams.outputModality
       ) {
         return previousData
       }

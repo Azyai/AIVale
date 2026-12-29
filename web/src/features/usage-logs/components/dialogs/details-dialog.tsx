@@ -89,7 +89,7 @@ import {
   isTimingLogType,
 } from '../../lib/utils'
 import { USAGE_BILLING_PATH, type LogOtherData } from '../../types'
-import { ResponseModelDetails } from '../model-badge'
+import { LogOutputType, ResponseModelDetails } from '../model-badge'
 import { PluginAuthorLink } from '../plugin-author-link'
 import { DetailRow, DetailSection } from './log-detail-layout'
 
@@ -692,6 +692,8 @@ export function DetailsDialog(props: DetailsDialogProps) {
           {props.log.token_name && (
             <DetailRow label={t('Token')} value={props.log.token_name} mono />
           )}
+
+          <LogOutputType log={props.log} detail />
 
           {(props.log.group || other?.group) && (
             <DetailRow
