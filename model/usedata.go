@@ -157,6 +157,7 @@ var dashboardMetrics = fmt.Sprintf(`
     SUM(CASE WHEN logs.type = %[1]d THEN COALESCE(logs.completion_tokens, 0) ELSE 0 END) AS token_used`, LogTypeConsume)
 
 const dashboardHour = "logs.created_at - (logs.created_at % 3600)"
+const dashboardRefunds = "SUM(CASE WHEN logs.type = ? THEN COALESCE(logs.quota, 0) ELSE 0 END) AS refunded_quota"
 
 // DashboardUsage preserves the original chart fields. Quota is the signed
 // net amount, while both components are positive amounts in the same units.
@@ -168,8 +169,7 @@ type DashboardUsage struct {
 
 func hourlyDashboardUsage(query *gorm.DB, dimensions string) ([]*DashboardUsage, error) {
 	var rows []*DashboardUsage
-	refunds := "SUM(CASE WHEN logs.type = ? THEN COALESCE(logs.quota, 0) ELSE 0 END) AS refunded_quota"
-	err := query.Select(dimensions+", "+dashboardHour+" AS hour_start, "+dashboardMetrics+", "+refunds, LogTypeRefund).
+	err := query.Select(dimensions+", "+dashboardHour+" AS hour_start, "+dashboardMetrics+", "+dashboardRefunds, LogTypeRefund).
 		Group(dimensions + ", " + dashboardHour).
 		MapColumns(map[string]string{"hour_start": "created_at", "net_quota": "quota"}).
 		Find(&rows).Error

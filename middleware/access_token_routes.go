@@ -75,6 +75,8 @@ var accessTokenRouteRules = map[string]accessTokenRouteRule{
 	"GET /api/team/admin/teams":                                                                                             accessTokenSessionRule,
 	"GET /api/team/admin/teams/:id":                                                                                         accessTokenSessionRule,
 	"GET /api/team/self":                                                                                                    accessTokenSessionRule,
+	"GET /api/user/usage/by-output":                                                                                         accessTokenSessionRule,
+	"GET /api/user/usage/summary":                                                                                           accessTokenSessionRule,
 	"PATCH /api/agent-platform/resources/:resource_id":                                                                      accessTokenSessionRule,
 	"PATCH /api/agent-platform/workspaces/:workspace_id/credentials/:credential_id":                                         accessTokenSessionRule,
 	"PATCH /api/agent-platform/workspaces/:workspace_id/knowledge-bases/:knowledge_base_id":                                 accessTokenSessionRule,

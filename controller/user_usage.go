@@ -65,3 +65,77 @@ func GetManagedUserUsage(c *gin.Context) {
 		"users":           usage,
 	})
 }
+
+// Reject unknown or ambiguous filters so a malformed request cannot silently
+// fall back to an all-users or all-history report.
+func parseUserUsageReport(raw string, byOutput bool) (model.UserUsageReportFilter, bool) {
+	filter := model.UserUsageReportFilter{ByOutput: byOutput}
+	query, err := url.ParseQuery(raw)
+	if err != nil {
+		return filter, false
+	}
+	for key, values := range query {
+		if len(values) != 1 || values[0] == "" {
+			return filter, false
+		}
+		switch key {
+		case "user_id":
+			filter.UserID, err = strconv.Atoi(values[0])
+			if err != nil || filter.UserID <= 0 || strconv.Itoa(filter.UserID) != values[0] {
+				return filter, false
+			}
+		case "output_modality":
+			filter.OutputModality = values[0]
+		case "start_timestamp", "end_timestamp":
+			// Parsed as a pair below.
+		default:
+			return filter, false
+		}
+	}
+	if byOutput && !query.Has("start_timestamp") && !query.Has("end_timestamp") {
+		filter.EndTimestamp = time.Now().Unix()
+	} else {
+		start, startErr := strconv.ParseUint(query.Get("start_timestamp"), 10, 63)
+		end, endErr := strconv.ParseUint(query.Get("end_timestamp"), 10, 63)
+		if startErr != nil || endErr != nil {
+			return filter, false
+		}
+		filter.StartTimestamp, filter.EndTimestamp = int64(start), int64(end)
+	}
+	return filter, filter.Valid()
+}
+
+func GetUserUsageByOutput(c *gin.Context) {
+	getUserUsageReport(c, true)
+}
+
+func GetUserUsageSummary(c *gin.Context) {
+	getUserUsageReport(c, false)
+}
+
+func getUserUsageReport(c *gin.Context, byOutput bool) {
+	filter, ok := parseUserUsageReport(c.Request.URL.RawQuery, byOutput)
+	if !ok {
+		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": common.TranslateMessage(c, i18n.MsgInvalidParams)})
+		return
+	}
+	users, err := model.GetUserUsageReport(c.Request.Context(), c.GetInt("id"), c.GetInt("role"), filter)
+	if errors.Is(err, model.ErrAccountManagementDenied) {
+		c.JSON(http.StatusForbidden, gin.H{"success": false, "message": common.TranslateMessage(c, i18n.MsgForbidden)})
+		return
+	}
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": common.TranslateMessage(c, i18n.MsgDatabaseError)})
+		return
+	}
+	common.OptionMapRWMutex.RLock()
+	loggingEnabled, quotaPerUnit := common.LogConsumeEnabled, common.QuotaPerUnit
+	common.OptionMapRWMutex.RUnlock()
+	common.ApiSuccess(c, gin.H{
+		"start_timestamp": filter.StartTimestamp,
+		"end_timestamp":   filter.EndTimestamp,
+		"logging_enabled": loggingEnabled,
+		"quota_per_unit":  quotaPerUnit,
+		"users":           users,
+	})
+}

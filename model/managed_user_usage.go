@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/QuantumNous/new-api/common"
+	"gorm.io/gorm"
 )
 
 // UserPeriodUsage uses the same integer quota unit as User.UsedQuota. Refunds
@@ -15,21 +16,30 @@ type UserPeriodUsage struct {
 	NetQuota      int64 `json:"net_quota"`
 }
 
-// GetManagedUserUsage authorizes the whole page in the primary database before
-// aggregating retained billing events in the (possibly separate) log database.
-func GetManagedUserUsage(ctx context.Context, operatorID, operatorRole int, ids []int, start, end int64) (map[int]UserPeriodUsage, error) {
+func managedUsageAccounts(ctx context.Context, operatorID, operatorRole int) (*gorm.DB, error) {
 	siteID, ok := SiteIDFromContext(ctx)
-	if !ok || operatorID <= 0 || (operatorRole == common.RoleRootUser && siteID != 0) {
+	if !ok || operatorID <= 0 || (operatorRole != common.RoleAdminUser && operatorRole != common.RoleRootUser) ||
+		(operatorRole == common.RoleRootUser && siteID != 0) {
 		return nil, ErrAccountManagementDenied
 	}
 	// Match the management list, including soft-deleted accounts it displays.
-	accounts := DB.WithContext(ctx).Unscoped().Model(&User{}).Where("id IN ?", ids)
+	accounts := DB.WithContext(ctx).Unscoped().Model(&User{})
 	accounts = ManagedUsersScope(accounts, operatorID, operatorRole)
 	if operatorRole != common.RoleRootUser {
 		accounts = accounts.Where("site_id = ?", siteID)
 	}
+	return accounts, nil
+}
+
+// GetManagedUserUsage authorizes the whole page in the primary database before
+// aggregating retained billing events in the (possibly separate) log database.
+func GetManagedUserUsage(ctx context.Context, operatorID, operatorRole int, ids []int, start, end int64) (map[int]UserPeriodUsage, error) {
+	accounts, err := managedUsageAccounts(ctx, operatorID, operatorRole)
+	if err != nil {
+		return nil, err
+	}
 	var count int64
-	if err := accounts.Count(&count).Error; err != nil {
+	if err := accounts.Where("id IN ?", ids).Count(&count).Error; err != nil {
 		return nil, err
 	}
 	if count != int64(len(ids)) {
@@ -41,7 +51,7 @@ func GetManagedUserUsage(ctx context.Context, operatorID, operatorRole int, ids 
 		Type   int
 		Amount int64
 	}
-	err := LOG_DB.WithContext(ctx).Model(&Log{}).
+	err = LOG_DB.WithContext(ctx).Model(&Log{}).
 		Select("user_id, type, COALESCE(SUM(quota), 0) AS amount").
 		Where("user_id IN ? AND type IN ?", ids, []int{LogTypeConsume, LogTypeRefund}).
 		Where("created_at >= ? AND created_at < ?", start, end).

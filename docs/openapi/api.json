@@ -1957,6 +1957,102 @@
         ]
       }
     },
+    "/api/user/usage/by-output": {
+      "get": {
+        "summary": "按用户和模型输出类型全量统计用量",
+        "operationId": "getUserUsageByOutput",
+        "tags": ["用户管理"],
+        "description": "组织管理员仅能查询同站下属（含间接下属，不含本人），主站超级管理员可查全平台。默认查询截至当前秒的所有留存消费与退款，也可同时传入起止秒。按用户 ID 升序返回全部可见账号，零用量账号的 output_groups 为空数组。每条日志按记录时的输出类型组合归入一组，多选类型不重复计费，缺少类型计入 text。每个用户的合计已包含各组数据。",
+        "security": [{ "AdminLoginSession": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/UsageReportUserID" },
+          { "$ref": "#/components/parameters/LogOutputModality" },
+          { "name": "start_timestamp", "in": "query", "description": "开始时间，Unix 秒，含该秒。与 end_timestamp 成对传入。", "schema": { "$ref": "#/components/schemas/UsageReportTimestamp" } },
+          { "name": "end_timestamp", "in": "query", "description": "结束时间，Unix 秒，含该秒。不早于 start_timestamp。", "schema": { "$ref": "#/components/schemas/UsageReportTimestamp" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "按用户汇总，包含每人的输出类型组合明细",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    { "$ref": "#/components/schemas/UsageReportResponse" },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "properties": {
+                            "users": {
+                              "type": "array",
+                              "items": { "$ref": "#/components/schemas/UsageReportUserWithOutputs" }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/UsageReportInvalid" },
+          "401": { "$ref": "#/components/responses/UsageReportUnauthorized" },
+          "403": { "$ref": "#/components/responses/UsageReportForbidden" },
+          "429": { "description": "查询过于频繁，请稍后重试" },
+          "500": { "description": "统计查询失败" }
+        }
+      }
+    },
+    "/api/user/usage/summary": {
+      "get": {
+        "summary": "按用户汇总指定时间段的用量",
+        "operationId": "getUserUsageSummary",
+        "tags": ["用户管理"],
+        "description": "组织管理员仅能查询同站下属（含间接下属，不含本人），主站超级管理员可查全平台。按日志入账时间在闭区间内汇总留存消费与退款。按用户 ID 升序全量返回，包含零用量账号。可筛选单个用户或输出类型。",
+        "security": [{ "AdminLoginSession": [] }],
+        "parameters": [
+          { "name": "start_timestamp", "in": "query", "required": true, "description": "开始时间，Unix 秒，含该秒。", "schema": { "$ref": "#/components/schemas/UsageReportTimestamp" }, "example": 1796054400 },
+          { "name": "end_timestamp", "in": "query", "required": true, "description": "结束时间，Unix 秒，含该秒。不早于 start_timestamp。", "schema": { "$ref": "#/components/schemas/UsageReportTimestamp" }, "example": 1796659199 },
+          { "$ref": "#/components/parameters/UsageReportUserID" },
+          { "$ref": "#/components/parameters/LogOutputModality" }
+        ],
+        "responses": {
+          "200": {
+            "description": "指定区间内每个用户的合计",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    { "$ref": "#/components/schemas/UsageReportResponse" },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "properties": {
+                            "users": {
+                              "type": "array",
+                              "items": { "$ref": "#/components/schemas/UsageReportUser" }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/UsageReportInvalid" },
+          "401": { "$ref": "#/components/responses/UsageReportUnauthorized" },
+          "403": { "$ref": "#/components/responses/UsageReportForbidden" },
+          "429": { "description": "查询过于频繁，请稍后重试" },
+          "500": { "description": "统计查询失败" }
+        }
+      }
+    },
     "/api/user/search": {
       "get": {
         "summary": "搜索用户",
@@ -5294,6 +5390,12 @@
   },
   "components": {
     "parameters": {
+      "UsageReportUserID": {
+        "name": "user_id",
+        "in": "query",
+        "description": "指定可管理的单个用户 ID。省略时查询管理范围内的全部用户，不分页。",
+        "schema": { "type": "integer", "format": "int64", "minimum": 1 }
+      },
       "LogOutputModality": {
         "name": "output_modality",
         "in": "query",
@@ -5302,6 +5404,81 @@
       }
     },
     "schemas": {
+      "UsageReportTimestamp": {
+        "type": "integer",
+        "format": "int64",
+        "minimum": 0,
+        "maximum": 253402300799
+      },
+      "UsageReportMetrics": {
+        "type": "object",
+        "required": ["count", "token_used", "consumed_quota", "refunded_quota", "net_quota"],
+        "properties": {
+          "count": { "type": "integer", "format": "int64", "description": "消费日志条数，不含退款和错误。" },
+          "token_used": { "type": "integer", "format": "int64", "description": "消费日志的输入与输出 Token 数之和。" },
+          "consumed_quota": { "type": "integer", "format": "int64", "description": "消费额度，未扣除退款。" },
+          "refunded_quota": { "type": "integer", "format": "int64", "description": "区间内入账的退款额度，取正值。" },
+          "net_quota": { "type": "integer", "format": "int64", "description": "消费额度减去退款额度，允许负值。" }
+        }
+      },
+      "UsageReportUser": {
+        "allOf": [
+          { "$ref": "#/components/schemas/UsageReportMetrics" },
+          {
+            "type": "object",
+            "required": ["user_id", "username"],
+            "properties": {
+              "user_id": { "type": "integer", "format": "int64" },
+              "username": { "type": "string", "description": "当前账号名，按 user_id 关联历史记录。" }
+            }
+          }
+        ]
+      },
+      "UsageReportUserWithOutputs": {
+        "allOf": [
+          { "$ref": "#/components/schemas/UsageReportUser" },
+          {
+            "type": "object",
+            "required": ["output_groups"],
+            "properties": {
+              "output_groups": {
+                "type": "array",
+                "items": {
+                  "allOf": [
+                    { "$ref": "#/components/schemas/UsageReportMetrics" },
+                    {
+                      "type": "object",
+                      "required": ["output_modalities"],
+                      "properties": {
+                        "output_modalities": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/components/schemas/ModelModality" } }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      },
+      "UsageReportResponse": {
+        "type": "object",
+        "required": ["success", "message", "data"],
+        "properties": {
+          "success": { "type": "boolean", "enum": [true] },
+          "message": { "type": "string" },
+          "data": {
+            "type": "object",
+            "required": ["start_timestamp", "end_timestamp", "logging_enabled", "quota_per_unit", "users"],
+            "properties": {
+              "start_timestamp": { "$ref": "#/components/schemas/UsageReportTimestamp" },
+              "end_timestamp": { "$ref": "#/components/schemas/UsageReportTimestamp" },
+              "logging_enabled": { "type": "boolean", "description": "当前是否启用消费日志。统计仅覆盖留存的日志。" },
+              "quota_per_unit": { "type": "number", "description": "当前每美元对应的额度数。净消费美元金额为 net_quota / quota_per_unit。" },
+              "users": { "type": "array", "items": { "type": "object" } }
+            }
+          }
+        }
+      },
       "ModelModality": {
         "type": "string",
         "enum": ["text", "image", "audio", "video", "file"]
@@ -5514,6 +5691,9 @@
       }
     },
     "responses": {
+      "UsageReportInvalid": { "description": "参数未知、重复、为空、时间范围无效或缺少必填参数" },
+      "UsageReportUnauthorized": { "description": "缺少有效的本站登录会话，或账号已停用" },
+      "UsageReportForbidden": { "description": "非管理员、使用个人访问令牌、目标用户不存在或超出管理范围" },
       "AuthSessionLimit": {
         "description": "该用户的活跃登录 Session 已达上限",
         "content": {
@@ -5536,6 +5716,12 @@
       }
     },
     "securitySchemes": {
+      "AdminLoginSession": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "使用同站管理员完成登录后取得的 data.access_token。无需单独授权。个人访问令牌、模型 API Key 和单独的刷新 Cookie 均不能调用。"
+      },
       "SessionAuth1": {
         "type": "apiKey",
         "in": "cookie",
