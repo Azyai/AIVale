@@ -54,7 +54,7 @@ import {
 } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard'
-import { formatCurrencyFromUSD, formatQuotaWithCurrency } from '@/lib/currency'
+import { formatCurrencyFromUSD } from '@/lib/currency'
 import { formatNumber } from '@/lib/format'
 import { handleServerError } from '@/lib/handle-server-error'
 import { ROLE } from '@/lib/roles'
@@ -75,6 +75,7 @@ import {
 import { formatCurrency } from '../../lib/format'
 import { isDirectPayment } from '../../lib/payment'
 import type { AlipayOrderInspection, TopupRecord } from '../../types'
+import { DirectWalletCredit } from './direct-wallet-credit'
 
 const localVerificationProvider = 'alipay_local_verification'
 
@@ -335,6 +336,12 @@ export function BillingHistoryDialog({
               <div className='space-y-3'>
                 {records.map((record) => {
                   const statusConfig = getStatusConfig(record.status)
+                  const verification =
+                    record.payment_provider === 'alipay_sandbox' ||
+                    record.payment_provider === localVerificationProvider
+                  const creditQuota = verification
+                    ? 0
+                    : record.direct_credit_quota
                   const manual =
                     record.payment_provider ===
                     ALIPAY_MANUAL_SETTLEMENT_PROVIDER
@@ -421,20 +428,15 @@ export function BillingHistoryDialog({
                             {t('Amount')}
                           </Label>
                           <div className='text-sm font-semibold'>
-                            {record.direct_credit_quota === undefined
-                              ? formatCurrencyFromUSD(record.amount, {
-                                  digitsLarge: 2,
-                                  digitsSmall: 2,
-                                  abbreviate: false,
-                                })
-                              : formatQuotaWithCurrency(
-                                  record.direct_credit_quota,
-                                  {
-                                    digitsLarge: 2,
-                                    digitsSmall: 6,
-                                    abbreviate: false,
-                                  }
-                                )}
+                            {creditQuota === undefined ? (
+                              formatCurrencyFromUSD(record.amount, {
+                                digitsLarge: 2,
+                                digitsSmall: 2,
+                                abbreviate: false,
+                              })
+                            ) : (
+                              <DirectWalletCredit quota={creditQuota} />
+                            )}
                           </div>
                         </div>
                         <div className='space-y-1'>

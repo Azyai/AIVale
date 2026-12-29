@@ -169,10 +169,11 @@ func AdminReconcileAlipayTopUp(c *gin.Context) {
 		common.ApiErrorMsg(c, "支付宝交易号、订单号或付款金额与订单不匹配")
 		return
 	}
-	if err := model.ReconcileAlipayTopUp(request.actor, model.DirectTopUpReceipt{
+	credited, err := model.ReconcileAlipayTopUp(request.actor, model.DirectTopUpReceipt{
 		TradeNo: transaction.TradeNo, Provider: model.PaymentProviderAlipayManualSettlement, ProviderTradeNo: transaction.ProviderTradeNo,
 		AppID: transaction.AppID, MerchantID: transaction.MerchantID, AmountCents: transaction.AmountCents,
-	}, c.ClientIP()); err != nil {
+	}, c.ClientIP())
+	if err != nil {
 		if errors.Is(err, model.ErrTopUpQuotaLimitExceeded) {
 			common.ApiErrorMsg(c, "钱包额度超出上限，暂时无法入账")
 		} else {
@@ -180,8 +181,9 @@ func AdminReconcileAlipayTopUp(c *gin.Context) {
 		}
 		return
 	}
+	result["credit_quota"] = credited
 	recordManageAudit(c, "payment.alipay.reconcile", map[string]any{
-		"trade_no": order.TradeNo, "amount_cents": order.DirectAmountCents, "credit_quota": order.DirectCreditQuota,
+		"trade_no": order.TradeNo, "amount_cents": order.DirectAmountCents, "credit_quota": credited,
 	})
 	common.ApiSuccess(c, result)
 }

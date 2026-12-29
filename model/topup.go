@@ -23,6 +23,7 @@ type TopUp struct {
 	PaymentProvider         string  `json:"payment_provider" gorm:"type:varchar(50);default:''"`
 	DirectAmountCents       int64   `json:"-" gorm:"default:0"`
 	DirectCreditQuota       int     `json:"direct_credit_quota,omitempty" gorm:"default:0"`
+	DirectQuotaPerCent      string  `json:"-" gorm:"type:varchar(128)"`
 	DirectAppID             string  `json:"-" gorm:"type:varchar(64);default:''"`
 	DirectMerchantID        string  `json:"-" gorm:"type:varchar(64);default:''"`
 	DirectProviderReference *string `json:"-" gorm:"type:varchar(128);uniqueIndex"`

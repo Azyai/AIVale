@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"math"
 	"os"
 	"path/filepath"
 	"sync"
@@ -120,6 +121,18 @@ func logHelper(ctx context.Context, level string, msg string) {
 			SetupLogger()
 		})
 	}
+}
+
+// LogDirectTopUpQuota keeps the exact integer available for reconciliation.
+// Only collapse sub-unit rounding noise, never a substantive price difference.
+func LogDirectTopUpQuota(quota int, cents int64) string {
+	if operation_setting.GetQuotaDisplayType() == operation_setting.QuotaDisplayTypeCNY && quota > 0 && cents > 0 {
+		unit := operation_setting.USDExchangeRate / common.QuotaPerUnit
+		if unit > 0 && unit < 0.005 && math.Abs(float64(quota)*unit-float64(cents)/100) < unit {
+			return fmt.Sprintf("¥%d.%02d 额度（%d 单位）", cents/100, cents%100, quota)
+		}
+	}
+	return LogQuota(quota)
 }
 
 func LogQuota(quota int) string {

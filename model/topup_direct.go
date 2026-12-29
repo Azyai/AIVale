@@ -57,19 +57,20 @@ func RechargeDirect(receipt DirectTopUpReceipt, callerIP string) error {
 	if receipt.Provider == PaymentProviderAlipayManualSettlement {
 		return ErrPaymentMethodMismatch
 	}
-	return rechargeDirect(receipt, callerIP, nil)
+	_, err := rechargeDirect(receipt, callerIP, nil)
+	return err
 }
 
-func ReconcileAlipayTopUp(actor AuthSessionIdentity, receipt DirectTopUpReceipt, callerIP string) error {
+func ReconcileAlipayTopUp(actor AuthSessionIdentity, receipt DirectTopUpReceipt, callerIP string) (int, error) {
 	if _, isPAT := ParseAccessTokenSessionID(actor.SessionID); isPAT || actor.SiteID != 0 || receipt.Provider != PaymentProviderAlipayManualSettlement {
-		return ErrPaymentMethodMismatch
+		return 0, ErrPaymentMethodMismatch
 	}
 	return rechargeDirect(receipt, callerIP, &actor)
 }
 
-func rechargeDirect(receipt DirectTopUpReceipt, callerIP string, actor *AuthSessionIdentity) error {
+func rechargeDirect(receipt DirectTopUpReceipt, callerIP string, actor *AuthSessionIdentity) (int, error) {
 	if !IsDirectTopUpProvider(receipt.Provider) || receipt.TradeNo == "" || receipt.ProviderTradeNo == "" || len(receipt.ProviderTradeNo) > 64 || receipt.AppID == "" || receipt.MerchantID == "" {
-		return ErrPaymentMethodMismatch
+		return 0, ErrPaymentMethodMismatch
 	}
 	var order TopUp
 	var credited bool
@@ -112,10 +113,20 @@ func rechargeDirect(receipt DirectTopUpReceipt, callerIP string, actor *AuthSess
 		if order.Status != common.TopUpStatusPending {
 			return ErrTopUpStatusInvalid
 		}
+		// Legacy and amount-based orders have no rate and keep their original
+		// integer snapshot. A replay has already returned above.
+		if order.DirectQuotaPerCent != "" && !IsDirectTopUpVerificationProvider(order.PaymentProvider) {
+			credit, err := order.directCashCredit(tx, true)
+			if err != nil {
+				return err
+			}
+			order.DirectCreditQuota = credit.Quota
+		}
 		result := tx.Model(&TopUp{}).Where("id = ? AND status = ?", order.Id, common.TopUpStatusPending).
 			Updates(map[string]any{
 				"status":                    common.TopUpStatusSuccess,
 				"complete_time":             common.GetTimestamp(),
+				"direct_credit_quota":       order.DirectCreditQuota,
 				"direct_provider_reference": reference,
 			})
 		if result.Error != nil {
@@ -133,9 +144,12 @@ func rechargeDirect(receipt DirectTopUpReceipt, callerIP string, actor *AuthSess
 		credited = true
 		return nil
 	})
-	if err == nil && credited {
-		syncCreditUserQuotaCache(order.UserId, order.DirectCreditQuota, "direct topup")
-		RecordTopupLog(order.UserId, fmt.Sprintf("在线充值成功，充值额度: %v，支付金额: %.2f", logger.LogQuota(order.DirectCreditQuota), order.Money), callerIP, order.PaymentMethod, receipt.Provider)
+	if err != nil {
+		return 0, err
 	}
-	return err
+	if credited {
+		syncCreditUserQuotaCache(order.UserId, order.DirectCreditQuota, "direct topup")
+		RecordTopupLog(order.UserId, fmt.Sprintf("在线充值成功，充值额度: %v，支付金额: %.2f", logger.LogDirectTopUpQuota(order.DirectCreditQuota, order.DirectAmountCents), order.Money), callerIP, order.PaymentMethod, receipt.Provider)
+	}
+	return order.DirectCreditQuota, nil
 }

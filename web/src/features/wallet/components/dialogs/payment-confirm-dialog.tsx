@@ -30,14 +30,12 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { Skeleton } from '@/components/ui/skeleton'
-import {
-  formatLocalCurrencyAmount,
-  formatQuotaWithCurrency,
-} from '@/lib/currency'
+import { formatLocalCurrencyAmount } from '@/lib/currency'
 
 import { DEFAULT_DISCOUNT_RATE } from '../../constants'
 import { formatCurrency, getPaymentIcon } from '../../lib'
 import type { PaymentMethod } from '../../types'
+import { DirectWalletCredit } from './direct-wallet-credit'
 
 interface PaymentConfirmDialogProps {
   open: boolean
@@ -93,7 +91,7 @@ export function PaymentConfirmDialog({
         </AlertDialogHeader>
 
         <div className='space-y-3 py-3 sm:space-y-4 sm:py-4'>
-          {!paymentMethod?.local_verification && (
+          {!paymentMethod?.local_verification && !paymentMethod?.sandbox && (
             <div className='flex items-center justify-between'>
               <span className='text-muted-foreground text-sm'>
                 {creditQuota === undefined
@@ -101,17 +99,15 @@ export function PaymentConfirmDialog({
                   : t('Estimated wallet credit')}
               </span>
               <span className='text-lg font-semibold'>
-                {creditQuota === undefined
-                  ? formatLocalCurrencyAmount(topupAmount * usdExchangeRate, {
-                      digitsLarge: 2,
-                      digitsSmall: 2,
-                      abbreviate: false,
-                    })
-                  : formatQuotaWithCurrency(creditQuota, {
-                      digitsLarge: 2,
-                      digitsSmall: 6,
-                      abbreviate: false,
-                    })}
+                {creditQuota === undefined ? (
+                  formatLocalCurrencyAmount(topupAmount * usdExchangeRate, {
+                    digitsLarge: 2,
+                    digitsSmall: 2,
+                    abbreviate: false,
+                  })
+                ) : (
+                  <DirectWalletCredit quota={creditQuota} />
+                )}
               </span>
             </div>
           )}

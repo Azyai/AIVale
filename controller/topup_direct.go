@@ -146,6 +146,7 @@ type directTopUpOrderQuote struct {
 	storedAmount  int64
 	amountCents   int64
 	creditQuota   int
+	quotaPerCent  string
 }
 
 func directTopUpQuote(c *gin.Context) (directTopUpOrderQuote, bool) {
@@ -202,8 +203,12 @@ func directTopUpQuote(c *gin.Context) (directTopUpOrderQuote, bool) {
 		c.JSON(http.StatusOK, gin.H{"message": "error", "data": "获取用户分组失败"})
 		return quote, false
 	}
+	capacity := quote.creditQuota
 	if quote.cashAmount {
-		quote.creditQuota, quote.storedAmount, err = directCashTopUpCredit(quote.amountCents, group)
+		var credit model.DirectCashCredit
+		credit, err = directCashTopUpCredit(userID, quote.amountCents, group)
+		quote.creditQuota, quote.storedAmount = credit.Quota, credit.StoredAmount
+		quote.quotaPerCent, capacity = credit.QuotaPerCent, credit.MaximumQuota
 	} else {
 		price := getPayMoney(amount, group)
 		if math.IsNaN(price) || math.IsInf(price, 0) || price < 0.01 {
@@ -224,8 +229,9 @@ func directTopUpQuote(c *gin.Context) (directTopUpOrderQuote, bool) {
 	if err == nil {
 		if model.IsDirectTopUpVerificationProvider(config.provider) {
 			quote.creditQuota = 0
+			quote.quotaPerCent = ""
 		} else {
-			err = model.ValidateTopUpQuotaCapacity(userID, quote.creditQuota)
+			err = model.ValidateTopUpQuotaCapacity(userID, capacity)
 		}
 	}
 	if err != nil {
@@ -235,7 +241,7 @@ func directTopUpQuote(c *gin.Context) (directTopUpOrderQuote, bool) {
 	return quote, true
 }
 
-func directCashTopUpCredit(cents int64, group string) (int, int64, error) {
+func directCashTopUpCredit(userID int, cents int64, group string) (model.DirectCashCredit, error) {
 	price, quotaPerUnit := operation_setting.Price, common.QuotaPerUnit
 	groupRatio := common.GetTopupGroupRatio(group)
 	if groupRatio == 0 {
@@ -243,25 +249,17 @@ func directCashTopUpCredit(cents int64, group string) (int, int64, error) {
 	}
 	for _, value := range []float64{price, quotaPerUnit, groupRatio} {
 		if value <= 0 || math.IsNaN(value) || math.IsInf(value, 0) {
-			return 0, 0, fmt.Errorf("充值价格配置无效")
+			return model.DirectCashCredit{}, fmt.Errorf("充值价格配置无效")
 		}
 	}
 	// Cash purchases use the standard group price. Preset discounts belong to
 	// the existing amount-based purchases, whose amount is in quota units.
 	unitPrice := decimal.NewFromFloat(price).Mul(decimal.NewFromFloat(groupRatio))
-	quotaUnit := decimal.NewFromFloat(quotaPerUnit)
-	credit, _ := decimal.NewFromInt(cents).Shift(-2).Mul(quotaUnit).QuoRem(unitPrice, 0)
-	creditedQuota, err := validateCreditedQuota(credit)
+	credit, err := model.QuoteDirectCashCredit(userID, cents, decimal.NewFromFloat(quotaPerUnit), unitPrice)
 	if err != nil {
-		return 0, 0, err
+		return model.DirectCashCredit{}, fmt.Errorf("充值额度计算失败，请检查充值金额或稍后重试")
 	}
-	// Keep Amount as the legacy whole-unit projection. Settlement and current
-	// order history use the integer quota snapshot for fractional purchases.
-	storedAmount, _ := credit.QuoRem(quotaUnit, 0)
-	if !storedAmount.BigInt().IsInt64() {
-		return 0, 0, fmt.Errorf("充值额度超出系统可表示范围")
-	}
-	return creditedQuota, storedAmount.IntPart(), nil
+	return credit, nil
 }
 
 func QuoteDirectTopUp(c *gin.Context) {
@@ -299,7 +297,7 @@ func RequestDirectTopUp(c *gin.Context) {
 	order := model.TopUp{
 		UserId: c.GetInt("id"), Amount: quote.storedAmount, Money: float64(amountCents) / 100,
 		TradeNo: tradeNo, PaymentMethod: quote.paymentMethod, PaymentProvider: config.provider,
-		DirectAmountCents: amountCents, DirectCreditQuota: quote.creditQuota,
+		DirectAmountCents: amountCents, DirectCreditQuota: quote.creditQuota, DirectQuotaPerCent: quote.quotaPerCent,
 		DirectAppID: config.appID, DirectMerchantID: config.merchantID,
 		CreateTime: time.Now().Unix(), Status: common.TopUpStatusPending,
 	}
