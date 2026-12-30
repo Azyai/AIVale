@@ -162,7 +162,7 @@ export function UsageLogsTable({ logCategory }: UsageLogsTableProps) {
       if (
         previousQuery?.queryKey[1] === logCategory &&
         previousQuery.queryKey[2] === viewAccess &&
-        previousQuery.queryKey[6].outputModality === searchParams.outputModality
+        previousQuery.queryKey[6].modality === searchParams.modality
       ) {
         return previousData
       }

@@ -107,6 +107,8 @@ export type PricingModel = {
   knowledge_cutoff?: string
   release_date?: string
   parameter_count?: string
+  modality?: ModelModality
+  modality_configured?: boolean
   input_modalities?: Modality[]
   output_modalities?: Modality[]
   capabilities?: ModelCapability[]
@@ -114,6 +116,8 @@ export type PricingModel = {
 
 /** Input/output modalities supported by a model. */
 export type Modality = 'text' | 'image' | 'audio' | 'video' | 'file'
+
+export type ModelModality = Modality | 'multimodal'
 
 /** Functional capabilities a model exposes. */
 export type ModelCapability =
@@ -134,7 +138,7 @@ export type PricingData = {
   success: boolean
   message?: string
   data: PricingModel[]
-  category_counts?: Record<ModelPricingCategory, number>
+  category_counts?: Partial<Record<ModelPricingCategory, number>>
   vendors: PricingVendor[]
   group_ratio: Record<string, number>
   usable_group: Record<string, { desc: string; ratio: number }>

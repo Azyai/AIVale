@@ -51,8 +51,8 @@ export function buildSearchParams(
       return {
         ...baseParams,
         ...(commonFilters.model && { model: commonFilters.model }),
-        ...(commonFilters.outputModality && {
-          outputModality: commonFilters.outputModality,
+        ...(commonFilters.modality && {
+          modality: commonFilters.modality,
         }),
         ...(commonFilters.token && { token: commonFilters.token }),
         ...(commonFilters.group && { group: commonFilters.group }),

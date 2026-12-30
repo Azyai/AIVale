@@ -18,7 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import type { TFunction } from 'i18next'
 
-import type { Modality, TokenUnit } from './types'
+import type { Modality, ModelModality, TokenUnit } from './types'
 
 // ----------------------------------------------------------------------------
 // Pricing Constants
@@ -58,12 +58,17 @@ export const MODALITY_LABEL_KEYS = {
 
 export const MODALITIES = Object.keys(MODALITY_LABEL_KEYS) as Modality[]
 
-export const MODEL_CATEGORY_LABELS = {
-  text: 'Text',
+export const MODEL_MODALITY_LABEL_KEYS = {
+  ...MODALITY_LABEL_KEYS,
   multimodal: 'Multimodal',
-  image: 'Image Generation',
-  audio: 'Audio',
-  video: 'Video generation',
+} as const satisfies Record<ModelModality, string>
+
+export const MODEL_MODALITIES = Object.keys(
+  MODEL_MODALITY_LABEL_KEYS
+) as ModelModality[]
+
+export const MODEL_CATEGORY_LABELS = {
+  ...MODEL_MODALITY_LABEL_KEYS,
   other: 'Other',
 } as const
 

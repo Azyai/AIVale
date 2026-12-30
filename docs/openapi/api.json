@@ -328,7 +328,7 @@
       "get": {
         "summary": "获取定价信息",
         "deprecated": false,
-        "description": "按模型广场的访问设置与当前用户可用分组返回列表。data 每项的 model_category 为模型主类别，顶层 category_counts 与 GET /api/pricing/categories 的 data.counts 口径一致。",
+        "description": "按模型广场的访问设置与当前用户可用分组返回列表。data 每项的 modality 为统一模态，modality_configured 表示是否显式设置。兼容保留 input_modalities、output_modalities 和 model_category，顶层 category_counts 与 GET /api/pricing/categories 的 data.counts 口径一致。",
         "tags": [
           "系统"
         ],
@@ -1957,6 +1957,42 @@
         ]
       }
     },
+    "/api/user/usage/by-modality": {
+      "get": {
+        "summary": "全量查询各模态的 Token 总数",
+        "operationId": "getUserUsageByModality",
+        "tags": ["用户管理"],
+        "description": "使用所属站点的管理员登录会话，无需单独授权。组织管理员仅统计同站直属和间接下属，不含本人。主站超级管理员统计全平台。无查询参数，不分页。每条留存消费日志将输入与输出 Token 之和计入一个模态，退款与错误日志不计。使用记录时的模态，历史数据按旧输出类型回退，多种输出归入 multimodal，无记录类型按 text 统计。首次请求加载，活跃期间约每 5 分钟刷新一次，缓存命中也重新检查账号范围。",
+        "security": [{ "AdminLoginSession": [] }],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "每个模态一个合计，未产生 Token 的类别返回 0",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ModalityUsageResponse" },
+                "example": {
+                  "success": true,
+                  "message": "",
+                  "data": {
+                    "as_of": 1796659199,
+                    "refresh_interval_seconds": 300,
+                    "stale": false,
+                    "logging_enabled": true,
+                    "token_totals": { "text": 12000, "image": 310, "video": 0, "audio": 720, "multimodal": 4500, "file": 0 }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "description": "全量接口不接受查询参数" },
+          "401": { "$ref": "#/components/responses/UsageReportUnauthorized" },
+          "403": { "$ref": "#/components/responses/UsageReportForbidden" },
+          "429": { "description": "查询过于频繁，请稍后重试" },
+          "503": { "description": "暂时无法取得有效统计，请按 Retry-After 重试。不要将错误记为零用量。" }
+        }
+      }
+    },
     "/api/user/usage/by-output": {
       "get": {
         "summary": "按用户和模型输出类型全量统计用量",
@@ -1966,6 +2002,7 @@
         "security": [{ "AdminLoginSession": [] }],
         "parameters": [
           { "$ref": "#/components/parameters/UsageReportUserID" },
+          { "$ref": "#/components/parameters/LogModality" },
           { "$ref": "#/components/parameters/LogOutputModality" },
           { "name": "start_timestamp", "in": "query", "description": "开始时间，Unix 秒，含该秒。与 end_timestamp 成对传入。", "schema": { "$ref": "#/components/schemas/UsageReportTimestamp" } },
           { "name": "end_timestamp", "in": "query", "description": "结束时间，Unix 秒，含该秒。不早于 start_timestamp。", "schema": { "$ref": "#/components/schemas/UsageReportTimestamp" } }
@@ -2016,6 +2053,7 @@
           { "name": "start_timestamp", "in": "query", "required": true, "description": "开始时间，Unix 秒，含该秒。", "schema": { "$ref": "#/components/schemas/UsageReportTimestamp" }, "example": 1796054400 },
           { "name": "end_timestamp", "in": "query", "required": true, "description": "结束时间，Unix 秒，含该秒。不早于 start_timestamp。", "schema": { "$ref": "#/components/schemas/UsageReportTimestamp" }, "example": 1796659199 },
           { "$ref": "#/components/parameters/UsageReportUserID" },
+          { "$ref": "#/components/parameters/LogModality" },
           { "$ref": "#/components/parameters/LogOutputModality" }
         ],
         "responses": {
@@ -4298,6 +4336,7 @@
           "日志"
         ],
         "parameters": [
+          { "$ref": "#/components/parameters/LogModality" },
           { "$ref": "#/components/parameters/LogOutputModality" },
           {
             "name": "p",
@@ -4378,6 +4417,7 @@
           "日志"
         ],
         "parameters": [
+          { "$ref": "#/components/parameters/LogModality" },
           { "$ref": "#/components/parameters/LogOutputModality" }
         ],
         "responses": {
@@ -4405,6 +4445,7 @@
           "日志"
         ],
         "parameters": [
+          { "$ref": "#/components/parameters/LogModality" },
           { "$ref": "#/components/parameters/LogOutputModality" }
         ],
         "responses": {
@@ -4467,6 +4508,7 @@
           "日志"
         ],
         "parameters": [
+          { "$ref": "#/components/parameters/LogModality" },
           { "$ref": "#/components/parameters/LogOutputModality" }
         ],
         "responses": {
@@ -5017,7 +5059,7 @@
       "get": {
         "summary": "获取所有模型元数据",
         "deprecated": false,
-        "description": "👨‍💼 需要管理员权限（Admin）",
+        "description": "需要管理员权限。modality 为当前有效模态，modality_configured 表示是否显式设置。保留原输入和输出字段。",
         "tags": [
           "模型管理"
         ],
@@ -5040,7 +5082,7 @@
       "post": {
         "summary": "创建模型元数据",
         "deprecated": false,
-        "description": "👨‍💼 需要管理员权限（Admin）",
+        "description": "需要管理员权限。使用单个 modality 设置模态，可选 text、image、video、audio、multimodal 或 file。未设置时兼容旧字段，均无配置时按 text 处理。",
         "tags": [
           "模型管理"
         ],
@@ -5063,7 +5105,7 @@
       "put": {
         "summary": "更新模型元数据",
         "deprecated": false,
-        "description": "👨‍💼 需要管理员权限（Admin）",
+        "description": "需要管理员权限。使用 modality 设置单一模态。省略时保留原设置，省略 input_modalities 和 output_modalities 也会保留原值。",
         "tags": [
           "模型管理"
         ],
@@ -5396,6 +5438,12 @@
         "description": "指定可管理的单个用户 ID。省略时查询管理范围内的全部用户，不分页。",
         "schema": { "type": "integer", "format": "int64", "minimum": 1 }
       },
+      "LogModality": {
+        "name": "modality",
+        "in": "query",
+        "description": "按统一模态精确筛选。多模态仅归入 multimodal，不拆分统计。",
+        "schema": { "$ref": "#/components/schemas/UnifiedModelModality" }
+      },
       "LogOutputModality": {
         "name": "output_modality",
         "in": "query",
@@ -5404,6 +5452,45 @@
       }
     },
     "schemas": {
+      "UnifiedModelModality": {
+        "type": "string",
+        "enum": ["text", "image", "video", "audio", "multimodal", "file"]
+      },
+      "ModalityTokenTotal": {
+        "type": "integer",
+        "format": "int64",
+        "minimum": 0
+      },
+      "ModalityUsageResponse": {
+        "type": "object",
+        "required": ["success", "message", "data"],
+        "properties": {
+          "success": { "type": "boolean", "enum": [true] },
+          "message": { "type": "string" },
+          "data": {
+            "type": "object",
+            "required": ["as_of", "refresh_interval_seconds", "stale", "logging_enabled", "token_totals"],
+            "properties": {
+              "as_of": { "type": "integer", "format": "int64", "description": "本次统计截止时间，Unix 秒。" },
+              "refresh_interval_seconds": { "type": "integer", "example": 300 },
+              "stale": { "type": "boolean", "description": "刷新等待或失败时可短暂沿用上次成功结果。数据达到 10 分钟后停止返回。" },
+              "logging_enabled": { "type": "boolean", "description": "当前是否开启消费日志。数据仅覆盖留存日志。" },
+              "token_totals": {
+                "type": "object",
+                "required": ["text", "image", "video", "audio", "multimodal", "file"],
+                "properties": {
+                  "text": { "$ref": "#/components/schemas/ModalityTokenTotal" },
+                  "image": { "$ref": "#/components/schemas/ModalityTokenTotal" },
+                  "video": { "$ref": "#/components/schemas/ModalityTokenTotal" },
+                  "audio": { "$ref": "#/components/schemas/ModalityTokenTotal" },
+                  "multimodal": { "$ref": "#/components/schemas/ModalityTokenTotal" },
+                  "file": { "$ref": "#/components/schemas/ModalityTokenTotal" }
+                }
+              }
+            }
+          }
+        }
+      },
       "UsageReportTimestamp": {
         "type": "integer",
         "format": "int64",
@@ -5542,6 +5629,7 @@
       "Log": {
         "type": "object",
         "properties": {
+          "modality": { "$ref": "#/components/schemas/UnifiedModelModality" },
           "output_modalities": {
             "type": "array",
             "description": "写入使用记录时模型配置的输出类型。未设置时默认为文本。非模型日志不返回此字段。",

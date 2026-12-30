@@ -81,6 +81,7 @@ type Log struct {
 
 	// Freeze the model's declared outputs for usage reporting, independent of billing.
 	OutputModalities []string `json:"output_modalities,omitempty" gorm:"type:varchar(64);serializer:json"`
+	Modality         string   `json:"modality,omitempty" gorm:"type:varchar(16)"`
 }
 
 // don't use iota, avoid change log type value
@@ -104,7 +105,7 @@ func ensureLogRequestId(log *Log) {
 func createLog(log *Log) error {
 	ensureLogRequestId(log)
 	if log.hasModelOutput() {
-		log.OutputModalities = modelLogOutputs(log.ModelName)
+		log.Modality, log.OutputModalities = modelLogModalities(log.ModelName)
 	}
 	if common.UsingLogDatabase(common.DatabaseTypeClickHouse) {
 		// The native ClickHouse insert callback bypasses GORM serializers.

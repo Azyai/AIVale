@@ -76,7 +76,7 @@ export function CommonLogsStats() {
     placeholderData: (previousData, previousQuery) => {
       if (
         previousQuery?.queryKey[1] === isAdmin &&
-        previousQuery.queryKey[2].outputModality === searchParams.outputModality
+        previousQuery.queryKey[2].modality === searchParams.modality
       ) {
         return previousData
       }

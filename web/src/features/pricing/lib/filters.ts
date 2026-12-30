@@ -22,12 +22,14 @@ import {
   SORT_OPTIONS,
   FILTER_ALL,
   MODALITIES,
+  MODEL_MODALITIES,
   QUOTA_TYPES,
   QUOTA_TYPE_VALUES,
   ENDPOINT_TYPES,
   type ModelCategoryFilter,
+  type ModelPricingCategory,
 } from '../constants'
-import type { Modality, PricingModel } from '../types'
+import type { Modality, ModelModality, PricingModel } from '../types'
 import { getCatalogBillingTypes } from './billing-mode'
 import {
   getDynamicDisplayGroupRatio,
@@ -120,36 +122,64 @@ export function filterByEndpointType(
   )
 }
 
-// The catalog can omit either direction independently. Only declared
-// modalities count, regardless of endpoint availability or marketing tags.
+// Older servers expose the input and output declarations separately.
 export function catalogModalities(items?: readonly Modality[]): Modality[] {
   if (!Array.isArray(items)) return []
   return MODALITIES.filter((item) => items.includes(item))
+}
+
+type ModalitySource = Pick<
+  PricingModel,
+  'modality' | 'input_modalities' | 'output_modalities'
+>
+
+export function modelModality(model: ModalitySource): ModelModality {
+  if (model.modality && MODEL_MODALITIES.includes(model.modality)) {
+    return model.modality
+  }
+  const outputs = catalogModalities(model.output_modalities)
+  const inputs = catalogModalities(model.input_modalities)
+  if (
+    outputs.length > 1 ||
+    (outputs[0] === 'text' && inputs.some((value) => value !== 'text')) ||
+    (!outputs.length && inputs.length > 1)
+  ) {
+    return 'multimodal'
+  }
+  return outputs[0] ?? 'text'
+}
+
+export function catalogCategory(model: PricingModel): ModelPricingCategory {
+  // Preserve inferred categories for legacy generation plugins, embeddings
+  // and rerankers when the new API only supplied its default 'text' value.
+  if (
+    model.model_category &&
+    (!model.modality ||
+      (model.modality === 'text' && model.modality_configured === false)) &&
+    !model.output_modalities?.length &&
+    (model.input_modalities?.length ?? 0) < 2
+  ) {
+    return model.model_category
+  }
+  return modelModality(model)
 }
 
 // Keep the advertised routes visible, but don't recommend a generation
 // request that contradicts the model's declared outputs.
 export function sampleEndpointTypes(model: PricingModel): string[] {
   const types = model.supported_endpoint_types ?? []
-  const outputs = catalogModalities(model.output_modalities)
+  const declared = model.modality_configured !== false && model.modality
+  if (declared === 'multimodal') return types
+  const outputs = declared
+    ? [declared]
+    : catalogModalities(model.output_modalities)
   if (!outputs.length) return types
   return types.filter((type) => {
-    if (type === ENDPOINT_TYPES.IMAGE_GENERATION) return outputs.includes('image')
+    if (type === ENDPOINT_TYPES.IMAGE_GENERATION) {
+      return outputs.includes('image')
+    }
     if (type === ENDPOINT_TYPES.OPENAI_VIDEO) return outputs.includes('video')
     return true
-  })
-}
-
-function filterByModality(
-  models: PricingModel[],
-  field: 'input_modalities' | 'output_modalities',
-  value?: string
-): PricingModel[] {
-  if (!value || value === FILTER_ALL) return models
-  return models.filter((model) => {
-    const items = catalogModalities(model[field])
-    if (value === 'unknown') return items.length === 0
-    return items.some((item) => item === value)
   })
 }
 
@@ -319,8 +349,6 @@ export function filterAndSortModels(
     group: string
     quotaType: string
     endpointType: string
-    inputModality?: string
-    outputModality?: string
     tag: string
     sortBy: string
     priceRange?: [number, number]
@@ -330,14 +358,14 @@ export function filterAndSortModels(
 ): PricingModel[] {
   let result = filterBySearch(models, filters.search)
   if (filters.category && filters.category !== FILTER_ALL) {
-    result = result.filter((model) => model.model_category === filters.category)
+    result = result.filter(
+      (model) => catalogCategory(model) === filters.category
+    )
   }
   result = filterByVendor(result, filters.vendor)
   result = filterByGroup(result, filters.group)
   result = filterByQuotaType(result, filters.quotaType)
   result = filterByEndpointType(result, filters.endpointType)
-  result = filterByModality(result, 'input_modalities', filters.inputModality)
-  result = filterByModality(result, 'output_modalities', filters.outputModality)
   result = filterByTag(result, filters.tag)
   result = filterByPriceRange(result, filters.priceRange)
   result = filterByFree(result, filters.freeOnly ?? false)

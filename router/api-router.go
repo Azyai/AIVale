@@ -198,6 +198,7 @@ func SetApiRouter(router *gin.Engine) {
 				adminRoute.GET("/usage", middleware.DisableCache(), controller.GetManagedUserUsage)
 				usageReports := adminRoute.Group("/usage", middleware.RequireSiteSession(), middleware.DisableCache(), middleware.SearchRateLimit())
 				usageReports.GET("/by-output", controller.GetUserUsageByOutput)
+				usageReports.GET("/by-modality", controller.GetUserUsageByModality)
 				usageReports.GET("/summary", controller.GetUserUsageSummary)
 				adminRoute.GET("/quota-transfers", controller.GetQuotaTransfers)
 				adminRoute.GET("/topup", middleware.RootAuth(), controller.GetAllTopUps)

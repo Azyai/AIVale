@@ -39,7 +39,10 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip'
-import { MODALITIES, MODALITY_LABEL_KEYS } from '@/features/pricing/constants'
+import {
+  MODEL_MODALITIES,
+  MODEL_MODALITY_LABEL_KEYS,
+} from '@/features/pricing/constants'
 import { getGroups } from '@/features/users/api'
 import { useMediaQuery } from '@/hooks'
 import { getUserGroups } from '@/lib/api'
@@ -89,7 +92,7 @@ function buildSearchSourceKey(values: {
   endTime?: unknown
   channel?: unknown
   model?: unknown
-  outputModality?: unknown
+  modality?: unknown
   token?: unknown
   group?: unknown
   username?: unknown
@@ -102,7 +105,7 @@ function buildSearchSourceKey(values: {
     values.endTime,
     values.channel,
     values.model,
-    values.outputModality,
+    values.modality,
     values.token,
     values.group,
     values.username,
@@ -155,7 +158,7 @@ export function CommonLogsFilterBar<TData>(
       endTime: searchParams.endTime,
       channel: searchParams.channel,
       model: searchParams.model,
-      outputModality: searchParams.outputModality,
+      modality: searchParams.modality,
       token: searchParams.token,
       group: searchParams.group,
       username: searchParams.username,
@@ -170,7 +173,7 @@ export function CommonLogsFilterBar<TData>(
       endTime: searchParams.endTime ? new Date(searchParams.endTime) : end,
       channel: searchParams.channel || undefined,
       model: searchParams.model || undefined,
-      outputModality: searchParams.outputModality,
+      modality: searchParams.modality,
       token: searchParams.token || undefined,
       group: searchParams.group || undefined,
       username: searchParams.username || undefined,
@@ -187,7 +190,7 @@ export function CommonLogsFilterBar<TData>(
     searchParams.endTime,
     searchParams.channel,
     searchParams.model,
-    searchParams.outputModality,
+    searchParams.modality,
     searchParams.token,
     searchParams.group,
     searchParams.username,
@@ -274,7 +277,7 @@ export function CommonLogsFilterBar<TData>(
   )
 
   const hasExpandedFilters =
-    !!filters.outputModality ||
+    !!filters.modality ||
     !!filters.token ||
     !!filters.username ||
     !!filters.channel ||
@@ -286,7 +289,7 @@ export function CommonLogsFilterBar<TData>(
     !!filters.model || !!filters.group || hasTypeFilter || hasExpandedFilters
 
   const expandedFilterCount = [
-    filters.outputModality,
+    filters.modality,
     filters.token,
     isAdmin ? filters.username : undefined,
     isAdmin ? filters.channel : undefined,
@@ -446,32 +449,32 @@ export function CommonLogsFilterBar<TData>(
       </Select>
     </LogsFilterField>
   )
-  const outputOptions = [
-    { value: 'all', label: t('All output types') },
-    ...MODALITIES.map((value) => ({
+  const modalityOptions = [
+    { value: 'all', label: t('All modalities') },
+    ...MODEL_MODALITIES.map((value) => ({
       value,
-      label: t(MODALITY_LABEL_KEYS[value]),
+      label: t(MODEL_MODALITY_LABEL_KEYS[value]),
     })),
   ]
   const advancedFilters = (
     <>
       <LogsFilterField>
         <Select
-          items={outputOptions}
-          value={filters.outputModality ?? 'all'}
+          items={modalityOptions}
+          value={filters.modality ?? 'all'}
           onValueChange={(value) =>
             handleChange(
-              'outputModality',
+              'modality',
               value && value !== 'all' ? value : undefined
             )
           }
         >
-          <SelectTrigger size='sm' aria-label={t('Output type')}>
+          <SelectTrigger size='sm' aria-label={t('Modality')}>
             <SelectValue />
           </SelectTrigger>
           <SelectContent alignItemWithTrigger={false}>
             <SelectGroup>
-              {outputOptions.map((item) => (
+              {modalityOptions.map((item) => (
                 <SelectItem key={item.value} value={item.value}>
                   {item.label}
                 </SelectItem>

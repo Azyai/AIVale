@@ -27,18 +27,19 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '@/components/ui/popover'
-import { MODALITY_LABEL_KEYS } from '@/features/pricing/constants'
+import { MODEL_MODALITY_LABEL_KEYS } from '@/features/pricing/constants'
+import { modelModality } from '@/features/pricing/lib/filters'
 import { getLobeIcon } from '@/lib/lobe-icon'
 import { resolveModelProvider } from '@/lib/model-provider'
 import { cn } from '@/lib/utils'
 
 import { LOG_TYPE_ENUM } from '../constants'
-import { logOutputModalitiesSchema, type UsageLog } from '../data/schema'
+import type { UsageLog } from '../data/schema'
 import { isResponseModelMismatch } from '../lib/response-model'
 import type { LogOtherData } from '../types'
 import { DetailRow } from './dialogs/log-detail-layout'
 
-export function LogOutputType(props: { log: UsageLog; detail?: boolean }) {
+export function LogModality(props: { log: UsageLog; detail?: boolean }) {
   const { t } = useTranslation()
   const log = props.log
   if (
@@ -50,14 +51,11 @@ export function LogOutputType(props: { log: UsageLog; detail?: boolean }) {
     return null
   }
 
-  const outputs = logOutputModalitiesSchema.parse(log.output_modalities)
-  const value = outputs.length
-    ? outputs.map((item) => t(MODALITY_LABEL_KEYS[item])).join(' / ')
-    : t('Text')
-  if (props.detail) return <DetailRow label={t('Output type')} value={value} />
+  const value = t(MODEL_MODALITY_LABEL_KEYS[modelModality(log)])
+  if (props.detail) return <DetailRow label={t('Modality')} value={value} />
   return (
     <span className='text-muted-foreground block text-xs whitespace-normal'>
-      <span>{t('Output type')}</span>{' '}
+      <span>{t('Modality')}</span>{' '}
       <span className='text-foreground'>{value}</span>
     </span>
   )

@@ -38,7 +38,7 @@ import {
   isDisplayableLogType,
   isTimingLogType,
 } from '../lib/utils'
-import { LogOutputType, ModelBadge, ResponseModelDetails } from './model-badge'
+import { LogModality, ModelBadge, ResponseModelDetails } from './model-badge'
 import { StreamTpsCell, TimingMetricsCell } from './timing-metrics-cell'
 import { useUsageLogsContext } from './usage-logs-provider'
 
@@ -153,7 +153,7 @@ export function CommonLogMobileCard<TData>(props: {
               wrapText
               onInspect={() => setSelectedField('model')}
             />
-            <LogOutputType log={log} />
+            <LogModality log={log} />
           </div>
         )}
         {fields.cost.visible && costCell && (

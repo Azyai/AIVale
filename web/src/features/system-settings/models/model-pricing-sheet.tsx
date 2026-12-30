@@ -816,6 +816,7 @@ export const ModelPricingEditorPanel = forwardRef<
       modelName={watchedValues.name}
       allowImagePricing={
         allowImagePricing ||
+        modelCategory === 'image' ||
         catalogModel?.supported_endpoint_types?.includes('image-generation')
       }
       toolPricing={toolPricing}

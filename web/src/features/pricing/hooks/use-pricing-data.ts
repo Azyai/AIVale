@@ -23,6 +23,8 @@ import { useStatus } from '@/hooks/use-status'
 import { requireServerSuccess } from '@/lib/server-error-message'
 
 import { getPricing } from '../api'
+import type { ModelPricingCategory } from '../constants'
+import { catalogCategory } from '../lib/filters'
 
 export function usePricingData(enabled = true) {
   const { status } = useStatus()
@@ -64,9 +66,23 @@ export function usePricingData(enabled = true) {
     })
   }, [data])
 
+  // Legacy category counts include file models under "other". Use the same
+  // single modality per visible model for both the tabs and their results.
+  const categoryCounts = useMemo(() => {
+    if (!data?.category_counts && !models.some((model) => model.modality)) {
+      return undefined
+    }
+    const counts: Partial<Record<ModelPricingCategory, number>> = {}
+    for (const model of models) {
+      const category = catalogCategory(model)
+      counts[category] = (counts[category] ?? 0) + 1
+    }
+    return counts
+  }, [data, models])
+
   return {
     models,
-    categoryCounts: data?.category_counts,
+    categoryCounts,
     vendors: data?.vendors ?? [],
     groupRatio: data?.group_ratio ?? {},
     usableGroup: data?.usable_group ?? {},

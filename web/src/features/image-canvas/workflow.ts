@@ -38,6 +38,12 @@ export function sceneRatio(step: Step) {
 }
 function acceptsImage(model: string, price?: PricingModel) {
   if (!maxCopyReferences(model)) return false
+  if (price?.modality && price.modality_configured !== false) {
+    return (
+      price.modality === 'multimodal' ||
+      !!price.capabilities?.includes('vision')
+    )
+  }
   return !!(
     !price?.input_modalities?.length ||
     price.input_modalities.includes('image') ||
@@ -67,13 +73,15 @@ function sceneModel(options: Options) {
   return (
     vision.find((name) => /qwen(?:2\.5|3)[-.]?vl[:-](?:7|8)b\b/i.test(name)) ??
     vision.find((name) => /qwen.*vl|qwen[3-9]\.\d.*vision/i.test(name)) ??
-    vision.find(
-      (name) =>
+    vision.find((name) => {
+      const price = options.pricingModels.find((p) => p.model_name === name)
+      return (
         maxCopyReferences(name) > 1 ||
-        options.pricingModels
-          .find((p) => p.model_name === name)
-          ?.input_modalities?.includes('image')
-    ) ??
+        price?.modality === 'multimodal' ||
+        ((!price?.modality || price.modality_configured === false) &&
+          price?.input_modalities?.includes('image'))
+      )
+    }) ??
     vision[0] ??
     models[0]
   )

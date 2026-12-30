@@ -13,6 +13,7 @@ type UserUsageReportFilter struct {
 	EndTimestamp   int64
 	UserID         int
 	OutputModality string
+	Modality       string
 	ByOutput       bool
 }
 
@@ -20,7 +21,8 @@ func (f UserUsageReportFilter) Valid() bool {
 	// Last second of year 9999. In particular, reject current millisecond timestamps.
 	const maxTimestamp = 253402300799
 	return f.StartTimestamp >= 0 && f.EndTimestamp >= f.StartTimestamp && f.EndTimestamp <= maxTimestamp &&
-		f.UserID >= 0 && (f.OutputModality == "" || validModelModality(f.OutputModality))
+		f.UserID >= 0 && (f.OutputModality == "" || validModelModality(f.OutputModality)) &&
+		(f.Modality == "" || ValidUnifiedModality(f.Modality))
 }
 
 type UsageReportTotals struct {
@@ -130,6 +132,9 @@ func GetUserUsageReport(ctx context.Context, operatorID, operatorRole int, filte
 	}
 	for batch := range slices.Chunk(ids, batchSize) {
 		query := dashboardLogs(ctx, filter.StartTimestamp, filter.EndTimestamp)
+		if filter.Modality != "" {
+			query = query.Where(logModalitySQL+" = ?", filter.Modality)
+		}
 		if !allUsers {
 			query = query.Where("logs.user_id IN ?", batch)
 		}

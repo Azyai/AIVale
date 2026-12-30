@@ -65,7 +65,10 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { ModelPricingPanel } from '@/features/model-pricing/model-pricing-panel'
-import { MODALITIES, MODALITY_LABEL_KEYS } from '@/features/pricing/constants'
+import {
+  MODEL_MODALITIES,
+  MODEL_MODALITY_LABEL_KEYS,
+} from '@/features/pricing/constants'
 import {
   requireServerSuccess,
   createServerError,
@@ -147,28 +150,30 @@ export function ModelMutateDrawer(props: {
     enabled: props.open && isEditing,
   })
   const savedModel = modelQuery.data ?? currentRow
-  const modalityFields = [
-    { name: 'input_modalities', label: t('Input') },
-    { name: 'output_modalities', label: t('Output') },
-  ] as const
-  const hasImageEndpoint = Boolean(
-    savedModel?.supported_endpoints?.includes('image-generation') ||
-    /"image-generation"|\/v1\/images\/generations(?:["/?]|$)/i.test(
-      savedModel?.endpoints ?? ''
-    )
-  )
-  const isVideoModel = Boolean(
-    savedModel?.supported_endpoints?.some(
-      (endpoint) =>
-        endpoint === 'openai-video' || endpoint === 'video-generation'
-    ) ||
-    /"(?:openai-video|video-generation)"|\/v1\/videos(?:["/?]|$)/i.test(
-      savedModel?.endpoints ?? ''
-    ) ||
-    savedModel?.tags
-      ?.split(',')
-      .some((tag) => /^(?:video[- ]generation|视频生成)$/i.test(tag.trim()))
-  )
+  const declaredModality =
+    savedModel?.modality_configured !== false && savedModel?.modality
+  const hasImageEndpoint = declaredModality
+    ? declaredModality === 'image'
+    : Boolean(
+        savedModel?.supported_endpoints?.includes('image-generation') ||
+        /"image-generation"|\/v1\/images\/generations(?:["/?]|$)/i.test(
+          savedModel?.endpoints ?? ''
+        )
+      )
+  const isVideoModel = declaredModality
+    ? declaredModality === 'video'
+    : Boolean(
+        savedModel?.supported_endpoints?.some(
+          (endpoint) =>
+            endpoint === 'openai-video' || endpoint === 'video-generation'
+        ) ||
+        /"(?:openai-video|video-generation)"|\/v1\/videos(?:["/?]|$)/i.test(
+          savedModel?.endpoints ?? ''
+        ) ||
+        savedModel?.tags
+          ?.split(',')
+          .some((tag) => /^(?:video[- ]generation|视频生成)$/i.test(tag.trim()))
+      )
 
   useEffect(() => {
     if (!props.open) return
@@ -201,6 +206,7 @@ export function ModelMutateDrawer(props: {
           ? modelQuery.data
           : {
               model_name: currentRow?.model_name ?? '',
+              modality: currentRow?.modality,
               status: 1,
               sync_official: 1,
               name_rule: 0,
@@ -220,6 +226,15 @@ export function ModelMutateDrawer(props: {
         )
       }
       const payload = transformFormDataToModelPayload(values)
+      // Editing an unrelated field must not turn a legacy default into a
+      // declaration, which would disable the existing endpoint fallbacks.
+      if (
+        isEditing &&
+        !savedModel?.modality_configured &&
+        !form.getFieldState('modality').isTouched
+      ) {
+        delete payload.modality
+      }
       const response = currentRow?.id
         ? await updateModel({ ...payload, id: currentRow.id })
         : await createModel(payload)
@@ -242,6 +257,7 @@ export function ModelMutateDrawer(props: {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: modelsQueryKeys.all }),
         queryClient.invalidateQueries({ queryKey: ['pricing'] }),
+        queryClient.invalidateQueries({ queryKey: ['canvas-options'] }),
         queryClient.invalidateQueries({ queryKey: vendorsQueryKeys.all }),
       ])
       toast.success(t('Model metadata saved'))
@@ -471,53 +487,39 @@ export function ModelMutateDrawer(props: {
                           </FormItem>
                         )}
                       />
-                    </SideDrawerSection>
-
-                    <SideDrawerSection>
-                      <h3 className='text-sm font-semibold'>
-                        {t('Supported modalities')}
-                      </h3>
-                      {modalityFields.map((direction) => (
-                        <FormField
-                          key={direction.name}
-                          control={form.control}
-                          name={direction.name}
-                          render={({ field }) => (
-                            <FormItem>
-                              <FormLabel>
-                                {direction.label}
-                                {!field.value?.length && (
-                                  <span className='text-muted-foreground text-xs font-normal'>
-                                    {t('Unknown')}
-                                  </span>
-                                )}
-                              </FormLabel>
-                              <FormControl>
-                                <ToggleGroup
-                                  multiple
-                                  aria-label={direction.label}
-                                  value={field.value ?? []}
-                                  onValueChange={field.onChange}
-                                  variant='outline'
-                                  spacing={1}
-                                  className='flex-wrap'
-                                >
-                                  {MODALITIES.map((modality) => (
-                                    <ToggleGroupItem
-                                      key={modality}
-                                      value={modality}
-                                      className='aria-pressed:border-primary aria-pressed:bg-primary/10 aria-pressed:text-primary'
-                                    >
-                                      {t(MODALITY_LABEL_KEYS[modality])}
-                                    </ToggleGroupItem>
-                                  ))}
-                                </ToggleGroup>
-                              </FormControl>
-                              <FormMessage />
-                            </FormItem>
-                          )}
-                        />
-                      ))}
+                      <FormField
+                        control={form.control}
+                        name='modality'
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>{t('Modality')}</FormLabel>
+                            <FormControl>
+                              <ToggleGroup
+                                aria-label={t('Modality')}
+                                value={[field.value ?? 'text']}
+                                onValueChange={([value]) => {
+                                  if (value) field.onChange(value)
+                                  field.onBlur()
+                                }}
+                                variant='outline'
+                                spacing={1}
+                                className='flex-wrap'
+                              >
+                                {MODEL_MODALITIES.map((modality) => (
+                                  <ToggleGroupItem
+                                    key={modality}
+                                    value={modality}
+                                    className='aria-pressed:border-primary aria-pressed:bg-primary/10 aria-pressed:text-primary'
+                                  >
+                                    {t(MODEL_MODALITY_LABEL_KEYS[modality])}
+                                  </ToggleGroupItem>
+                                ))}
+                              </ToggleGroup>
+                            </FormControl>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
                     </SideDrawerSection>
 
                     {/* Matching Configuration */}

@@ -18,6 +18,8 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { z } from 'zod'
 
+import { modelModality } from '@/features/pricing/lib/filters'
+
 import { modelFormSchema as metadataSchema, type Model } from '../types'
 import { parseModelTags as parseTagsFromUtils } from './model-utils'
 
@@ -66,8 +68,7 @@ export function transformModelToFormDefaults(model: Model): ModelFormValues {
     description: model.description || '',
     icon: model.icon || '',
     tags: parseTagsFromUtils(model.tags),
-    input_modalities: model.input_modalities ?? undefined,
-    output_modalities: model.output_modalities ?? undefined,
+    modality: modelModality(model),
     vendor_id: model.vendor_id,
     endpoints: model.endpoints || '',
     name_rule: model.name_rule || 0,
@@ -90,13 +91,7 @@ export function transformFormDataToModelPayload(
     description: formData.description || '',
     icon: formData.icon || '',
     tags: formatTagsArray(formData.tags),
-    // Missing metadata stays omitted. An explicit [] clears that direction.
-    ...(formData.input_modalities && {
-      input_modalities: formData.input_modalities,
-    }),
-    ...(formData.output_modalities && {
-      output_modalities: formData.output_modalities,
-    }),
+    modality: formData.modality,
     vendor_id: formData.vendor_id,
     endpoints: formData.endpoints || '',
     name_rule: formData.name_rule,

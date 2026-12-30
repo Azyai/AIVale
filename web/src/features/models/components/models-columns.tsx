@@ -36,6 +36,8 @@ import {
 } from '@/features/model-pricing/api'
 import { modelPricingDisplay } from '@/features/model-pricing/pricing'
 import { ModelPriceCell } from '@/features/pricing/components/model-price-cell'
+import { MODEL_MODALITY_LABEL_KEYS } from '@/features/pricing/constants'
+import { modelModality } from '@/features/pricing/lib/filters'
 import { formatTimestampToDate } from '@/lib/format'
 import { getLobeIcon } from '@/lib/lobe-icon'
 
@@ -128,6 +130,9 @@ export function useModelsColumns(
                   />
                 </div>
                 <div className='text-muted-foreground mt-1 flex min-w-0 items-center gap-2 text-xs'>
+                  <span className='shrink-0' title={t('Modality')}>
+                    {t(MODEL_MODALITY_LABEL_KEYS[modelModality(model)])}
+                  </span>
                   <span className='truncate' title={vendor?.name}>
                     {model.id > 0
                       ? (vendor?.name ?? t('No vendor'))

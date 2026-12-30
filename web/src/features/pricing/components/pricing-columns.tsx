@@ -28,7 +28,7 @@ import { GroupBadge } from '@/components/group-badge'
 import { StatusBadge } from '@/components/status-badge'
 import { getLobeIcon } from '@/lib/lobe-icon'
 
-import { parseTags } from '../lib/filters'
+import { catalogCategory, parseTags } from '../lib/filters'
 import type { PricingModel } from '../types'
 import { CachedPriceCell } from './cached-price-cell'
 import { ModelBillingModeBadge } from './model-billing-mode-badge'
@@ -66,7 +66,7 @@ export function usePricingColumns(
               <span className='truncate font-mono text-sm font-medium'>
                 {model.model_name}
               </span>
-              <ModelCategoryBadge category={model.model_category} />
+              <ModelCategoryBadge category={catalogCategory(model)} />
             </div>
           </div>
         )

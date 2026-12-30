@@ -88,7 +88,7 @@ export function buildModelRatioColumns({
     {
       id: 'modelCategory',
       accessorFn: (row) =>
-        row.videoPricing ? 'video' : (modelCategories.get(row.name) ?? 'other'),
+        modelCategories.get(row.name) ?? (row.videoPricing ? 'video' : 'other'),
       enableHiding: false,
       filterFn: (row, id, value) =>
         filterBySelectedValues(row.getValue(id), value),

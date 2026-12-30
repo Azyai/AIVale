@@ -57,12 +57,20 @@ async function personalKeys(
 
 export type GenerationKind = 'image' | 'video' | 'text'
 
-// Prefer the server's plugin-aware category. Some legacy channels only
-// advertise a generic endpoint, even for registered generation models.
 function generationKind(
   name: string,
   item?: PricingModel
 ): GenerationKind | undefined {
+  // A fallback text modality must not hide unconfigured generation models.
+  if (item?.modality && item.modality_configured !== false) {
+    if (item.modality === 'image' || item.modality === 'video') {
+      return item.modality
+    }
+    if (item.modality === 'text' || item.modality === 'multimodal') {
+      return 'text'
+    }
+    return
+  }
   const category = item?.model_category
   const endpoints = item?.supported_endpoint_types
   const outputs = item?.output_modalities

@@ -133,6 +133,8 @@ func CreateModelMeta(c *gin.Context) {
 	}
 	model.RefreshPricing()
 	m.HasMetadata = m.Id > 0
+	m.ModalityConfigured = m.Modality != ""
+	m.Modality = m.EffectiveModality()
 	common.ApiSuccess(c, &m)
 }
 
@@ -184,8 +186,17 @@ func UpdateModelMeta(c *gin.Context) {
 		}
 	}
 	model.RefreshPricing()
-	m.HasMetadata = m.Id > 0
-	common.ApiSuccess(c, &m)
+	// An old client can omit the single modality, and newer ones omit the
+	// directional fields. Return the persisted values in both cases.
+	var saved model.Model
+	if err := model.DB.First(&saved, m.Id).Error; err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	saved.HasMetadata = true
+	saved.ModalityConfigured = saved.Modality != ""
+	saved.Modality = saved.EffectiveModality()
+	common.ApiSuccess(c, &saved)
 }
 
 // DeleteModelMeta 删除模型

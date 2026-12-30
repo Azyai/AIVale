@@ -990,6 +990,7 @@ export const STATIC_I18N_KEYS = [
   'Gemini',
   'Rerank',
   'Image',
+  'File',
   'Embeddings',
   'Video',
   'Sort',

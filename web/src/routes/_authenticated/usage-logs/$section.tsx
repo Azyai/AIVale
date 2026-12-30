@@ -20,7 +20,7 @@ import { createFileRoute, redirect } from '@tanstack/react-router'
 import z from 'zod'
 
 import { UsageLogs } from '@/features/usage-logs'
-import { outputModalityFilterSchema } from '@/features/usage-logs/data/schema'
+import { modalityFilterSchema } from '@/features/usage-logs/data/schema'
 import {
   isUsageLogsSectionId,
   USAGE_LOGS_DEFAULT_SECTION,
@@ -40,7 +40,8 @@ const usageLogsSearchSchema = z.object({
   type: logTypeSearchSchema.optional(),
   filter: z.string().optional().catch(''),
   model: z.string().optional().catch(''),
-  outputModality: outputModalityFilterSchema,
+  modality: modalityFilterSchema,
+  outputModality: modalityFilterSchema,
   token: z.string().optional().catch(''),
   channel: z.string().optional().catch(''),
   group: z.string().optional().catch(''),
@@ -59,18 +60,26 @@ export const Route = createFileRoute('/_authenticated/usage-logs/$section')({
         params: { section: USAGE_LOGS_DEFAULT_SECTION },
       })
     }
-    // Log type and output type only apply to common logs.
+    // Convert saved output filters once and keep both filters off task logs.
+    const common = params.section === 'common'
     const hasTypeSearch = Array.isArray(search?.type)
       ? search.type.length > 0
       : search?.type != null && search.type !== ''
     if (
-      params.section !== 'common' &&
-      (hasTypeSearch || search.outputModality)
+      search.outputModality ||
+      (!common && (hasTypeSearch || search.modality))
     ) {
       throw redirect({
         to: '/usage-logs/$section',
         params: { section: params.section },
-        search: { ...search, type: undefined, outputModality: undefined },
+        search: {
+          ...search,
+          type: common ? search.type : undefined,
+          modality: common
+            ? (search.modality ?? search.outputModality)
+            : undefined,
+          outputModality: undefined,
+        },
         replace: true,
       })
     }

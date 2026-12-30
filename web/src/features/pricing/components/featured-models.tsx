@@ -26,7 +26,7 @@ import { useSystemConfigStore } from '@/stores/system-config-store'
 import { DEFAULT_TOKEN_UNIT } from '../constants'
 import { useBillingTime } from '../hooks/use-billing-time'
 import { MAX_FEATURED_MODELS } from '../lib/featured'
-import { parseTags } from '../lib/filters'
+import { catalogCategory, parseTags } from '../lib/filters'
 import { getModelPriceDisplay, type ModelPriceValue } from '../lib/price-pair'
 import type { PricingModel, TokenUnit } from '../types'
 import { CatalogPriceRate, TaskFreeUnitsNote } from './catalog-price-discount'
@@ -214,19 +214,17 @@ function FeaturedCard({
         </span>
       )}
 
-      {(model.model_category || tags.length > 0) && (
-        <div className='flex min-h-5 flex-wrap gap-1'>
-          <ModelCategoryBadge category={model.model_category} />
-          {tags.map((tag) => (
-            <span
-              key={tag}
-              className='bg-primary/10 text-primary rounded-full px-2 py-0.5 text-[11px] font-medium'
-            >
-              {tag}
-            </span>
-          ))}
-        </div>
-      )}
+      <div className='flex min-h-5 flex-wrap gap-1'>
+        <ModelCategoryBadge category={catalogCategory(model)} />
+        {tags.map((tag) => (
+          <span
+            key={tag}
+            className='bg-primary/10 text-primary rounded-full px-2 py-0.5 text-[11px] font-medium'
+          >
+            {tag}
+          </span>
+        ))}
+      </div>
 
       <p className='text-muted-foreground line-clamp-2 min-h-8 text-xs leading-4 break-words'>
         {model.description || t('No description available.')}

@@ -1212,6 +1212,7 @@
     "All groups share one pool of names managed in the pricing group table, but a name plays two different roles: as a user group it describes the user, as a token group it decides routing and billing.": "Tất cả các nhóm dùng chung một bộ tên được quản lý trong bảng nhóm định giá, nhưng một tên có hai vai trò khác nhau: là nhóm người dùng thì mô tả người dùng, là nhóm token thì quyết định định tuyến và tính phí.",
     "All knowledge": "All knowledge",
     "All listings below are illustrative examples, not live inventory. Configurations, availability and prices are confirmed through offline consultation.": "以下资源均为模拟示例，并非实时库存。配置、供应和价格请线下咨询确认。",
+    "All modalities": "Tất cả phương thức",
     "All models": "Tất cả mô hình",
     "All Models": "Tất cả các mẫu",
     "All models in use are properly configured.": "Tất cả các mô hình đang được sử dụng đều được cấu hình đúng cách.",

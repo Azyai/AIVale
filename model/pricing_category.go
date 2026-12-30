@@ -36,31 +36,21 @@ func PricingCategoryCounts(pricing []Pricing) map[ModelCategory]int {
 	return counts
 }
 
-// Directional declarations take precedence over channel-wide endpoints,
-// legacy tags and pricing hints. The single category is a display grouping,
-// never a replacement for the two independent sets of modalities.
+// Explicit model classification wins. Retain capability inference for old
+// deployments that have not configured a modality.
 func (p *Pricing) category(plugins *jsplugin.RoutingGeneration, usageModel string) ModelCategory {
 	inputs, outputs := p.InputModalities, p.OutputModalities
-	mediaInput := slices.ContainsFunc(inputs, func(value string) bool { return value != "text" })
-	if len(outputs) > 0 {
-		switch {
-		case slices.Contains(outputs, "video"):
-			return categoryVideo
-		case slices.Contains(outputs, "image"):
-			return categoryImage
-		case len(outputs) > 1:
-			return categoryMultimodal
-		case outputs[0] == "audio":
-			return categoryAudio
-		case outputs[0] == "text":
-			if mediaInput {
-				return categoryMultimodal
-			}
-			return categoryText
-		default:
+	if p.ModalityConfigured || len(outputs) > 0 {
+		declared := p.Modality
+		if !p.ModalityConfigured {
+			declared = (&Model{InputModalities: inputs, OutputModalities: outputs}).EffectiveModality()
+		}
+		if declared == "file" {
 			return categoryOther
 		}
+		return ModelCategory(declared)
 	}
+	mediaInput := slices.ContainsFunc(inputs, func(value string) bool { return value != "text" })
 
 	// A plugin binding is per model, even when the channel also exposes chat.
 	// Do not write inferred capabilities into input/output_modalities.

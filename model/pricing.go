@@ -30,6 +30,8 @@ type Pricing struct {
 	BillingPluginVariants  []PricingPluginVariant               `json:"billing_plugin_variants,omitempty"`
 	ModelName              string                               `json:"model_name"`
 	ModelCategory          ModelCategory                        `json:"model_category"`
+	Modality               string                               `json:"modality"`
+	ModalityConfigured     bool                                 `json:"modality_configured"`
 	InputModalities        []string                             `json:"input_modalities,omitempty"`
 	OutputModalities       []string                             `json:"output_modalities,omitempty"`
 	Description            string                               `json:"description,omitempty"`
@@ -205,7 +207,7 @@ func updatePricing() {
 	}
 	// 预加载模型元数据与供应商一次，避免循环查询
 	var allMeta []Model
-	_ = DB.Find(&allMeta).Error
+	_ = DB.Order("id").Find(&allMeta).Error
 	names := make([]string, 0, len(enableAbilities))
 	for _, ability := range enableAbilities {
 		names = append(names, ability.Model)
@@ -336,6 +338,7 @@ func updatePricing() {
 	for model, groups := range modelGroupsMap {
 		pricing := Pricing{
 			ModelName:              model,
+			Modality:               "text",
 			EnableGroup:            groups.Items(),
 			SupportedEndpointTypes: modelSupportEndpointTypes[model],
 		}
@@ -357,6 +360,8 @@ func updatePricing() {
 			pricing.Description = meta.Description
 			pricing.Icon = meta.Icon
 			pricing.Tags = meta.Tags
+			pricing.Modality = meta.EffectiveModality()
+			pricing.ModalityConfigured = meta.Modality != ""
 			pricing.InputModalities = meta.InputModalities
 			pricing.OutputModalities = meta.OutputModalities
 			pricing.VendorID = meta.VendorID

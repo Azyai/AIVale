@@ -20,7 +20,7 @@ For commercial licensing, please contact support@quantumnous.com
  * Type definitions for usage logs
  */
 import type { RequestRuleTrace } from '@/features/pricing/lib/billing-expr'
-import type { Modality } from '@/features/pricing/types'
+import type { ModelModality } from '@/features/pricing/types'
 import type { PolicyEvent } from '@/features/system-settings/request-policies/api'
 
 import type { UsageLog } from './data/schema'
@@ -51,7 +51,7 @@ export interface CommonFilters {
  */
 export interface CommonLogFilters extends CommonFilters {
   model?: string
-  outputModality?: Modality
+  modality?: ModelModality
   token?: string
   group?: string
   username?: string
@@ -427,7 +427,7 @@ export interface GetLogsParams {
   username?: string
   token_name?: string
   model_name?: string
-  output_modality?: Modality
+  modality?: ModelModality
   start_timestamp?: number
   end_timestamp?: number
   channel?: number
@@ -452,7 +452,7 @@ export interface GetLogStatsParams {
   username?: string
   token_name?: string
   model_name?: string
-  output_modality?: Modality
+  modality?: ModelModality
   start_timestamp?: number
   end_timestamp?: number
   channel?: number

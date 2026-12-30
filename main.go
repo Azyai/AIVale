@@ -141,6 +141,9 @@ func main() {
 
 	// 数据看板
 	go model.UpdateQuotaData()
+	usageCtx, stopUsageSync := context.WithCancel(context.Background())
+	defer stopUsageSync()
+	go service.SyncModalityUsage(usageCtx)
 
 	if os.Getenv("CHANNEL_UPDATE_FREQUENCY") != "" {
 		frequency, err := strconv.Atoi(os.Getenv("CHANNEL_UPDATE_FREQUENCY"))

@@ -32,7 +32,7 @@ import {
   DISPLAYABLE_LOG_TYPES,
   TIMING_LOG_TYPES,
 } from '../constants'
-import { outputModalityFilterSchema } from '../data/schema'
+import { modalityFilterSchema } from '../data/schema'
 import type {
   GetLogsParams,
   GetLogsResponse,
@@ -181,15 +181,13 @@ export function buildApiParams(config: {
   }
 
   // Build base params from search params
-  const outputModality = outputModalityFilterSchema.parse(
-    searchParams.outputModality
-  )
+  const modality = modalityFilterSchema.parse(searchParams.modality)
   const params: GetLogsParams = {
     p: page,
     page_size: pageSize,
     ...(searchParams.type ? { type: processType(searchParams.type) } : {}),
     ...(searchParams.model ? { model_name: String(searchParams.model) } : {}),
-    ...(outputModality && { output_modality: outputModality }),
+    ...(modality && { modality }),
     ...(searchParams.token ? { token_name: String(searchParams.token) } : {}),
     ...(searchParams.group ? { group: String(searchParams.group) } : {}),
     ...(isAdmin && searchParams.channel

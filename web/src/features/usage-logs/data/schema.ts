@@ -22,14 +22,14 @@ For commercial licensing, please contact support@quantumnous.com
  */
 import { z } from 'zod'
 
-import { MODALITIES } from '@/features/pricing/constants'
+import { MODEL_MODALITIES } from '@/features/pricing/constants'
 import { catalogModalities } from '@/features/pricing/lib/filters'
 
-export const outputModalityFilterSchema = z
-  .enum(MODALITIES)
+export const modalityFilterSchema = z
+  .enum(MODEL_MODALITIES)
   .optional()
   .catch(undefined)
-export const logOutputModalitiesSchema = z
+const logOutputModalitiesSchema = z
   .unknown()
   .transform((items) =>
     catalogModalities(Array.isArray(items) ? items : undefined)
@@ -45,6 +45,7 @@ export const usageLogSchema = z.object({
   username: z.string().default(''),
   token_name: z.string().default(''),
   model_name: z.string().default(''),
+  modality: modalityFilterSchema,
   output_modalities: logOutputModalitiesSchema.optional(),
   quota: z.number().default(0),
   prompt_tokens: z.number().default(0),

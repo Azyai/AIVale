@@ -39,6 +39,8 @@ type Model struct {
 	Description        string         `json:"description,omitempty" gorm:"type:text"`
 	Icon               string         `json:"icon,omitempty" gorm:"type:varchar(128)"`
 	Tags               string         `json:"tags,omitempty" gorm:"type:varchar(255)"`
+	Modality           string         `json:"modality" gorm:"type:varchar(16)"`
+	ModalityConfigured bool           `json:"modality_configured" gorm:"-"`
 	InputModalities    []string       `json:"input_modalities,omitempty" gorm:"type:text;serializer:json"`
 	OutputModalities   []string       `json:"output_modalities,omitempty" gorm:"type:text;serializer:json"`
 	VendorID           int            `json:"vendor_id,omitempty" gorm:"index"`
@@ -162,6 +164,14 @@ func FillModelSquareStates(rows []*Model, configured map[string][]int, connectio
 		if row == nil {
 			continue
 		}
+		if row.Id == 0 && resolved[row.ModelName] != nil {
+			policy := resolved[row.ModelName]
+			row.ModalityConfigured = policy.Modality != ""
+			row.Modality = policy.EffectiveModality()
+		} else {
+			row.ModalityConfigured = row.Modality != ""
+			row.Modality = row.EffectiveModality()
+		}
 		if row.NameRule == NameRuleExact {
 			row.SquareState = states[row.ModelName]
 			continue
@@ -265,9 +275,43 @@ func validModelModality(value string) bool {
 	return false
 }
 
+// A single classification is independent of the legacy directional API fields.
+func ValidUnifiedModality(value string) bool {
+	return value == "multimodal" || validModelModality(value)
+}
+
+// EffectiveModality never writes the inferred value back to the catalog.
+func (mi *Model) EffectiveModality() string {
+	if ValidUnifiedModality(mi.Modality) {
+		return mi.Modality
+	}
+	if len(mi.OutputModalities) > 1 {
+		return "multimodal"
+	}
+	if len(mi.OutputModalities) == 1 {
+		output := mi.OutputModalities[0]
+		if output == "text" && slices.ContainsFunc(mi.InputModalities, func(v string) bool { return v != "text" }) {
+			return "multimodal"
+		}
+		if validModelModality(output) {
+			return output
+		}
+	}
+	if len(mi.InputModalities) > 1 {
+		return "multimodal"
+	}
+	return "text"
+}
+
 // A nil slice means an older client omitted this field. An explicit empty
 // array clears a declaration without changing the other direction.
 func (mi *Model) normalizeModalities() error {
+	if mi.Modality != "" {
+		mi.Modality = strings.ToLower(strings.TrimSpace(mi.Modality))
+		if !ValidUnifiedModality(mi.Modality) {
+			return errors.New("invalid model modality")
+		}
+	}
 	for _, field := range []*[]string{&mi.InputModalities, &mi.OutputModalities} {
 		values := (*field)[:0]
 		for _, raw := range *field {
@@ -322,6 +366,9 @@ func (mi *Model) Update() error {
 		}
 		mi.UpdatedTime = common.GetTimestamp()
 		fields := []string{"model_name", "description", "icon", "tags", "vendor_id", "endpoints", "status", "sync_official", "name_rule", "updated_time"}
+		if mi.Modality != "" {
+			fields = append(fields, "modality")
+		}
 		if mi.InputModalities != nil {
 			fields = append(fields, "input_modalities")
 		}

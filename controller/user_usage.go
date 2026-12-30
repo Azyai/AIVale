@@ -86,6 +86,8 @@ func parseUserUsageReport(raw string, byOutput bool) (model.UserUsageReportFilte
 			}
 		case "output_modality":
 			filter.OutputModality = values[0]
+		case "modality":
+			filter.Modality = values[0]
 		case "start_timestamp", "end_timestamp":
 			// Parsed as a pair below.
 		default:
@@ -111,6 +113,36 @@ func GetUserUsageByOutput(c *gin.Context) {
 
 func GetUserUsageSummary(c *gin.Context) {
 	getUserUsageReport(c, false)
+}
+
+// GetUserUsageByModality returns one total per modality. This endpoint
+// intentionally has no caller-controlled time range, scope or cache bypass.
+func GetUserUsageByModality(c *gin.Context) {
+	if c.Request.URL.RawQuery != "" {
+		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": common.TranslateMessage(c, i18n.MsgInvalidParams)})
+		return
+	}
+	totals, asOf, err := service.GetManagedModalityUsage(c.Request.Context(), c.GetInt("id"), c.GetInt("role"))
+	if errors.Is(err, model.ErrAccountManagementDenied) {
+		c.JSON(http.StatusForbidden, gin.H{"success": false, "message": common.TranslateMessage(c, i18n.MsgForbidden)})
+		return
+	}
+	if err != nil {
+		c.Header("Retry-After", "5")
+		c.JSON(http.StatusServiceUnavailable, gin.H{"success": false, "message": common.TranslateMessage(c, i18n.MsgRetryLater)})
+		return
+	}
+	common.OptionMapRWMutex.RLock()
+	enabled := common.LogConsumeEnabled
+	common.OptionMapRWMutex.RUnlock()
+	interval := int64(service.ModalityUsageInterval / time.Second)
+	common.ApiSuccess(c, gin.H{
+		"token_totals":             totals,
+		"as_of":                    asOf,
+		"refresh_interval_seconds": interval,
+		"stale":                    time.Now().Unix()-asOf >= interval,
+		"logging_enabled":          enabled,
+	})
 }
 
 func getUserUsageReport(c *gin.Context, byOutput bool) {

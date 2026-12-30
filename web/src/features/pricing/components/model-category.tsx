@@ -26,7 +26,7 @@ export function ModelCategoryBadge(props: { category?: ModelPricingCategory }) {
 }
 
 export function ModelCategoryTabs(props: {
-  counts: Record<ModelPricingCategory, number>
+  counts: Partial<Record<ModelPricingCategory, number>>
   total: number
   value: ModelCategoryFilter
   onChange: (category: ModelCategoryFilter) => void
@@ -36,7 +36,7 @@ export function ModelCategoryTabs(props: {
 
   return (
     <PillTabs
-      aria-label={t('Model category')}
+      aria-label={t('Modality')}
       size='sm'
       className='max-w-full flex-wrap rounded-2xl'
       value={props.value}
@@ -48,7 +48,7 @@ export function ModelCategoryTabs(props: {
         },
         ...MODEL_PRICING_CATEGORIES.map((category) => ({
           value: category,
-          label: `${t(MODEL_CATEGORY_LABELS[category])} (${formatNumber(props.counts[category], locale)})`,
+          label: `${t(MODEL_CATEGORY_LABELS[category])} (${formatNumber(props.counts[category] ?? 0, locale)})`,
         })),
       ]}
     />

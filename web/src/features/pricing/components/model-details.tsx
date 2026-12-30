@@ -64,7 +64,7 @@ import { requireServerSuccess } from '@/lib/server-error-message'
 import { cn } from '@/lib/utils'
 import { useSystemConfigStore } from '@/stores/system-config-store'
 
-import { DEFAULT_TOKEN_UNIT, MODALITY_LABEL_KEYS } from '../constants'
+import { DEFAULT_TOKEN_UNIT, MODEL_CATEGORY_LABELS } from '../constants'
 import { useBillingTime } from '../hooks/use-billing-time'
 import { usePricingData } from '../hooks/use-pricing-data'
 import { billingTierLabel, type ParsedTaskTier } from '../lib/billing-expr'
@@ -80,7 +80,7 @@ import {
   isUnconfiguredTaskUsageModel,
   type DynamicPriceEntry,
 } from '../lib/dynamic-price'
-import { catalogModalities, parseTags } from '../lib/filters'
+import { catalogCategory, parseTags } from '../lib/filters'
 import {
   dynamicModelListPriceComparison,
   getComparableModelListRates,
@@ -111,7 +111,6 @@ import {
   pricingDisplayFallbackKey,
 } from '../lib/task-price-display'
 import type {
-  Modality,
   ModelCapability,
   PriceType,
   PricingModel,
@@ -354,26 +353,9 @@ function CatalogInfoCell(props: { label: string; children: React.ReactNode }) {
   )
 }
 
-function ModalityLabels(props: { items: Modality[] }) {
-  const { t } = useTranslation()
-  if (props.items.length === 0) return null
-
-  return (
-    <span className='inline-flex items-center gap-1 align-middle'>
-      {props.items.map((item) => (
-        <span key={item} className='font-medium'>
-          {t(MODALITY_LABEL_KEYS[item])}
-        </span>
-      ))}
-    </span>
-  )
-}
-
 function ModelBackendQuickStats(props: { model: PricingModel }) {
   const { t } = useTranslation()
   const model = props.model
-  const inputModalities = catalogModalities(model.input_modalities)
-  const outputModalities = catalogModalities(model.output_modalities)
   const contextLength = model.context_length ?? 0
   const maxOutput = model.max_output_tokens ?? 0
   const knowledgeCutoff = formatCatalogYearMonth(model.knowledge_cutoff)
@@ -407,25 +389,12 @@ function ModelBackendQuickStats(props: { model: PricingModel }) {
     })
   }
 
-  if (inputModalities.length > 0 || outputModalities.length > 0) {
-    let label = t('Modalities')
-    if (!inputModalities.length) label = t('Output')
-    if (!outputModalities.length) label = t('Input')
-    stats.push({
-      key: 'modalities',
-      icon: FileText,
-      label,
-      value: (
-        <span className='inline-flex items-center gap-1'>
-          <ModalityLabels items={inputModalities} />
-          {inputModalities.length > 0 && outputModalities.length > 0 && (
-            <span className='text-muted-foreground/40'>→</span>
-          )}
-          <ModalityLabels items={outputModalities} />
-        </span>
-      ),
-    })
-  }
+  stats.push({
+    key: 'modality',
+    icon: FileText,
+    label: t('Modality'),
+    value: t(MODEL_CATEGORY_LABELS[catalogCategory(model)]),
+  })
 
   if (knowledgeCutoff) {
     stats.push({
@@ -444,8 +413,6 @@ function ModelBackendQuickStats(props: { model: PricingModel }) {
       value: releaseDate,
     })
   }
-
-  if (stats.length === 0) return null
 
   return (
     <div className='bg-muted/20 grid grid-cols-2 gap-px overflow-hidden rounded-lg border @md/details:grid-cols-3 @2xl/details:grid-cols-5'>
@@ -478,59 +445,18 @@ function ModelBackendQuickStats(props: { model: PricingModel }) {
 function ModelBackendSignalsSection(props: { model: PricingModel }) {
   const { t } = useTranslation()
   const capabilities = normalizeCatalogItems(props.model.capabilities)
-  const inputModalities = catalogModalities(props.model.input_modalities)
-  const outputModalities = catalogModalities(props.model.output_modalities)
-
-  if (
-    capabilities.length === 0 &&
-    inputModalities.length === 0 &&
-    outputModalities.length === 0
-  ) {
-    return null
-  }
-
+  if (capabilities.length === 0) return null
   return (
     <section>
-      <SectionTitle>
-        {t('Capabilities')} / {t('Supported modalities')}
-      </SectionTitle>
-      <div className='grid gap-3 rounded-xl border p-3 @2xl/details:grid-cols-[minmax(0,1.5fr)_minmax(260px,1fr)]'>
-        {capabilities.length > 0 ? (
-          <CatalogPillList
-            items={capabilities.map((capability) =>
-              t(
-                CAPABILITY_LABEL_KEYS[capability as ModelCapability] ??
-                  capability
-              )
-            )}
-          />
-        ) : (
-          <div />
-        )}
-        {(inputModalities.length > 0 || outputModalities.length > 0) && (
-          <div className='grid gap-2 sm:grid-cols-2'>
-            {inputModalities.length > 0 && (
-              <div className='flex items-center justify-between gap-3 rounded-lg border px-3 py-2'>
-                <span className='text-muted-foreground text-xs font-medium'>
-                  {t('Input')}
-                </span>
-                <CatalogTextValue>
-                  <ModalityLabels items={inputModalities} />
-                </CatalogTextValue>
-              </div>
-            )}
-            {outputModalities.length > 0 && (
-              <div className='flex items-center justify-between gap-3 rounded-lg border px-3 py-2'>
-                <span className='text-muted-foreground text-xs font-medium'>
-                  {t('Output')}
-                </span>
-                <CatalogTextValue>
-                  <ModalityLabels items={outputModalities} />
-                </CatalogTextValue>
-              </div>
-            )}
-          </div>
-        )}
+      <SectionTitle>{t('Capabilities')}</SectionTitle>
+      <div className='rounded-xl border p-3'>
+        <CatalogPillList
+          items={capabilities.map((capability) =>
+            t(
+              CAPABILITY_LABEL_KEYS[capability as ModelCapability] ?? capability
+            )
+          )}
+        />
       </div>
     </section>
   )

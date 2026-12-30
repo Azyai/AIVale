@@ -52,6 +52,7 @@ import {
   applyPricingDraft,
   pricingOptions,
 } from '@/features/model-pricing/pricing'
+import { MODEL_CATEGORY_LABELS } from '@/features/pricing/constants'
 import { usePricingData } from '@/features/pricing/hooks/use-pricing-data'
 import { splitPluginBillingExprKey } from '@/features/pricing/lib/plugin-pricing'
 import { useMediaQuery } from '@/hooks'
@@ -374,21 +375,13 @@ const ModelRatioVisualEditorComponent = forwardRef<
   const categoryCounts = useMemo(() => {
     const counts = new Map<ModelPricingCategory, number>()
     for (const model of models) {
-      const category = model.videoPricing
-        ? 'video'
-        : (modelCategories.get(model.name) ?? 'other')
+      const category =
+        modelCategories.get(model.name) ??
+        (model.videoPricing ? 'video' : 'other')
       counts.set(category, (counts.get(category) ?? 0) + 1)
     }
     return counts
   }, [models, modelCategories])
-  const categoryLabels: Record<ModelPricingCategory, string> = {
-    text: t('Text'),
-    multimodal: t('Multimodal'),
-    image: t('Image Generation'),
-    audio: t('Audio'),
-    video: t('Video generation'),
-    other: t('Other'),
-  }
 
   const handleEdit = useCallback(
     (model: ModelRow) => {
@@ -740,9 +733,9 @@ const ModelRatioVisualEditorComponent = forwardRef<
             filters={[
               {
                 columnId: 'modelCategory',
-                title: t('Model category'),
+                title: t('Modality'),
                 options: MODEL_PRICING_CATEGORIES.map((category) => ({
-                  label: categoryLabels[category],
+                  label: t(MODEL_CATEGORY_LABELS[category]),
                   value: category,
                   count: categoryCounts.get(category) ?? 0,
                 })),
@@ -772,7 +765,7 @@ const ModelRatioVisualEditorComponent = forwardRef<
                     count: modeCounts[TASK_PRICING_MODE_FILTER],
                   },
                   {
-                    label: categoryLabels.video,
+                    label: t('Video generation'),
                     value: VIDEO_PRICING_MODE_FILTER,
                     count: modeCounts[VIDEO_PRICING_MODE_FILTER],
                   },
