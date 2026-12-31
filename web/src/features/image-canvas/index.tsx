@@ -12,14 +12,20 @@ import { useAutoSave, useCanvas } from './cloud'
 import type { Editor } from './document'
 import { Workspace } from './workspace'
 
-export function ImageCanvas() {
+export function ImageCanvas(props: { workflow?: boolean } = {}) {
   const userId = useAuthStore((state) => state.auth.user?.id)
   const sid = useAuthStore((state) => state.auth.session?.sid)
   if (!userId || !sid) return <LoadingState />
-  return <CanvasLoader key={sid} userId={userId} />
+  return (
+    <CanvasLoader
+      key={`${sid}/${props.workflow ? 'workflow' : 'quick'}`}
+      userId={userId}
+      workflow={props.workflow}
+    />
+  )
 }
 
-function CanvasLoader(props: { userId: number }) {
+function CanvasLoader(props: { userId: number; workflow?: boolean }) {
   const { t } = useTranslation()
   const query = useCanvas(props.userId)
   if (query.isError) {
@@ -36,6 +42,7 @@ function CanvasLoader(props: { userId: number }) {
     <Studio
       key={query.dataUpdatedAt}
       initial={query.data}
+      workflow={props.workflow}
       reload={() => void query.refetch()}
     />
   )
@@ -43,6 +50,7 @@ function CanvasLoader(props: { userId: number }) {
 
 function Studio(props: {
   initial: { state: Editor; revision: number; userId: number }
+  workflow?: boolean
   reload: () => void
 }) {
   const [state, setState] = useState(props.initial.state)
@@ -53,6 +61,7 @@ function Studio(props: {
         userId={props.initial.userId}
         state={state}
         setState={setState}
+        workflow={props.workflow}
         save={save}
         reload={props.reload}
       />

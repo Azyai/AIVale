@@ -11,7 +11,7 @@ export const Route = createFileRoute('/canvas/')({
   }),
   beforeLoad: async ({ location }) => {
     await requireAuthenticatedRoute(location.href)
-    if (!isSidebarModuleEnabled('chat', 'playground')) {
+    if (!isSidebarModuleEnabled('creation', 'canvas')) {
       throw redirect({ to: '/dashboard' })
     }
   },

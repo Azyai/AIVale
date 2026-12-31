@@ -42,6 +42,7 @@ import {
 
 type Props = {
   items: CanvasItem[]
+  initialWorkflow?: boolean
   setState: Dispatch<SetStateAction<Editor>>
   options: Options
   job: ReturnType<typeof useImageJobs>
@@ -54,6 +55,7 @@ type Props = {
 
 export function useWorkflow({
   items,
+  initialWorkflow,
   options,
   job,
   prompt,
@@ -63,9 +65,15 @@ export function useWorkflow({
   focus,
   open,
 }: Props) {
-  const search = useSearch({ from: '/canvas/' })
+  const legacyWorkflow = useSearch({
+    strict: false,
+    select: (search) =>
+      'workflow' in search && search.workflow === true ? true : undefined,
+  })
   const [enabled, toggle] = useState(
-    () => !!search.workflow || items.some((i) => i.content.kind === 'node')
+    () =>
+      initialWorkflow ??
+      (!!legacyWorkflow || items.some((i) => i.content.kind === 'node'))
   )
   const [urls, setUrls] = useState(() => new Map<string, string>())
   const [review, setReview] = useState<Plan>()

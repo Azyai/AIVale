@@ -43,6 +43,7 @@ import { Route as AgentPlatformSettingsRouteImport } from './routes/agent-platfo
 import { Route as AgentPlatformWorkspacesRouteImport } from './routes/agent-platform/workspaces'
 import { Route as BusinessIndexRouteImport } from './routes/business/index'
 import { Route as CanvasIndexRouteImport } from './routes/canvas/index'
+import { Route as CanvasWorkflowRouteImport } from './routes/canvas/workflow'
 import { Route as ComputeCenterIndexRouteImport } from './routes/compute-center/index'
 import { Route as ComputeMarketIndexRouteImport } from './routes/compute-market/index'
 import { Route as DatasetCenterIndexRouteImport } from './routes/dataset-center/index'
@@ -291,6 +292,11 @@ const BusinessIndexRoute = BusinessIndexRouteImport.update({
 const CanvasIndexRoute = CanvasIndexRouteImport.update({
   id: '/canvas/',
   path: '/canvas/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CanvasWorkflowRoute = CanvasWorkflowRouteImport.update({
+  id: '/canvas/workflow',
+  path: '/canvas/workflow',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ComputeCenterIndexRoute = ComputeCenterIndexRouteImport.update({
@@ -772,6 +778,7 @@ export interface FileRoutesByFullPath {
   '/agent-platform/personal': typeof AgentPlatformPersonalRoute
   '/agent-platform/settings': typeof AgentPlatformSettingsRoute
   '/agent-platform/workspaces': typeof AgentPlatformWorkspacesRoute
+  '/canvas/workflow': typeof CanvasWorkflowRoute
   '/oauth/$provider': typeof OauthProviderRoute
   '/products/$productId': typeof ProductsProductIdRoute
   '/resources/$kind': typeof ResourcesKindRoute
@@ -882,6 +889,7 @@ export interface FileRoutesByTo {
   '/agent-platform/personal': typeof AgentPlatformPersonalRoute
   '/agent-platform/settings': typeof AgentPlatformSettingsRoute
   '/agent-platform/workspaces': typeof AgentPlatformWorkspacesRoute
+  '/canvas/workflow': typeof CanvasWorkflowRoute
   '/oauth/$provider': typeof OauthProviderRoute
   '/products/$productId': typeof ProductsProductIdRoute
   '/resources/$kind': typeof ResourcesKindRoute
@@ -997,6 +1005,7 @@ export interface FileRoutesById {
   '/agent-platform/personal': typeof AgentPlatformPersonalRoute
   '/agent-platform/settings': typeof AgentPlatformSettingsRoute
   '/agent-platform/workspaces': typeof AgentPlatformWorkspacesRoute
+  '/canvas/workflow': typeof CanvasWorkflowRoute
   '/oauth/$provider': typeof OauthProviderRoute
   '/products/$productId': typeof ProductsProductIdRoute
   '/resources/$kind': typeof ResourcesKindRoute
@@ -1112,6 +1121,7 @@ export interface FileRouteTypes {
     | '/agent-platform/personal'
     | '/agent-platform/settings'
     | '/agent-platform/workspaces'
+    | '/canvas/workflow'
     | '/oauth/$provider'
     | '/products/$productId'
     | '/resources/$kind'
@@ -1222,6 +1232,7 @@ export interface FileRouteTypes {
     | '/agent-platform/personal'
     | '/agent-platform/settings'
     | '/agent-platform/workspaces'
+    | '/canvas/workflow'
     | '/oauth/$provider'
     | '/products/$productId'
     | '/resources/$kind'
@@ -1336,6 +1347,7 @@ export interface FileRouteTypes {
     | '/agent-platform/personal'
     | '/agent-platform/settings'
     | '/agent-platform/workspaces'
+    | '/canvas/workflow'
     | '/oauth/$provider'
     | '/products/$productId'
     | '/resources/$kind'
@@ -1435,6 +1447,7 @@ export interface RootRouteChildren {
   errors404Route: typeof errors404Route
   errors500Route: typeof errors500Route
   errors503Route: typeof errors503Route
+  CanvasWorkflowRoute: typeof CanvasWorkflowRoute
   OauthProviderRoute: typeof OauthProviderRoute
   ProductsProductIdRoute: typeof ProductsProductIdRoute
   AboutIndexRoute: typeof AboutIndexRoute
@@ -1697,6 +1710,13 @@ declare module '@tanstack/react-router' {
       path: '/canvas'
       fullPath: '/canvas/'
       preLoaderRoute: typeof CanvasIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/canvas/workflow': {
+      id: '/canvas/workflow'
+      path: '/canvas/workflow'
+      fullPath: '/canvas/workflow'
+      preLoaderRoute: typeof CanvasWorkflowRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/compute-center/': {
@@ -2513,6 +2533,7 @@ const rootRouteChildren: RootRouteChildren = {
   errors404Route: errors404Route,
   errors500Route: errors500Route,
   errors503Route: errors503Route,
+  CanvasWorkflowRoute: CanvasWorkflowRoute,
   OauthProviderRoute: OauthProviderRoute,
   ProductsProductIdRoute: ProductsProductIdRoute,
   AboutIndexRoute: AboutIndexRoute,
