@@ -17,7 +17,7 @@ import { ConfirmDialog } from '@/components/confirm-dialog'
 import { LoadingState } from '@/components/loading-state'
 
 import { BoardMenu } from './board-menu'
-import { imageQuery, storeImage, type useAutoSave } from './cloud'
+import { imageQuery, storeAsset, storeImage, type useAutoSave } from './cloud'
 import { Composer } from './composer'
 import {
   changeGeometry,
@@ -58,6 +58,7 @@ const WhiteboxEditor = lazy(() => import('./whitebox'))
 export function Workspace(props: {
   userId: number
   state: Editor
+  workflow?: boolean
   setState: Dispatch<SetStateAction<Editor>>
   save: ReturnType<typeof useAutoSave>
   reload: () => void
@@ -75,11 +76,15 @@ export function Workspace(props: {
     id?: string
     scene?: WhiteScene
     reference?: string
+    referenceAsset?: string
     recover?: boolean
   }>()
   const guide = useQuery({
-    ...imageQuery(props.userId, studio?.reference ?? ''),
-    enabled: !!studio?.reference,
+    ...imageQuery(
+      props.userId,
+      studio?.referenceAsset ?? studio?.reference ?? ''
+    ),
+    enabled: !!(studio?.referenceAsset ?? studio?.reference),
     meta: { errorToast: false },
   })
   const [kind, setKind] = useState<GenerationKind>('image')
@@ -161,6 +166,7 @@ export function Workspace(props: {
   const job = useImageJobs(props.userId, add)
   const graph = useWorkflow({
     items: board.items,
+    initialWorkflow: props.workflow,
     setState: props.setState,
     options,
     job,
@@ -195,7 +201,14 @@ export function Workspace(props: {
             return content?.kind === 'image' ? [content.asset] : []
           })[0]
         : undefined
-    direct({ id, scene, reference: ref, recover: !!draft })
+    const linked = scene.referenceAsset ?? ref
+    direct({
+      id,
+      scene,
+      reference: linked,
+      referenceAsset: linked,
+      recover: !!draft,
+    })
   }
   async function render(scene: WhiteScene, file: File) {
     const asset = await storeImage(
@@ -248,6 +261,40 @@ export function Workspace(props: {
         content,
       })
     }
+    direct(undefined)
+  }
+  async function uploadReference(file: File) {
+    const asset = await storeImage(
+      client,
+      props.userId,
+      file,
+      new AbortController().signal
+    )
+    direct((current) =>
+      current
+        ? { ...current, reference: asset, referenceAsset: asset }
+        : current
+    )
+    return asset
+  }
+  async function renderAnimation(scene: WhiteScene, file: File) {
+    const asset = await storeAsset(
+      client,
+      props.userId,
+      file,
+      new AbortController().signal
+    )
+    const [w, h] = scene.ratio.split(':').map(Number)
+    add({
+      width: Math.round((390 * w) / Math.max(w, h)),
+      height: Math.round((390 * h) / Math.max(w, h)),
+      content: {
+        kind: 'video',
+        asset,
+        model: t('AI white model'),
+        prompt: scene.name ?? t('White model animation'),
+      },
+    })
     direct(undefined)
   }
   useEffect(() => {
@@ -593,8 +640,10 @@ export function Workspace(props: {
           <WhiteboxEditor
             initial={studio.scene}
             reference={guide.data}
+            onReferenceUpload={uploadReference}
             onClose={() => direct(undefined)}
             onRender={render}
+            onRenderAnimation={renderAnimation}
           />
         </Suspense>
       )}

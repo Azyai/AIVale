@@ -8,6 +8,7 @@ import {
   LoaderCircle,
   Network,
   Play,
+  Square,
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
@@ -162,11 +163,11 @@ export function WorkflowBar({
       )}
       <section className='ic-panel ic-workflow-bar' aria-label={t('Workflow')}>
         <Button
+          render={<Link to='/canvas' />}
           size='sm'
           variant='ghost'
           aria-label={t('Quick generation')}
           disabled={flow.locked}
-          onClick={() => flow.toggle(false)}
         >
           <ArrowLeft />
           {t('Quick generation')}
@@ -205,7 +206,12 @@ export function WorkflowBar({
         </Button>
         <KeyPicker options={options} disabled={flow.locked} />
         {job.generating ? (
-          <Button className='ic-generate' onClick={job.stop}>
+          <Button
+            className='ic-generate ic-stop'
+            variant='destructive'
+            onClick={job.stop}
+          >
+            <Square className='fill-current' />
             {t('Stop waiting')}
           </Button>
         ) : (

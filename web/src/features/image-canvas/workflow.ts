@@ -212,7 +212,10 @@ export function stepIssue(plan: Plan, options: Options, step: Step) {
     }
     if (
       videos.some(
-        ({ value }) => value?.kind === 'video' && value.keyId !== plan.keyId
+        ({ value }) =>
+          value?.kind === 'video' &&
+          value.asset === undefined &&
+          value.keyId !== plan.keyId
       )
     ) {
       return t(
@@ -220,7 +223,7 @@ export function stepIssue(plan: Plan, options: Options, step: Step) {
       )
     }
     const tasks = videos.flatMap(({ value }) =>
-      value?.kind === 'video' ? [value.taskId] : []
+      value?.kind === 'video' && value.taskId ? [value.taskId] : []
     )
     if (
       tasks.length !== new Set(tasks).size ||

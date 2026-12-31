@@ -160,7 +160,7 @@ export function Generator({
         </span>
         <Button
           className='nodrag'
-          variant='ghost'
+          variant='destructive'
           disabled={disabled}
           size='icon-sm'
           aria-label={t('Delete')}
@@ -198,7 +198,11 @@ export function Generator({
           />
         )}
         {result?.kind === 'video' && (
-          <VideoPlayer clip={result} key={result.taskId} />
+          <VideoPlayer
+            clip={result}
+            key={result.taskId ?? result.asset}
+            userId={userId}
+          />
         )}
         {result && (
           <Button

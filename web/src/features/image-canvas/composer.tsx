@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { ImagePlus, LoaderCircle, Network, Sparkles, X } from 'lucide-react'
+import { ImagePlus, Network, Sparkles, Square, X } from 'lucide-react'
 import { useState, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -150,6 +150,7 @@ export function Composer(props: {
                   size='sm'
                   disabled={job.busy}
                   aria-pressed={kind === value}
+                  className='ic-mode-button'
                   onClick={() => setKind(value)}
                 >
                   <StepLabel kind={value} />
@@ -160,18 +161,20 @@ export function Composer(props: {
                 size='sm'
                 className='ic-create-scene'
                 disabled={flow.locked || options.loading}
+                title={t('Add AI white model')}
+                aria-label={t('Add AI white model')}
                 onClick={() => flow.addScene(props.reference)}
               >
                 <StepLabel kind='scene' />
               </Button>
               <Button
+                render={<Link to='/canvas/workflow' />}
                 variant='ghost'
                 size='sm'
+                className='ic-workflow-toggle'
                 disabled={job.busy || !!job.recovery || options.loading}
-                onClick={() => {
-                  job.resetProgress()
-                  flow.toggle(true)
-                }}
+                title={t('Workflow')}
+                aria-label={t('Workflow')}
               >
                 <Network />
                 {t('Workflow')}
@@ -256,8 +259,8 @@ export function Composer(props: {
               )}
               <KeyPicker options={options} disabled={job.busy} />
               {job.generating ? (
-                <Button className='ic-generate' onClick={job.stop}>
-                  <LoaderCircle className='motion-safe:animate-spin' />
+                <Button className='ic-generate ic-stop' onClick={job.stop}>
+                  <Square className='fill-current' />
                   {t('Stop waiting')}
                 </Button>
               ) : (
