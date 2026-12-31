@@ -219,6 +219,9 @@ export function createDirector(
         draw()
       }
     },
+    renderAnimation(scene: WhiteScene) {
+      return stage.renderAnimation(scene)
+    },
     dispose() {
       listeners.abort()
       orbit.dispose()

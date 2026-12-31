@@ -33,6 +33,8 @@ import {
   objectLimit,
   outputSize,
   ratios,
+  sampleScene,
+  sceneFrame,
   sceneSchema,
   type Item,
   type Selection,
@@ -44,8 +46,10 @@ import { Viewport } from './Viewport'
 type Props = {
   initial?: WhiteScene
   reference?: Blob
+  onReferenceUpload?: (file: File) => Promise<string>
   onClose: () => void
   onRender: (scene: WhiteScene, file: File) => Promise<void>
+  onRenderAnimation?: (scene: WhiteScene, file: File) => Promise<void>
 }
 
 const icons = {
@@ -94,9 +98,13 @@ export default function WhiteboxEditor(props: Props) {
   const names = useKindLabels()
   const [host, setHost] = useState<HTMLDivElement | null>(null)
   const studio = useRef<ReturnType<typeof createDirector> | null>(null)
+  const playheadRef = useRef(0)
   const [active, select] = useState(first)
   const [grid, setGrid] = useState(true)
   const [preview, setPreview] = useState(false)
+  const [playhead, setPlayhead] = useState(0)
+  const [playing, setPlaying] = useState(false)
+  const [referenceOverride, setReferenceOverride] = useState<Blob>()
   const [busy, setBusy] = useState(false)
   const [offline, setOffline] = useState(false)
   const [discard, setDiscard] = useState(false)
@@ -109,6 +117,11 @@ export default function WhiteboxEditor(props: Props) {
       ? 'translate'
       : active.mode
   const selection: Selection = { ...active, index, mode }
+  const animation = scene.animation ?? {
+    fps: 24,
+    duration: 5,
+    keyframes: [],
+  }
 
   useEffect(() => {
     if (!host) return
@@ -124,13 +137,39 @@ export default function WhiteboxEditor(props: Props) {
   }, [host, update])
 
   useEffect(() => {
+    setPlayhead((value) => Math.min(value, animation.duration))
+  }, [animation.duration])
+
+  useEffect(() => {
+    playheadRef.current = playhead
+  }, [playhead])
+
+  useEffect(() => {
+    if (!playing) return
+    let frame = 0
+    const started = performance.now() - playheadRef.current * 1000
+    const tick = (now: number) => {
+      const next = (now - started) / 1000
+      if (next >= animation.duration) {
+        setPlayhead(animation.duration)
+        setPlaying(false)
+        return
+      }
+      setPlayhead(next)
+      frame = requestAnimationFrame(tick)
+    }
+    frame = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(frame)
+  }, [animation.duration, playing])
+
+  useEffect(() => {
     studio.current?.update(
-      scene,
+      playing ? sampleScene(scene, playhead) : scene,
       { index, mode, joint: active.joint },
       grid,
       preview
     )
-  }, [host, scene, index, mode, active.joint, grid, preview])
+  }, [host, scene, index, mode, active.joint, grid, preview, playhead, playing])
 
   const full = objects.length >= objectLimit
   function add(entry: Item) {
@@ -158,6 +197,32 @@ export default function WhiteboxEditor(props: Props) {
     list[index] = next
     update({ ...scene, objects: list }, key)
   }
+  function addKeyframe() {
+    const frames = animation.keyframes.filter(
+      (frame) => frame.time !== playhead
+    )
+    update(
+      {
+        ...scene,
+        animation: {
+          ...animation,
+          keyframes: [...frames, sceneFrame(scene, playhead)].sort(
+            (a, b) => a.time - b.time
+          ),
+        },
+      },
+      `keyframe-${playhead}`
+    )
+  }
+  function removeKeyframe(time: number) {
+    update({
+      ...scene,
+      animation: {
+        ...animation,
+        keyframes: animation.keyframes.filter((frame) => frame.time !== time),
+      },
+    })
+  }
   async function render() {
     if (busy || !studio.current || !objects.length) return
     setBusy(true)
@@ -169,6 +234,29 @@ export default function WhiteboxEditor(props: Props) {
       handleServerError(error, t('Could not render the scene.'))
     } finally {
       setBusy(false)
+    }
+  }
+  async function renderAnimation() {
+    if (busy || !studio.current || !objects.length) return
+    setBusy(true)
+    try {
+      const snapshot = sceneSchema.parse(scene)
+      const file = await studio.current.renderAnimation(snapshot)
+      await props.onRenderAnimation?.(snapshot, file)
+    } catch (error) {
+      handleServerError(error, t('Could not render the reference video.'))
+    } finally {
+      setBusy(false)
+    }
+  }
+  async function uploadReference(file: File) {
+    if (!props.onReferenceUpload) return
+    try {
+      const asset = await props.onReferenceUpload(file)
+      setReferenceOverride(file)
+      update({ ...scene, referenceAsset: asset })
+    } catch (error) {
+      handleServerError(error, t('Could not load the image.'))
     }
   }
   function close() {
@@ -217,11 +305,22 @@ export default function WhiteboxEditor(props: Props) {
               </span>
             </div>
             <Button
+              className='ic-director-render'
               onClick={() => void render()}
               disabled={!objects.length || busy || offline}
             >
               {busy ? <LoaderCircle className='animate-spin' /> : <Camera />}
               {busy ? t('Rendering…') : t('Render to canvas')}
+            </Button>
+            <Button
+              variant='outline'
+              onClick={() => void renderAnimation()}
+              disabled={
+                !objects.length || busy || offline || !props.onRenderAnimation
+              }
+              title={t('Export the animation as a reference video')}
+            >
+              {t('Reference video')}
             </Button>
           </>
         }
@@ -243,6 +342,8 @@ export default function WhiteboxEditor(props: Props) {
                   key={kind}
                   variant='outline'
                   size='sm'
+                  className='min-h-9'
+                  data-kind={kind}
                   title={names[kind]}
                   aria-label={names[kind]}
                   disabled={full}
@@ -256,7 +357,7 @@ export default function WhiteboxEditor(props: Props) {
             {full && <small>{t('Object limit reached')}</small>}
             <Button
               className='ms-auto'
-              size='icon-sm'
+              size='icon-lg'
               variant='ghost'
               disabled={!undo}
               title={t('Undo change')}
@@ -266,7 +367,7 @@ export default function WhiteboxEditor(props: Props) {
               <Undo2 />
             </Button>
             <Button
-              size='icon-sm'
+              size='icon-lg'
               variant='ghost'
               disabled={!redo}
               title={t('Redo change')}
@@ -279,7 +380,11 @@ export default function WhiteboxEditor(props: Props) {
           <div className='flex min-h-0 flex-1 flex-col gap-3 md:grid md:grid-cols-[minmax(0,1fr)_17.5rem] md:grid-rows-[minmax(0,1fr)]'>
             <Viewport
               host={setHost}
-              reference={props.reference}
+              reference={referenceOverride ?? props.reference}
+              referenceAsset={scene.referenceAsset}
+              uploadReference={
+                props.onReferenceUpload ? uploadReference : undefined
+              }
               grid={grid}
               preview={preview}
               empty={!objects.length}
@@ -299,6 +404,12 @@ export default function WhiteboxEditor(props: Props) {
                 changeItem(studio.current?.ground(index, entry) ?? entry)
               }
               fit={(view) => studio.current?.fit(view)}
+              playhead={playhead}
+              playing={playing}
+              togglePlayback={() => setPlaying((value) => !value)}
+              setPlayhead={setPlayhead}
+              addKeyframe={addKeyframe}
+              removeKeyframe={removeKeyframe}
             />
           </div>
         </div>

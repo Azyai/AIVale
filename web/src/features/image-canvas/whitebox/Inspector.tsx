@@ -1,6 +1,10 @@
 import {
   Camera,
   CopyPlus,
+  Pause,
+  Play,
+  Plus,
+  X,
   Move3d,
   PersonStanding,
   Rotate3d,
@@ -12,6 +16,7 @@ import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import {
   Select,
   SelectContent,
@@ -82,6 +87,141 @@ type InspectorProps = {
   remove: () => void
   ground: (item: Item) => void
   fit: (view: Direction) => void
+  playhead: number
+  playing: boolean
+  togglePlayback: () => void
+  setPlayhead: (time: number) => void
+  addKeyframe: () => void
+  removeKeyframe: (time: number) => void
+}
+
+function AnimationPanel(props: InspectorProps) {
+  const { t } = useTranslation()
+  const animation = props.scene.animation ?? {
+    fps: 24,
+    duration: 5,
+    keyframes: [],
+  }
+  const keyframes = [...animation.keyframes].sort((a, b) => a.time - b.time)
+  return (
+    <div className='border-t pt-3'>
+      <div className='mb-2 flex items-center justify-between gap-2 text-sm font-medium'>
+        <span>{t('Animation')}</span>
+        <span className='text-muted-foreground text-xs'>
+          {keyframes.length} {t('keyframes')}
+        </span>
+      </div>
+      <div className='mb-2 grid grid-cols-2 gap-2'>
+        <label className='text-muted-foreground text-xs'>
+          {t('White model name')}
+          <Input
+            className='mt-1 h-8 text-xs'
+            value={props.scene.name ?? ''}
+            maxLength={80}
+            placeholder={t('Untitled white model')}
+            onChange={(event) =>
+              props.update({ ...props.scene, name: event.target.value }, 'name')
+            }
+          />
+        </label>
+        <label className='text-muted-foreground text-xs'>
+          {t('Duration')}
+          <Input
+            className='mt-1 h-8 text-xs'
+            type='number'
+            min={0.1}
+            max={3600}
+            step={0.1}
+            value={animation.duration}
+            onChange={(event) => {
+              const duration = Number(event.target.value)
+              if (!Number.isFinite(duration)) return
+              props.update(
+                {
+                  ...props.scene,
+                  animation: {
+                    ...animation,
+                    duration: Math.max(0.1, Math.min(3600, duration)),
+                  },
+                },
+                'duration'
+              )
+            }}
+          />
+        </label>
+      </div>
+      <div className='flex items-center gap-2'>
+        <Button
+          size='icon-sm'
+          variant='outline'
+          title={props.playing ? t('Pause animation') : t('Play animation')}
+          aria-label={
+            props.playing ? t('Pause animation') : t('Play animation')
+          }
+          aria-pressed={props.playing}
+          onClick={props.togglePlayback}
+        >
+          {props.playing ? <Pause /> : <Play />}
+        </Button>
+        <Slider
+          value={[props.playhead]}
+          min={0}
+          max={animation.duration}
+          step={0.01}
+          aria-label={t('Animation timeline')}
+          className='min-w-0 flex-1'
+          onValueChange={(value) =>
+            props.setPlayhead(typeof value === 'number' ? value : value[0])
+          }
+        />
+        <span className='text-muted-foreground w-16 text-end text-xs tabular-nums'>
+          {props.playhead.toFixed(2)}s
+        </span>
+      </div>
+      <div className='mt-2 flex flex-wrap gap-1'>
+        {keyframes.map((frame) => (
+          <div key={frame.time} className='flex items-center'>
+            <Button
+              size='sm'
+              variant={
+                Math.abs(frame.time - props.playhead) < 0.01
+                  ? 'default'
+                  : 'outline'
+              }
+              className='h-7 rounded-e-none px-2 text-xs'
+              onClick={() => props.setPlayhead(frame.time)}
+            >
+              {frame.time.toFixed(2)}s
+            </Button>
+            <Button
+              size='icon-xs'
+              variant='outline'
+              title={t('Remove keyframe')}
+              aria-label={t('Remove keyframe')}
+              className='h-7 rounded-s-none border-s-0'
+              onClick={() => props.removeKeyframe(frame.time)}
+            >
+              <X />
+            </Button>
+          </div>
+        ))}
+        <Button
+          size='sm'
+          variant='ghost'
+          className='h-7 px-2 text-xs'
+          onClick={props.addKeyframe}
+        >
+          <Plus />
+          {t('Keyframe')}
+        </Button>
+      </div>
+      {!keyframes.length && (
+        <p className='text-muted-foreground mt-2 text-xs'>
+          {t('Add keyframes to animate the white model and camera.')}
+        </p>
+      )}
+    </div>
+  )
 }
 
 function Pose(props: InspectorProps) {
@@ -233,7 +373,7 @@ function TransformPanel(props: InspectorProps) {
           <CopyPlus />
         </Button>
         <Button
-          variant='ghost'
+          variant='destructive'
           size='icon'
           title={t('Delete')}
           aria-label={t('Delete')}
@@ -322,6 +462,7 @@ export function Inspector(props: InspectorProps) {
   return (
     <aside className='flex min-h-0 min-w-0 flex-col gap-3 overflow-y-auto px-1 pb-2 md:px-3'>
       <TransformPanel {...props} />
+      <AnimationPanel {...props} />
       <div className='border-t pt-3'>
         <div className='mb-2 flex items-center gap-2 text-sm font-medium'>
           <Camera size={15} />

@@ -1,5 +1,5 @@
-import { Crosshair, Eye, Focus, Grid3X3 } from 'lucide-react'
-import { useState } from 'react'
+import { Crosshair, Eye, Focus, Grid3X3, ImagePlus } from 'lucide-react'
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/components/ui/button'
@@ -9,6 +9,8 @@ import { ReferenceImage, ReferenceControls } from './Reference'
 
 type Props = {
   reference?: Blob
+  referenceAsset?: string
+  uploadReference?: (file: File) => Promise<void>
   host: (element: HTMLDivElement | null) => void
   empty: boolean
   grid: boolean
@@ -22,6 +24,7 @@ export function Viewport(props: Props) {
   const { t } = useTranslation()
   const [overlay, setOverlay] = useState(true)
   const [opacity, setOpacity] = useState(35)
+  const input = useRef<HTMLInputElement>(null)
   const reference =
     props.reference && validImage(props.reference) ? props.reference : null
   return (
@@ -88,9 +91,38 @@ export function Viewport(props: Props) {
             change={setOpacity}
           />
         ) : (
-          <span className='ms-auto me-1 text-end text-[11px] leading-tight text-neutral-200'>
-            {t('Drag to orbit · Right-drag to pan · Scroll to zoom')}
-          </span>
+          <>
+            {props.uploadReference && (
+              <>
+                <Button
+                  variant='ghost'
+                  size='sm'
+                  className='ms-auto'
+                  title={t('Upload reference image')}
+                  onClick={() => input.current?.click()}
+                >
+                  <ImagePlus />
+                  <span className='hidden sm:inline'>
+                    {t('Reference image')}
+                  </span>
+                </Button>
+                <input
+                  ref={input}
+                  hidden
+                  type='file'
+                  accept='image/png,image/jpeg,image/webp'
+                  onChange={(event) => {
+                    const file = event.target.files?.[0]
+                    event.target.value = ''
+                    if (file) void props.uploadReference?.(file)
+                  }}
+                />
+              </>
+            )}
+            <span className='ms-auto me-1 text-end text-[11px] leading-tight text-neutral-200'>
+              {t('Drag to orbit · Right-drag to pan · Scroll to zoom')}
+            </span>
+          </>
         )}
       </div>
     </div>
