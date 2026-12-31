@@ -40,6 +40,7 @@ import {
   updateScene,
 } from './graph'
 import { imageTypes } from './image-files'
+import { CanvasImage } from './images'
 import { ItemDialog } from './item-dialog'
 import { Stage } from './stage'
 import { Starter } from './starter'
@@ -50,6 +51,7 @@ import {
 } from './use-generation-options'
 import { useImageJobs } from './use-image-jobs'
 import { useWorkflow } from './use-workflow'
+import { VideoPlayer } from './video-player'
 import type { WhiteScene } from './whitebox/scene'
 import { WorkflowStart } from './workflow-bar'
 
@@ -59,6 +61,8 @@ export function Workspace(props: {
   userId: number
   state: Editor
   workflow?: boolean
+  quickOnly?: boolean
+  initialKind?: GenerationKind
   setState: Dispatch<SetStateAction<Editor>>
   save: ReturnType<typeof useAutoSave>
   reload: () => void
@@ -87,7 +91,7 @@ export function Workspace(props: {
     enabled: !!(studio?.referenceAsset ?? studio?.reference),
     meta: { errorToast: false },
   })
-  const [kind, setKind] = useState<GenerationKind>('image')
+  const [kind, setKind] = useState<GenerationKind>(props.initialKind ?? 'image')
   const options = useGenerationOptions(props.userId, kind)
   const [prompt, setPrompt] = useState('')
   const [reference, refer] = useState<string>()
@@ -96,6 +100,9 @@ export function Workspace(props: {
   const uploadTo = useRef<string | undefined>(undefined)
   const dropPoint = useRef<XYPosition | null>(null)
   const reveal = useRef<string | null>(null)
+  const [quickResults, setQuickResults] = useState<
+    { id: string; drawing: Drawing }[]
+  >([])
 
   function fitNodes(id: string, related: string[]) {
     requestAnimationFrame(() => {
@@ -116,6 +123,23 @@ export function Workspace(props: {
     nodeId?: string,
     target?: string
   ) {
+    if (props.quickOnly) {
+      const id = nanoid()
+      setQuickResults((previous) =>
+        [{ id, drawing }, ...previous.filter((entry) => entry.id !== id)].slice(
+          0,
+          12
+        )
+      )
+      props.setState((previous) => {
+        const items = currentBoard(previous).items
+        return edit(previous, [
+          ...items,
+          placeDrawing(drawing, { x: 0, y: 0 }, items, id),
+        ])
+      })
+      return
+    }
     if (target) {
       const id = nanoid()
       props.setState((previous) =>
@@ -491,91 +515,143 @@ export function Workspace(props: {
         job.start({ kind: 'import', files, reference: false })
       }}
     >
-      <Stage
-        board={board}
-        flow={graph}
-        userId={props.userId}
-        hand={hand}
-        selected={selectedId}
-        select={(id) => {
-          select(id)
-          if (id && graph.byId.get(id)?.content.kind === 'node') {
-            graph.toggle(true)
-          }
-        }}
-        open={open}
-        change={(changes) =>
-          props.setState((previous) => changeGeometry(previous, changes))
-        }
-      />
-      {!board.items.length &&
-        !job.busy &&
-        (graph.enabled ? (
-          <WorkflowStart flow={graph} director={director} />
-        ) : (
-          <Starter upload={() => upload(false)} fill={fill} />
-        ))}
-      <BoardMenu
-        userId={props.userId}
-        state={props.state}
-        onChange={props.setState}
-        save={props.save}
-        busy={graph.locked}
-        reload={props.reload}
-      />
-      <Tools
-        hand={hand}
-        setHand={(value) => {
-          setHand(value)
-          select(undefined)
-        }}
-        busy={graph.locked}
-        director={director}
-        upload={() => upload(false)}
-        note={() => {
-          dropPoint.current = null
-          open(null)
-        }}
-        undo={
-          !graph.locked && props.state.past.length
-            ? () => undo('past')
-            : undefined
-        }
-        redo={
-          !graph.locked && props.state.future.length
-            ? () => undo('future')
-            : undefined
-        }
-      />
-      <ZoomTools />
-      {selected && visible && !graph.locked && (
-        <SelectionTools
-          userId={props.userId}
-          item={visible}
-          connect={(kind) => graph.add(kind, undefined, selected.id)}
-          open={() => open(visible)}
-          director={() => editScene(visible.id)}
-          reference={setReference}
-          usePrompt={fill}
-          remove={remove}
-          duplicate={() => {
-            dropPoint.current = null
-            add({
-              content: visible.content,
-              width: selected.width,
-              height: selected.height,
-            })
-          }}
-          order={(front) => {
-            const rest = board.items.filter((item) => item.id !== selected.id)
-            props.setState(
-              edit(
-                props.state,
-                front ? [...rest, selected] : [selected, ...rest]
-              )
-            )
-          }}
-        />
+      {!props.quickOnly && (
+        <>
+          <Stage
+            board={board}
+            flow={graph}
+            userId={props.userId}
+            hand={hand}
+            selected={selectedId}
+            select={(id) => {
+              select(id)
+              if (id && graph.byId.get(id)?.content.kind === 'node') {
+                graph.toggle(true)
+              }
+            }}
+            open={open}
+            change={(changes) =>
+              props.setState((previous) => changeGeometry(previous, changes))
+            }
+          />
+          {!board.items.length &&
+            !job.busy &&
+            (graph.enabled ? (
+              <WorkflowStart flow={graph} director={director} />
+            ) : (
+              <Starter upload={() => upload(false)} fill={fill} />
+            ))}
+          <BoardMenu
+            userId={props.userId}
+            state={props.state}
+            onChange={props.setState}
+            save={props.save}
+            busy={graph.locked}
+            reload={props.reload}
+          />
+          <Tools
+            hand={hand}
+            setHand={(value) => {
+              setHand(value)
+              select(undefined)
+            }}
+            busy={graph.locked}
+            director={director}
+            upload={() => upload(false)}
+            note={() => {
+              dropPoint.current = null
+              open(null)
+            }}
+            undo={
+              !graph.locked && props.state.past.length
+                ? () => undo('past')
+                : undefined
+            }
+            redo={
+              !graph.locked && props.state.future.length
+                ? () => undo('future')
+                : undefined
+            }
+          />
+          <ZoomTools />
+          {selected && visible && !graph.locked && (
+            <SelectionTools
+              userId={props.userId}
+              item={visible}
+              connect={(kind) => graph.add(kind, undefined, selected.id)}
+              open={() => open(visible)}
+              director={() => editScene(visible.id)}
+              reference={setReference}
+              usePrompt={fill}
+              remove={remove}
+              duplicate={() => {
+                dropPoint.current = null
+                add({
+                  content: visible.content,
+                  width: selected.width,
+                  height: selected.height,
+                })
+              }}
+              order={(front) => {
+                const rest = board.items.filter(
+                  (item) => item.id !== selected.id
+                )
+                props.setState(
+                  edit(
+                    props.state,
+                    front ? [...rest, selected] : [selected, ...rest]
+                  )
+                )
+              }}
+            />
+          )}
+        </>
+      )}
+      {props.quickOnly && (
+        <section
+          className='ic-quick-generation'
+          aria-labelledby='quick-generation-title'
+        >
+          <div className='ic-quick-heading'>
+            <h2 id='quick-generation-title'>{t('Quick generation')}</h2>
+            <p>
+              {t(
+                'Generate an image, video or piece of copy directly. Move to the infinite canvas when you need connected references and a full workflow.'
+              )}
+            </p>
+          </div>
+          {quickResults.length > 0 && (
+            <div className='ic-quick-results' aria-label={t('Recent results')}>
+              {quickResults.map((entry) => {
+                const content = entry.drawing.content
+                return (
+                  <article key={entry.id} className='ic-quick-result'>
+                    <div className='ic-quick-result-media'>
+                      {content.kind === 'image' && (
+                        <CanvasImage
+                          userId={props.userId}
+                          asset={content.asset}
+                          alt={content.prompt}
+                        />
+                      )}
+                      {content.kind === 'video' && (
+                        <VideoPlayer
+                          clip={content}
+                          userId={props.userId}
+                          preview
+                        />
+                      )}
+                      {content.kind === 'text' && <p>{content.text}</p>}
+                    </div>
+                    {(content.kind === 'image' || content.kind === 'video') && (
+                      <p>{content.prompt || t('Generated result')}</p>
+                    )}
+                  </article>
+                )
+              })}
+            </div>
+          )}
+        </section>
       )}
       <input
         ref={fileInput}
