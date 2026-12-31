@@ -1,0 +1,131 @@
+.infinite-canvas-product {
+  min-height: 100svh;
+  background: var(--background);
+}
+
+.infinite-canvas-sidebar {
+  border-right: 1px solid color-mix(in oklab, var(--border) 72%, transparent);
+  background: color-mix(in oklab, var(--background) 94%, var(--primary) 6%);
+}
+
+.infinite-canvas-brand {
+  display: flex;
+  min-height: 3rem;
+  align-items: center;
+  gap: 0.75rem;
+  border-radius: 0.75rem;
+  padding: 0.625rem 0.75rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  transition: background-color 180ms ease;
+}
+
+.infinite-canvas-brand:hover {
+  background: color-mix(in oklab, var(--primary) 8%, transparent);
+}
+
+.infinite-canvas-brand > svg {
+  color: var(--primary);
+  height: 1.5rem;
+  width: 1.5rem;
+}
+
+.infinite-canvas-brand small {
+  display: block;
+  color: var(--muted-foreground);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  line-height: 1.25;
+  text-transform: uppercase;
+}
+
+.infinite-canvas-inset {
+  min-width: 0;
+  background: var(--background);
+}
+
+.infinite-canvas-topbar {
+  display: flex;
+  min-height: 4rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  border-bottom: 1px solid color-mix(in oklab, var(--border) 72%, transparent);
+  padding: 0.5rem 1rem;
+}
+
+.infinite-canvas-stage {
+  min-width: 0;
+  min-height: calc(100svh - 4rem);
+}
+
+.ic-quick-generation {
+  display: flex;
+  min-height: calc(100svh - 4rem);
+  flex-direction: column;
+  gap: 1.5rem;
+  padding: clamp(1rem, 3vw, 3rem);
+  background:
+    radial-gradient(circle at 15% 10%, color-mix(in oklab, var(--primary) 10%, transparent), transparent 34rem),
+    var(--background);
+}
+
+.ic-quick-heading {
+  max-width: 60rem;
+}
+
+.ic-quick-heading h2 {
+  font-size: clamp(1.75rem, 4vw, 3rem);
+  font-weight: 700;
+  letter-spacing: -0.035em;
+}
+
+.ic-quick-heading p {
+  color: var(--muted-foreground);
+  margin-top: 0.5rem;
+  max-width: 42rem;
+  line-height: 1.65;
+}
+
+.ic-quick-results {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(17rem, 100%), 1fr));
+  gap: 1rem;
+  max-width: 90rem;
+}
+
+.ic-quick-result {
+  overflow: hidden;
+  border: 1px solid color-mix(in oklab, var(--border) 75%, transparent);
+  border-radius: 1rem;
+  background: color-mix(in oklab, var(--background) 88%, var(--primary) 12%);
+}
+
+.ic-quick-result > .ic-quick-result-media {
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  background: color-mix(in oklab, var(--muted) 80%, transparent);
+}
+
+.ic-quick-result > p {
+  display: -webkit-box;
+  overflow: hidden;
+  min-height: 6rem;
+  padding: 1rem;
+  color: var(--foreground);
+  line-height: 1.55;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+}
+
+@media (max-width: 48rem) {
+  .infinite-canvas-topbar {
+    min-height: 3.5rem;
+    padding-inline: 0.75rem;
+  }
+
+  .infinite-canvas-stage {
+    min-height: calc(100svh - 3.5rem);
+  }
+}
