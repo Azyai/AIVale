@@ -51,20 +51,22 @@ export function ItemDialog(props: {
           if (!value) props.close()
         }}
       >
-        <VideoPlayer clip={content} preview />
+        <VideoPlayer clip={content} userId={props.userId} preview />
         <div className='mt-2 flex gap-4'>
           {logs}
-          <Link
-            className='text-primary inline-flex items-center gap-1 text-sm hover:underline'
-            to='/usage-logs/$section'
-            params={{ section: 'task' }}
-            search={{ filter: content.taskId, startTime }}
-            target='_blank'
-            rel='noopener'
-          >
-            {t('Task Logs')}
-            <ArrowUpRight size={14} />
-          </Link>
+          {content.taskId && (
+            <Link
+              className='text-primary inline-flex items-center gap-1 text-sm hover:underline'
+              to='/usage-logs/$section'
+              params={{ section: 'task' }}
+              search={{ filter: content.taskId, startTime }}
+              target='_blank'
+              rel='noopener'
+            >
+              {t('Task Logs')}
+              <ArrowUpRight size={14} />
+            </Link>
+          )}
         </div>
         <p className='mt-3 text-sm wrap-anywhere whitespace-pre-wrap'>
           {content.prompt}

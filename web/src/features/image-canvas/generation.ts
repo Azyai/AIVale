@@ -98,6 +98,10 @@ export function imageInputs(input: GenerationRequest, max: number): File[] {
 }
 
 export function readImage(file: File, signal: AbortSignal): Promise<string> {
+  return readBlob(file, signal)
+}
+
+export function readBlob(file: Blob, signal: AbortSignal): Promise<string> {
   signal.throwIfAborted()
   return new Promise((resolve, reject) => {
     const reader = new FileReader()

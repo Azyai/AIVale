@@ -115,7 +115,12 @@ function reportError(error: unknown) {
   } else handleServerError(error, t('Generation failed'))
 }
 
-type Inputs = { references: File[]; videoTaskIds: string[]; copy: string }
+type Inputs = {
+  references: File[]
+  videoTaskIds: string[]
+  videoFiles: File[]
+  copy: string
+}
 function prepareInputs(ctx: RunContext, plan: Plan) {
   const { client, userId, signal } = ctx
   const finished = new Set<string>()
@@ -129,6 +134,7 @@ function prepareInputs(ctx: RunContext, plan: Plan) {
   ): Promise<Inputs | { review: string }> {
     const references: File[] = []
     const videoTaskIds: string[] = []
+    const videoFiles: File[] = []
     const text: string[] = []
     if (plan.reference && step.useImage) {
       references.push(await image(plan.reference))
@@ -142,6 +148,13 @@ function prepareInputs(ctx: RunContext, plan: Plan) {
       }
       if (value.kind === 'image') references.push(await image(value.asset))
       if (value.kind !== 'video') continue
+      if (value.asset) {
+        videoFiles.push(asFile(await image(value.asset)))
+        continue
+      }
+      if (!value.taskId || !value.keyId) {
+        throw new Error(t('Check the workflow connections.'))
+      }
       const task = { keyId: value.keyId, id: value.taskId, signal }
       const key = `${task.keyId}/${task.id}`
       if (!finished.has(key)) {
@@ -167,7 +180,12 @@ function prepareInputs(ctx: RunContext, plan: Plan) {
         references.push(file)
       } else throw new Error(t('Check the workflow connections.'))
     }
-    return { references, videoTaskIds, copy: text.join('\n\n') }
+    return {
+      references,
+      videoTaskIds,
+      videoFiles,
+      copy: text.join('\n\n'),
+    }
   }
   return { outputs, read }
 }
@@ -241,7 +259,7 @@ async function execute(
         toast.warning(inputs.review, { duration: Infinity, closeButton: true })
         return
       }
-      const { references, copy, videoTaskIds } = inputs
+      const { references, copy, videoTaskIds, videoFiles } = inputs
       progress('running')
       const prompt = stepPrompt(step, copy)
       const model = step.model
@@ -305,6 +323,7 @@ async function execute(
           resolution,
           seconds,
           videoTaskIds,
+          videoFiles,
           videoUrl: stepInputs(plan, step).videoUrl,
           imageRole:
             config.imageRole && references.length === 1
@@ -314,9 +333,12 @@ async function execute(
         if (task.status === 'pending_review') {
           progress('stopped')
           toast.warning(
-            t('Video submission pending review. Do not resubmit. Reference {{id}}', {
-              id: task.review_id,
-            }),
+            t(
+              'Video submission pending review. Do not resubmit. Reference {{id}}',
+              {
+                id: task.review_id,
+              }
+            ),
             { duration: Infinity, closeButton: true }
           )
           return

@@ -7,6 +7,7 @@ import { createServerError } from '@/lib/server-error-message'
 import {
   canvasRelay,
   imageInputs,
+  readBlob,
   readImage,
   type GenerationRequest,
 } from './generation'
@@ -30,6 +31,7 @@ type VideoRequest = GenerationRequest & {
   videoUrl?: string
   videoTaskId?: string
   videoTaskIds?: string[]
+  videoFiles?: File[]
   imageRole?: 'first_frame' | 'reference_image'
 }
 type TaskRequest = Pick<GenerationRequest, 'keyId' | 'signal'> & { id: string }
@@ -110,7 +112,12 @@ export function isVideoReferenceUrl(value: string): boolean {
   }
 }
 
-async function videoBody(input: VideoRequest, images: File[], tasks: string[]) {
+async function videoBody(
+  input: VideoRequest,
+  images: File[],
+  tasks: string[],
+  videoFiles: File[]
+) {
   const { model, prompt, seconds, resolution, ratio, videoUrl, signal } = input
   const base = { model, prompt, seconds }
   // Seedance accepts references in metadata.content. Top-level file fields
@@ -131,6 +138,13 @@ async function videoBody(input: VideoRequest, images: File[], tasks: string[]) {
       content.push({
         type: 'video_url',
         video_url: { task_id: id },
+        role: 'reference_video',
+      })
+    }
+    for (const file of videoFiles) {
+      content.push({
+        type: 'video_url',
+        video_url: { url: await readBlob(file, signal) },
         role: 'reference_video',
       })
     }
@@ -176,6 +190,16 @@ async function videoBody(input: VideoRequest, images: File[], tasks: string[]) {
   const height = Number.parseInt(resolution, 10)
   const width = Math.round((height * 16) / 9)
   const size = ratio === '9:16' ? `${height}x${width}` : `${width}x${height}`
+  if (videoFiles.length && !reference) {
+    const form = new FormData()
+    for (const [name, value] of Object.entries({ ...base, size })) {
+      form.set(name, String(value))
+    }
+    if (videoFiles.length === 1) {
+      form.set('input_reference', videoFiles[0])
+      return form
+    }
+  }
   if (!reference) return { ...base, size }
   const form = new FormData()
   for (const [name, value] of Object.entries({ ...base, size })) {
@@ -240,6 +264,7 @@ export async function submitVideo(
   const model = input.model.trim()
   const prompt = input.prompt.trim()
   const videoUrl = input.videoUrl?.trim()
+  const videoFiles = input.videoFiles ?? []
   const options = videoOptions(model)
   if (
     !model ||
@@ -265,6 +290,9 @@ export async function submitVideo(
       t('Choose a compatible video model and enter an HTTPS video URL.')
     )
   }
+  if (videoFiles.length && !options.video) {
+    throw new Error(t('This model does not support reference videos.'))
+  }
   const tasks =
     input.videoTaskId === undefined
       ? (input.videoTaskIds ?? [])
@@ -273,13 +301,19 @@ export async function submitVideo(
     (input.videoTaskId !== undefined && input.videoTaskIds?.length) ||
     tasks.some((id) => !taskId.safeParse(id).success) ||
     new Set(tasks).size !== tasks.length ||
-    tasks.length + Number(!!videoUrl) > options.maxVideos
+    tasks.length + videoFiles.length + Number(!!videoUrl) > options.maxVideos
   ) {
     throw new Error(t('Check the video references for this model.'))
   }
   const payload = await canvasRelay(input, {
     path: '/pg/videos',
-    body: () => videoBody({ ...input, model, prompt, videoUrl }, images, tasks),
+    body: () =>
+      videoBody(
+        { ...input, model, prompt, videoUrl },
+        images,
+        tasks,
+        videoFiles
+      ),
   })
   const review = pendingSubmission.safeParse(payload)
   if (review.success) return review.data
