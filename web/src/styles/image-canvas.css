@@ -115,6 +115,47 @@
   border-radius: 15px;
   box-shadow: var(--ic-shadow);
 }
+.image-canvas .ic-panel button {
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease,
+    box-shadow 140ms ease,
+    transform 140ms ease;
+}
+.image-canvas .ic-panel button:focus-visible,
+.image-canvas .ic-palette button:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--ic-action) 72%, white);
+  outline-offset: 2px;
+}
+.image-canvas .ic-panel button:not(:disabled):active {
+  transform: translateY(1px);
+}
+.ic-panel > [data-slot='button'] {
+  transition:
+    background-color 160ms ease,
+    color 160ms ease,
+    border-color 160ms ease,
+    box-shadow 160ms ease,
+    transform 160ms ease;
+}
+.ic-tools > [data-slot='button'],
+.ic-history > [data-slot='button'],
+.ic-zoom > [data-slot='button'] {
+  color: var(--ic-subtle);
+}
+.ic-tools > [data-slot='button']:hover,
+.ic-history > [data-slot='button']:hover,
+.ic-zoom > [data-slot='button']:hover {
+  color: var(--ic-ink);
+}
+.ic-tools > [data-slot='button'][aria-pressed='true'],
+.ic-history > [data-slot='button'][aria-pressed='true'],
+.ic-zoom > [data-slot='button'][aria-pressed='true'] {
+  color: #fff;
+  background: var(--ic-action);
+  box-shadow: 0 3px 10px color-mix(in srgb, var(--ic-action) 28%, transparent);
+}
 .image-canvas .react-flow__handle {
   width: 17px;
   height: 17px;
@@ -406,6 +447,21 @@
 .ic-tools [aria-pressed='true'] svg {
   fill: #fff2;
 }
+.ic-tools button,
+.ic-history button,
+.ic-zoom button {
+  border-radius: 11px;
+}
+.ic-tools button:hover:not(:disabled),
+.ic-history button:hover:not(:disabled),
+.ic-zoom button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ic-action) 9%, var(--ic-panel));
+  color: var(--ic-ink);
+}
+.ic-tools [aria-pressed='true']:hover:not(:disabled) {
+  background: var(--ic-action);
+  color: white;
+}
 .ic-zoom {
   bottom: 30px;
 }
@@ -423,6 +479,19 @@
   top: 18px;
   overflow-x: auto;
   scrollbar-width: thin;
+  padding: 6px;
+  gap: 3px;
+}
+.ic-selection > button,
+.ic-selection > [data-slot='dropdown-menu-trigger'] > button {
+  min-height: 36px;
+  border-radius: 10px;
+}
+.ic-selection .ic-ink {
+  background: color-mix(in srgb, var(--ic-action) 9%, var(--ic-panel));
+}
+.ic-selection .ic-ink:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ic-action) 16%, var(--ic-panel));
 }
 .ic-failure {
   top: 80px;
@@ -501,10 +570,18 @@
   border-radius: 9px;
   font-size: 13px;
   padding-inline: 10px;
+  min-height: 36px;
 }
 .ic-modes [aria-pressed='true'] {
   color: var(--ic-ink);
   background: color-mix(in srgb, var(--ic-action) 10%, var(--ic-panel));
+  box-shadow: inset 0 -2px 0 var(--ic-action);
+}
+.ic-modes .ic-workflow-toggle {
+  margin-inline-start: 2px;
+  color: var(--ic-ink);
+  border: 1px solid var(--ic-line);
+  background: var(--ic-chip);
 }
 .ic-modes .ic-cost {
   margin-inline-start: auto;
@@ -943,6 +1020,18 @@
   min-height: 36px;
   padding: 0 10px 0 6px;
   gap: 5px;
+  border: 1px solid transparent;
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease,
+    transform 160ms ease;
+}
+.ic-palette button:hover {
+  border-color: var(--kind-color);
+  color: var(--kind-color);
+  background: var(--ic-panel);
+  transform: translateY(-1px);
 }
 .ic-palette button:active {
   cursor: grabbing;
@@ -953,6 +1042,8 @@
 }
 .ic-workflow-bar .ic-generate {
   margin: 0;
+  min-height: 40px;
+  box-shadow: 0 5px 15px color-mix(in srgb, var(--ic-action) 24%, transparent);
 }
 @media (max-width: 990px) {
   .ic-palette {

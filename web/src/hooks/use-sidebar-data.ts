@@ -27,6 +27,7 @@ import {
   LayoutDashboard,
   ListTodo,
   MessageSquare,
+  Network,
   PlugZap,
   Radio,
   ServerCog,
@@ -56,8 +57,8 @@ export function useSidebarData(): SidebarData {
   return {
     navGroups: [
       {
-        id: 'chat',
-        title: t('Chat'),
+        id: 'creation',
+        title: t('Create'),
         items: [
           {
             title: t('Playground'),
@@ -69,6 +70,17 @@ export function useSidebarData(): SidebarData {
             url: '/canvas',
             icon: Brush,
           },
+          {
+            title: t('Workflow'),
+            url: '/canvas/workflow',
+            icon: Network,
+          },
+        ],
+      },
+      {
+        id: 'chat',
+        title: t('Chat'),
+        items: [
           {
             title: t('Chat'),
             icon: MessageSquare,

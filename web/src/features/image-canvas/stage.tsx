@@ -71,7 +71,11 @@ const Artwork = memo(function Artwork(props: NodeProps<ImageNode>) {
       {content.kind === 'video' && (
         <div className='ic-clip'>
           <div className='truncate px-3 py-1 text-xs'>{content.model}</div>
-          <VideoPlayer key={content.taskId} clip={content} />
+          <VideoPlayer
+            key={content.taskId ?? content.asset}
+            clip={content}
+            userId={userId}
+          />
         </div>
       )}
       {content.kind === 'text' && (

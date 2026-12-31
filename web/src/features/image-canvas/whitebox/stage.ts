@@ -20,7 +20,7 @@ import {
 
 import { frameCamera, type Direction } from './framing'
 import { applyItem, createModels } from './models'
-import { outputSize, type Item, type WhiteScene } from './scene'
+import { outputSize, sampleScene, type Item, type WhiteScene } from './scene'
 
 export type { Direction } from './framing'
 
@@ -197,6 +197,63 @@ export function createStage(host?: HTMLDivElement) {
       resize()
     }
   }
+  async function renderAnimation(
+    scene: WhiteScene,
+    fps = scene.animation?.fps ?? 24,
+    duration = scene.animation?.duration ?? 5
+  ) {
+    if (!canvas.captureStream || typeof MediaRecorder === 'undefined') {
+      throw new Error(t('This browser cannot export reference videos.'))
+    }
+    const stream = canvas.captureStream(fps)
+    const mimeType = [
+      'video/webm;codecs=vp9',
+      'video/webm;codecs=vp8',
+      'video/webm',
+    ].find((value) => MediaRecorder.isTypeSupported(value))
+    if (!mimeType) {
+      stream.getTracks().forEach((track) => track.stop())
+      throw new Error(t('This browser cannot export reference videos.'))
+    }
+    const recorder = new MediaRecorder(stream, { mimeType })
+    const chunks: Blob[] = []
+    const stopped = new Promise<Blob>((resolve, reject) => {
+      recorder.addEventListener('dataavailable', (event) => {
+        if (event.data.size) chunks.push(event.data)
+      })
+      recorder.addEventListener('error', () =>
+        reject(new Error(t('Could not render the reference video.')))
+      )
+      recorder.addEventListener('stop', () =>
+        resolve(new Blob(chunks, { type: mimeType }))
+      )
+    })
+    const total = Math.max(1, Math.ceil(duration * fps))
+    try {
+      renderer.setSize(size[0], size[1], false)
+      recorder.start()
+      for (let frame = 0; frame < total; frame += 1) {
+        update(sampleScene(scene, (frame / Math.max(1, total - 1)) * duration))
+        renderer.render(world, camera)
+        await new Promise<void>((resolve) =>
+          requestAnimationFrame(() => resolve())
+        )
+      }
+      recorder.stop()
+      const blob = await stopped
+      if (!blob.size) {
+        throw new Error(t('Could not render the reference video.'))
+      }
+      return new File([blob], 'white-model-reference.webm', {
+        type: mimeType,
+      })
+    } finally {
+      if (recorder.state !== 'inactive') recorder.stop()
+      stream.getTracks().forEach((track) => track.stop())
+      update(scene)
+      resize()
+    }
+  }
   return {
     canvas,
     world,
@@ -208,6 +265,7 @@ export function createStage(host?: HTMLDivElement) {
     fit,
     update,
     render,
+    renderAnimation,
     ground,
     dispose() {
       if (frame !== undefined) cancelAnimationFrame(frame)

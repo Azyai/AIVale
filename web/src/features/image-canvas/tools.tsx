@@ -278,7 +278,7 @@ export function SelectionTools(props: {
       <Tool label={t('Duplicate item')} onClick={props.duplicate}>
         <Copy />
       </Tool>
-      <Tool label={t('Delete')} onClick={props.remove}>
+      <Tool label={t('Delete')} variant='destructive' onClick={props.remove}>
         <Trash2 />
       </Tool>
     </div>
