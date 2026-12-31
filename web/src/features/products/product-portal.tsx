@@ -5,6 +5,7 @@ import {
   ArrowRight01Icon,
   Database01Icon,
   Layers01Icon,
+  PaintBoardIcon,
   WorkflowSquare01Icon,
 } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
@@ -51,6 +52,7 @@ const productIcons = {
   'agent-scheduling': WorkflowSquare01Icon,
   datasets: Database01Icon,
   knowledge: Database01Icon,
+  'infinite-canvas': PaintBoardIcon,
 }
 
 export function ProductPortal(props: {

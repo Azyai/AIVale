@@ -114,6 +114,17 @@ export function resolvePlatformCatalog(
             requiresAuth: !authenticated,
           },
         }
+      case 'infinite-canvas':
+        return {
+          ...product,
+          operationStatus: 'available',
+          operation: {
+            id: 'infinite-canvas',
+            href: '/canvas',
+            titleKey: 'Open infinite canvas',
+            requiresAuth: !authenticated,
+          },
+        }
       case 'agent-scheduling':
         return {
           ...product,

@@ -39,6 +39,7 @@ import { cn } from '@/lib/utils'
 
 import { AITokenLanding } from './aitoken-landing'
 import { ComputeLanding } from './compute-landing'
+import { InfiniteCanvasLanding } from './infinite-canvas-landing'
 import {
   ProductCapabilityVisual,
   type CapabilityProductId,
@@ -52,7 +53,10 @@ import {
 } from './product-portal'
 import { WorkbenchLanding } from './workbench-landing'
 
-type IndependentProductId = Exclude<CapabilityProductId, 'workbench'>
+type IndependentProductId = Exclude<
+  CapabilityProductId,
+  'workbench' | 'infinite-canvas'
+>
 
 const PRODUCT_ACCENTS = {
   'agent-scheduling': {
@@ -175,6 +179,10 @@ export function ProductDetailPage(props: { product: ProductDefinition }) {
 
   if (productId === 'workbench') {
     return <WorkbenchLanding product={product} access={access} />
+  }
+
+  if (productId === 'infinite-canvas') {
+    return <InfiniteCanvasLanding product={product} access={access} />
   }
 
   if (productId === 'agent-scheduling') {

@@ -20,6 +20,7 @@ export const PRODUCT_GROUPS = [
   { id: 'models', titleKey: 'Model services' },
   { id: 'agents', titleKey: 'Agent platform' },
   { id: 'data', titleKey: 'Data and knowledge' },
+  { id: 'creation', titleKey: 'Creative studio' },
 ] as const
 
 export type ProductGroupId = (typeof PRODUCT_GROUPS)[number]['id']
@@ -31,6 +32,7 @@ export type ProductId =
   | 'agent-scheduling'
   | 'datasets'
   | 'knowledge'
+  | 'infinite-canvas'
 
 export type ReleaseStage = 'available' | 'limited' | 'planned' | 'offline'
 
@@ -134,10 +136,28 @@ export const PRODUCTS: readonly ProductDefinition[] = [
     ],
   },
   {
+    id: 'infinite-canvas',
+    group: 'creation',
+    titleKey: 'Infinite canvas',
+    descriptionKey:
+      'Generate images, videos and copy, connect creative nodes, and keep every result in one workspace.',
+    overviewHref: '/products/infinite-canvas',
+    releaseStage: 'available',
+    aliases: [
+      'Canvas',
+      'Creative studio',
+      'AI creation',
+      '无限画布',
+      '画布',
+      '即梦画布',
+    ],
+  },
+  {
     id: 'compute',
     group: 'models',
     titleKey: 'Compute scheduling platform',
-    descriptionKey: 'Explore GPU rental products for AI training, inference, and development.',
+    descriptionKey:
+      'Explore GPU rental products for AI training, inference, and development.',
     overviewHref: '/products/compute',
     releaseStage: 'offline',
     aliases: ['GPU rental', 'GPU compute', '算力租赁', '显卡租赁', '算力调度'],
@@ -151,6 +171,7 @@ export const PUBLIC_PRODUCT_IDS: readonly ProductId[] = [
   'workbench',
   'agent-scheduling',
   'knowledge',
+  'infinite-canvas',
   'compute',
 ]
 

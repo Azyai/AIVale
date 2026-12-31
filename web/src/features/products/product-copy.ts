@@ -67,6 +67,23 @@ export const PRODUCT_SCOPE = {
         'Import UTF-8 TXT, Markdown, CSV, or JSONL files up to 2 MiB. Preview and download saved versions.',
     },
   ],
+  'infinite-canvas': [
+    {
+      titleKey: 'Quick generation',
+      descriptionKey:
+        'Generate an image, video or piece of copy directly with the signed-in user balance.',
+    },
+    {
+      titleKey: 'Infinite canvas workflows',
+      descriptionKey:
+        'Connect references, copy, images, videos and white models in one workspace.',
+    },
+    {
+      titleKey: 'Generated resources',
+      descriptionKey:
+        'Review and reuse generated images, videos and copy from every canvas.',
+    },
+  ],
 } as const satisfies Record<
   Exclude<ProductDefinition['id'], 'model-library' | 'knowledge' | 'compute'>,
   readonly { titleKey: string; descriptionKey: string }[]
