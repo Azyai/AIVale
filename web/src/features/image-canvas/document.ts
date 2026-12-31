@@ -42,14 +42,26 @@ const outputs = [
     prompt,
     model,
   }),
-  z.object({
-    kind: z.literal('video'),
-    receipt,
-    taskId: z.string().regex(/^task_[A-Za-z0-9]{32}$/),
-    keyId: z.number().int().positive(),
-    model,
-    prompt,
-  }),
+  z
+    .object({
+      kind: z.literal('video'),
+      receipt,
+      taskId: z
+        .string()
+        .regex(/^task_[A-Za-z0-9]{32}$/)
+        .optional(),
+      keyId: z.number().int().positive().optional(),
+      asset: assetId.optional(),
+      model,
+      prompt,
+    })
+    .refine(
+      (value) =>
+        value.asset
+          ? !value.taskId && value.keyId === undefined
+          : !!value.taskId && !!value.keyId,
+      { message: 'A video requires either a task or a stored asset' }
+    ),
   z.object({
     kind: z.literal('text'),
     receipt,
@@ -249,7 +261,14 @@ export function snapshot(state: Editor): z.infer<typeof canvasDocument> {
   for (const entries of layers) {
     for (const { content } of entries) {
       const source = material(content)
-      if (source?.kind === 'image') assets.add(source.asset)
+      if (source?.kind === 'image') {
+        assets.add(source.asset)
+        if (source.scene?.referenceAsset) {
+          assets.add(source.scene.referenceAsset)
+        }
+      } else if (source?.kind === 'video' && source.asset) {
+        assets.add(source.asset)
+      }
     }
   }
   return { version: 1, ...state.album, assets: [...assets] }

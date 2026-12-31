@@ -19,6 +19,8 @@ import (
 
 var (
 	errCanvasImage    = errors.New("choose a PNG, JPEG or WebP image up to 8192 pixels per side and 25 megapixels in total")
+	errCanvasMedia    = errors.New("choose a supported image or video file")
+	errCanvasVideo    = errors.New("choose an MP4 or WebM video up to 10 MiB")
 	errCanvasSize     = errors.New("image exceeds 10 MiB")
 	canvasDecodeSlots = make(chan struct{}, 2)
 )
@@ -36,6 +38,10 @@ func writeCanvasError(c *gin.Context, err error) {
 		status, code, message = http.StatusRequestEntityTooLarge, "CANVAS_STORAGE_FULL", model.ErrCanvasFull.Error()
 	case errors.Is(err, errCanvasImage):
 		status, code, message = http.StatusBadRequest, "CANVAS_INVALID_IMAGE", errCanvasImage.Error()
+	case errors.Is(err, errCanvasMedia):
+		status, code, message = http.StatusBadRequest, "CANVAS_INVALID_MEDIA", errCanvasMedia.Error()
+	case errors.Is(err, errCanvasVideo):
+		status, code, message = http.StatusBadRequest, "CANVAS_INVALID_VIDEO", errCanvasVideo.Error()
 	case errors.Is(err, errCanvasSize):
 		status, code, message = http.StatusRequestEntityTooLarge, "CANVAS_IMAGE_TOO_LARGE", errCanvasSize.Error()
 	case errors.Is(err, gorm.ErrRecordNotFound):
@@ -118,7 +124,7 @@ func UploadCanvasAsset(c *gin.Context) {
 		writeCanvasError(c, errCanvasImage)
 		return
 	}
-	mediaType, err := validateCanvasImage(c.Request, data)
+	mediaType, err := validateCanvasMedia(c.Request, data)
 	if err != nil {
 		writeCanvasError(c, err)
 		return
@@ -153,6 +159,26 @@ func validateCanvasImage(req *http.Request, data []byte) (string, error) {
 	r.Reset(data)
 	if _, _, err := image.Decode(r); err != nil {
 		return "", errCanvasImage
+	}
+	return mime, nil
+}
+
+func validateCanvasMedia(req *http.Request, data []byte) (string, error) {
+	if mime, err := validateCanvasImage(req, data); err == nil {
+		return mime, nil
+	}
+	if len(data) < 16 || len(data) > model.MaxCanvasAssetBytes {
+		return "", errCanvasVideo
+	}
+	mime := http.DetectContentType(data)
+	if mime == "application/octet-stream" && len(data) >= 12 && bytes.Equal(data[4:8], []byte("ftyp")) {
+		mime = "video/mp4"
+	}
+	if mime == "application/octet-stream" && bytes.HasPrefix(data, []byte{0x1a, 0x45, 0xdf, 0xa3}) {
+		mime = "video/webm"
+	}
+	if mime != "video/mp4" && mime != "video/webm" {
+		return "", errCanvasMedia
 	}
 	return mime, nil
 }

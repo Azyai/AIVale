@@ -116,7 +116,7 @@ export function imageQuery(userId: number, asset: string) {
   }
 }
 
-export async function storeImage(
+export async function storeAsset(
   client: QueryClient,
   userId: number,
   file: File,
@@ -136,4 +136,13 @@ export async function storeImage(
     .parse(requireServerSuccess(response.data).data.id)
   client.setQueryData(imageQuery(userId, id).queryKey, file)
   return id
+}
+
+export async function storeImage(
+  client: QueryClient,
+  userId: number,
+  file: File,
+  signal: AbortSignal
+) {
+  return storeAsset(client, userId, file, signal)
 }
