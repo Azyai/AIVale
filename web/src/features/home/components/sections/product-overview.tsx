@@ -23,6 +23,7 @@ import {
   CpuIcon,
   Database02Icon,
   Folder01Icon,
+  PaintBoardIcon,
 } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { Link } from '@tanstack/react-router'
@@ -43,6 +44,7 @@ const productIcons = {
   'agent-scheduling': AiInnovation01Icon,
   datasets: Database02Icon,
   knowledge: Database02Icon,
+  'infinite-canvas': PaintBoardIcon,
 } satisfies Record<CatalogProduct['id'], typeof CpuIcon>
 
 const productColors = {
@@ -75,6 +77,10 @@ const productColors = {
   knowledge: {
     panel: 'border-teal-500/25 from-teal-500/12 hover:border-teal-400/60',
     icon: 'bg-teal-500/15 text-teal-800 dark:text-teal-300',
+  },
+  'infinite-canvas': {
+    panel: 'border-pink-500/25 from-pink-500/12 hover:border-pink-400/60',
+    icon: 'bg-pink-500/15 text-pink-800 dark:text-pink-300',
   },
 } satisfies Record<CatalogProduct['id'], { panel: string; icon: string }>
 

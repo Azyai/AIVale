@@ -48,6 +48,12 @@ const GROUP_PRESENTATION = {
     descriptionKey:
       'Import documents into the RAG system, preview source passages, and retrieve knowledge for your Agents.',
   },
+  creation: {
+    productId: 'infinite-canvas',
+    text: 'text-fuchsia-800 dark:text-fuchsia-200',
+    descriptionKey:
+      'Generate images, videos and copy in separate tools, then connect them on an infinite canvas and revisit every result.',
+  },
 } as const
 
 export function ProductCatalogPage() {
@@ -73,7 +79,7 @@ export function ProductCatalogPage() {
           </p>
         </div>
         <nav aria-label={t('Product catalog')}>
-          <ul className='border-primary/20 grid border-t sm:grid-cols-3'>
+          <ul className='border-primary/20 grid border-t sm:grid-cols-4'>
             {PRODUCT_GROUPS.map((group) => (
               <li key={group.id} className='min-w-0'>
                 <a

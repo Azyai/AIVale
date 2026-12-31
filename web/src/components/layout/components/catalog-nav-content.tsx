@@ -84,6 +84,7 @@ const productGroupColors = {
   models: 'text-violet-700 dark:text-violet-300',
   agents: 'text-cyan-800 dark:text-cyan-300',
   data: 'text-emerald-800 dark:text-emerald-300',
+  creation: 'text-pink-800 dark:text-pink-300',
 }
 
 export function ProductMenuContent(props: {
