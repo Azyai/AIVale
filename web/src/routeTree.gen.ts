@@ -43,6 +43,10 @@ import { Route as AgentPlatformSettingsRouteImport } from './routes/agent-platfo
 import { Route as AgentPlatformWorkspacesRouteImport } from './routes/agent-platform/workspaces'
 import { Route as BusinessIndexRouteImport } from './routes/business/index'
 import { Route as CanvasIndexRouteImport } from './routes/canvas/index'
+import { Route as CanvasAssetsRouteImport } from './routes/canvas/assets'
+import { Route as CanvasGenerateRouteImport } from './routes/canvas/generate'
+import { Route as CanvasImageRouteImport } from './routes/canvas/image'
+import { Route as CanvasVideoRouteImport } from './routes/canvas/video'
 import { Route as CanvasWorkflowRouteImport } from './routes/canvas/workflow'
 import { Route as ComputeCenterIndexRouteImport } from './routes/compute-center/index'
 import { Route as ComputeMarketIndexRouteImport } from './routes/compute-market/index'
@@ -292,6 +296,26 @@ const BusinessIndexRoute = BusinessIndexRouteImport.update({
 const CanvasIndexRoute = CanvasIndexRouteImport.update({
   id: '/canvas/',
   path: '/canvas/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CanvasAssetsRoute = CanvasAssetsRouteImport.update({
+  id: '/canvas/assets',
+  path: '/canvas/assets',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CanvasGenerateRoute = CanvasGenerateRouteImport.update({
+  id: '/canvas/generate',
+  path: '/canvas/generate',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CanvasImageRoute = CanvasImageRouteImport.update({
+  id: '/canvas/image',
+  path: '/canvas/image',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CanvasVideoRoute = CanvasVideoRouteImport.update({
+  id: '/canvas/video',
+  path: '/canvas/video',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CanvasWorkflowRoute = CanvasWorkflowRouteImport.update({
@@ -778,6 +802,10 @@ export interface FileRoutesByFullPath {
   '/agent-platform/personal': typeof AgentPlatformPersonalRoute
   '/agent-platform/settings': typeof AgentPlatformSettingsRoute
   '/agent-platform/workspaces': typeof AgentPlatformWorkspacesRoute
+  '/canvas/assets': typeof CanvasAssetsRoute
+  '/canvas/generate': typeof CanvasGenerateRoute
+  '/canvas/image': typeof CanvasImageRoute
+  '/canvas/video': typeof CanvasVideoRoute
   '/canvas/workflow': typeof CanvasWorkflowRoute
   '/oauth/$provider': typeof OauthProviderRoute
   '/products/$productId': typeof ProductsProductIdRoute
@@ -889,6 +917,10 @@ export interface FileRoutesByTo {
   '/agent-platform/personal': typeof AgentPlatformPersonalRoute
   '/agent-platform/settings': typeof AgentPlatformSettingsRoute
   '/agent-platform/workspaces': typeof AgentPlatformWorkspacesRoute
+  '/canvas/assets': typeof CanvasAssetsRoute
+  '/canvas/generate': typeof CanvasGenerateRoute
+  '/canvas/image': typeof CanvasImageRoute
+  '/canvas/video': typeof CanvasVideoRoute
   '/canvas/workflow': typeof CanvasWorkflowRoute
   '/oauth/$provider': typeof OauthProviderRoute
   '/products/$productId': typeof ProductsProductIdRoute
@@ -1005,6 +1037,10 @@ export interface FileRoutesById {
   '/agent-platform/personal': typeof AgentPlatformPersonalRoute
   '/agent-platform/settings': typeof AgentPlatformSettingsRoute
   '/agent-platform/workspaces': typeof AgentPlatformWorkspacesRoute
+  '/canvas/assets': typeof CanvasAssetsRoute
+  '/canvas/generate': typeof CanvasGenerateRoute
+  '/canvas/image': typeof CanvasImageRoute
+  '/canvas/video': typeof CanvasVideoRoute
   '/canvas/workflow': typeof CanvasWorkflowRoute
   '/oauth/$provider': typeof OauthProviderRoute
   '/products/$productId': typeof ProductsProductIdRoute
@@ -1121,6 +1157,10 @@ export interface FileRouteTypes {
     | '/agent-platform/personal'
     | '/agent-platform/settings'
     | '/agent-platform/workspaces'
+    | '/canvas/assets'
+    | '/canvas/generate'
+    | '/canvas/image'
+    | '/canvas/video'
     | '/canvas/workflow'
     | '/oauth/$provider'
     | '/products/$productId'
@@ -1232,6 +1272,10 @@ export interface FileRouteTypes {
     | '/agent-platform/personal'
     | '/agent-platform/settings'
     | '/agent-platform/workspaces'
+    | '/canvas/assets'
+    | '/canvas/generate'
+    | '/canvas/image'
+    | '/canvas/video'
     | '/canvas/workflow'
     | '/oauth/$provider'
     | '/products/$productId'
@@ -1347,6 +1391,10 @@ export interface FileRouteTypes {
     | '/agent-platform/personal'
     | '/agent-platform/settings'
     | '/agent-platform/workspaces'
+    | '/canvas/assets'
+    | '/canvas/generate'
+    | '/canvas/image'
+    | '/canvas/video'
     | '/canvas/workflow'
     | '/oauth/$provider'
     | '/products/$productId'
@@ -1447,6 +1495,10 @@ export interface RootRouteChildren {
   errors404Route: typeof errors404Route
   errors500Route: typeof errors500Route
   errors503Route: typeof errors503Route
+  CanvasAssetsRoute: typeof CanvasAssetsRoute
+  CanvasGenerateRoute: typeof CanvasGenerateRoute
+  CanvasImageRoute: typeof CanvasImageRoute
+  CanvasVideoRoute: typeof CanvasVideoRoute
   CanvasWorkflowRoute: typeof CanvasWorkflowRoute
   OauthProviderRoute: typeof OauthProviderRoute
   ProductsProductIdRoute: typeof ProductsProductIdRoute
@@ -1710,6 +1762,34 @@ declare module '@tanstack/react-router' {
       path: '/canvas'
       fullPath: '/canvas/'
       preLoaderRoute: typeof CanvasIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/canvas/assets': {
+      id: '/canvas/assets'
+      path: '/canvas/assets'
+      fullPath: '/canvas/assets'
+      preLoaderRoute: typeof CanvasAssetsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/canvas/generate': {
+      id: '/canvas/generate'
+      path: '/canvas/generate'
+      fullPath: '/canvas/generate'
+      preLoaderRoute: typeof CanvasGenerateRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/canvas/image': {
+      id: '/canvas/image'
+      path: '/canvas/image'
+      fullPath: '/canvas/image'
+      preLoaderRoute: typeof CanvasImageRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/canvas/video': {
+      id: '/canvas/video'
+      path: '/canvas/video'
+      fullPath: '/canvas/video'
+      preLoaderRoute: typeof CanvasVideoRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/canvas/workflow': {
@@ -2533,6 +2613,10 @@ const rootRouteChildren: RootRouteChildren = {
   errors404Route: errors404Route,
   errors500Route: errors500Route,
   errors503Route: errors503Route,
+  CanvasAssetsRoute: CanvasAssetsRoute,
+  CanvasGenerateRoute: CanvasGenerateRoute,
+  CanvasImageRoute: CanvasImageRoute,
+  CanvasVideoRoute: CanvasVideoRoute,
   CanvasWorkflowRoute: CanvasWorkflowRoute,
   OauthProviderRoute: OauthProviderRoute,
   ProductsProductIdRoute: ProductsProductIdRoute,
